@@ -6,6 +6,7 @@ import '../../design/fluid_droplet_bar.dart';
 import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import '../community/five_year_hub_screens.dart';
 import 'xiaojia_avatar.dart';
 import 'xiaojia_brain_views.dart';
 import 'xiaojia_models.dart';
@@ -128,9 +129,16 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                             ),
                             child: switch (_tab) {
                               'feed' => _buildFeedView(),
-                              'skills' => XiaoJiaSkillsView(
-                                store: widget.store,
-                                onRunPrompt: _sendPrompt,
+                              'skills' => Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const XiaoJiaTradeoffMobileCard(),
+                                  const SizedBox(height: 12),
+                                  XiaoJiaSkillsView(
+                                    store: widget.store,
+                                    onRunPrompt: _sendPrompt,
+                                  ),
+                                ],
                               ),
                               'brain' => XiaoJiaBrainView(store: widget.store),
                               _ => _buildFeedView(),
@@ -308,6 +316,8 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        const XiaoJiaBackstageMobileCard(),
         const SizedBox(height: 12),
 
         for (final item in widget.store.feedItems)

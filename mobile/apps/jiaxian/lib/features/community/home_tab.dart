@@ -12,6 +12,7 @@ import '../assistant/xiaojia_avatar.dart';
 import '../assistant/xiaojia_pet_room.dart';
 import '../assistant/xiaojia_store.dart';
 import 'community_avatar.dart';
+import 'five_year_hub_screens.dart';
 import 'post_card.dart';
 import 'post_detail_screen.dart';
 
@@ -250,6 +251,31 @@ class _HomeTabState extends State<HomeTab> {
               ),
               slivers: [
                 SliverToBoxAdapter(child: SizedBox(height: topPadding + 114)),
+                SliverPadding(
+                  padding: horizontalPadding.copyWith(top: 4),
+                  sliver: SliverToBoxAdapter(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: JiaxianLayout.contentMaxWidth(width),
+                        ),
+                        child: Builder(
+                          builder: (_) {
+                            final activeCh = widget.store.channels.firstWhere(
+                              (c) => c.key == _selectedChannel,
+                              orElse: () => widget.store.channels.first,
+                            );
+                            return FiveYearHomeExtensions(
+                              channelKey: _selectedChannel,
+                              channelLabel: activeCh.label,
+                              isDomainChannel: activeCh.isDomain,
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 if (_selectedChannel == 'trending' ||
                     _selectedChannel == 'live' ||
                     posts.isEmpty ||

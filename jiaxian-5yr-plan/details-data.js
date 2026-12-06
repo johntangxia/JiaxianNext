@@ -200,6 +200,38 @@ window.SINGLE_PAGES = {
     kicker: 'P10 · AI DC 五层全景深拆',
     title: 'AI DC 五层协同：23 产业频道如何同屏破壁',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f07_web.mp4",
+      "mobileSrc": "assets/videos/demo_f07_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community/warroom",
+      "liveLabel": "亲自体验跨频道作战沙盘 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "单层优化触及天花板"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "聚焦 AI DC 沙盘",
+          "sub": "标红 3 处跨层冲突"
+        },
+        {
+          "time": 9.0,
+          "tag": "03",
+          "title": "一键收敛冲突",
+          "sub": "对齐光/热/良率边界"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "五层联合会签",
+          "sub": "3 周压缩为 3 天立项"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -571,6 +603,38 @@ window.SINGLE_PAGES = {
     kicker: 'P05 · 小稼核心能力深拆',
     title: '「小稼」思想助理：三端已跑通的 3 大核心交互闭环',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f01_web.mp4",
+      "mobileSrc": "assets/videos/demo_f01_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community?openXiaojia=1",
+      "liveLabel": "亲自体验小稼工作台 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "静默伴读不打扰"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "一键唤起小稼",
+          "sub": "⌘J 秒开 4-Tab"
+        },
+        {
+          "time": 9.5,
+          "tag": "03",
+          "title": "切换核心技能",
+          "sub": "5 大 Skills 开箱即用"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "透明大脑闭环",
+          "sub": "人工审批全程留痕"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -637,6 +701,38 @@ window.SINGLE_PAGES = {
     kicker: 'P07 · 角色 01 深拆',
     title: '召唤形态：评审会前 10 分钟，一句指令拉齐跨层权衡表',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f02_web.mp4",
+      "mobileSrc": "assets/videos/demo_f02_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community?openXiaojia=1&tab=skills",
+      "liveLabel": "亲自体验多帖权衡矩阵 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "会前 10 分钟缺数据"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "勾选跨层实战帖",
+          "sub": "跨 28 频道精准召回"
+        },
+        {
+          "time": 9.0,
+          "tag": "03",
+          "title": "生成五层权衡矩阵",
+          "sub": "收益与约束同屏对齐"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "输出评审发言草稿",
+          "sub": "带出处存入产物库"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -700,6 +796,38 @@ window.SINGLE_PAGES = {
     kicker: 'P07 · 角色 02 深拆',
     title: '陪伴形态：64 专属微栖地零遮挡伴读 × 人机双写共创',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f03_web.mp4",
+      "mobileSrc": "assets/videos/demo_f03_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community/publish",
+      "liveLabel": "亲自体验人机双写编辑器 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "写复盘缺跨层佐证"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "载入一线实验日志",
+          "sub": "200kW 液冷实测入稿"
+        },
+        {
+          "time": 9.0,
+          "tag": "03",
+          "title": "跨频道交叉校验",
+          "sub": "自动识别良率风险"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "插入带出处引用卡",
+          "sub": "一键落入正文溯源"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -763,6 +891,38 @@ window.SINGLE_PAGES = {
     kicker: 'P07 · 角色 03 深拆',
     title: '幕后形态：夜间跨 28 频道异步守望 × 早 8:30 异构早报',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f04_web.mp4",
+      "mobileSrc": "assets/videos/demo_f04_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community?openXiaojia=1&tab=feed",
+      "liveLabel": "亲自体验 08:30 异构早报 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "无暇盯 28 频道异动"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "展开 08:30 早报",
+          "sub": "过滤 1420 条噪声"
+        },
+        {
+          "time": 9.5,
+          "tag": "03",
+          "title": "审批跨时区撮合",
+          "sub": "慕尼黑所论文联评"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "供应链风险闭环",
+          "sub": "泵阀预警人工确认"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -824,11 +984,116 @@ window.SINGLE_PAGES = {
   /* ===================================================================
      P09 · AGILE OPS COCKPIT (3 CARDS: 01, 02 PILOT, 03)
      =================================================================== */
+
+  p08_dikw: {
+    bg: 'assets/bg/bg_08.webp?v=vivid2',
+    kicker: 'P08 · DIKW 认知跃迁引擎深拆',
+    title: 'DIKW 知识图谱演进：从 28 频道实测到组织级智慧立项',
+    layout: 'case_deep_dive',
+    videoStory: {
+      webSrc: 'assets/videos/demo_f05_web.mp4',
+      mobileSrc: 'assets/videos/demo_f05_mobile.mp4',
+      liveUrl: 'http://localhost:5179/community/dikw',
+      liveLabel: '亲自体验 DIKW 图谱 ↗',
+      acts: [
+        { time: 0,    tag: '01', title: '场景与痛点', sub: '碎片数据难变智慧' },
+        { time: 4.5,  tag: '02', title: 'I 层专家画像', sub: '20 万实绩参数对齐' },
+        { time: 9.5,  tag: '03', title: 'K 层冲突图谱', sub: '0.35mm 良率收敛' },
+        { time: 14.5, tag: '04', title: 'W 层萃取立项', sub: '带出处打包智慧卡' }
+      ]
+    },
+    steps: [
+      {
+        num: 'STEP 01',
+        title: 'D → I · 28 频道实测语料自动提炼专家画像与参数台账',
+        pill: '20 万+ 画像',
+        pillTone: 'is-blue',
+        type: 'dual',
+        boxes: [
+          { tone: 'is-blue', label: 'D · 原始实测入湖', text: '200kW 液冷曲线、昇腾热流与 DWDM 眼图实时结构化' },
+          { tone: 'is-ok', label: 'I · 专家实绩画像', text: '自动识别能源 × 制造 × 光 3 位高互补首席专家' }
+        ]
+      },
+      {
+        num: 'STEP 02',
+        title: 'I → K · 跨产业观点冲突与物理权衡自动显性化',
+        pill: '冲突显性化',
+        pillTone: 'is-warn',
+        focus: true,
+        type: 'rows',
+        rows: [
+          { av: '冲', bg: '#f59e0b', title: '0.25mm 极细流道 vs 产线气密良率 78%', sub: '制造实测指出 0.35mm 阶梯流道良率可达 98.6%', badge: '冲突收敛', badgeClass: 'is-med' },
+          { av: '共', bg: '#10b981', title: 'MoE 稀疏路由反控热流 + DWDM 800G 直连', sub: '5 大产业实测互证，系统级能效跃迁 +34%', badge: '共识锁定', badgeClass: 'is-high' }
+        ]
+      },
+      {
+        num: 'STEP 03',
+        title: 'K → W · 一键萃取带全链路出处的联合预研立项智慧卡',
+        pill: '组织智慧 ✓',
+        pillTone: 'is-good',
+        type: 'action_bar',
+        barTitle: '《AI DC 200kW × 昇腾超节点联合立项提案 #PR-2026-0842》',
+        barSub: '完整保留 D→I→K→W 证据链与 3 项高价值系统专利线索',
+        cta: '查看全链路溯源 →'
+      }
+    ],
+    scenario: {
+      label: '真实业务场景',
+      title: '社区沉淀了海量实战帖，但碎片化数据难以自动转化为组织级智慧',
+      desc: '传统社区止步于帖子归档，无法将跨频道参数冲突自动提炼为可评审、可立项的系统级工程方案。'
+    },
+    capability: {
+      label: '核心功能机制',
+      title: '实测入湖 → 画像对齐 → 冲突图谱 → 智慧立项',
+      desc: 'DIKW 认知引擎逐层萃取 28 频道高密度工程数据，让每一次跨界讨论都沉淀为公司级可复用智慧资产。'
+    },
+    value: {
+      label: '量化业务价值',
+      metrics: [
+        { val: '128K+', lbl: '实测语料入湖' },
+        { val: '142 份', lbl: '跨层联合提案' }
+      ],
+      desc: '实现从“内容社区”到“组织级 AI 创新智慧中枢”的代际跨越。'
+    }
+  },
+
   p09_ops_realtime: {
     bg: 'assets/bg/bg_09.webp?v=vivid2',
     kicker: 'P09 · 01 单点案例深拆',
     title: '实时经营看板 × 小稼直读异常归因闭环',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f06_web.mp4",
+      "mobileSrc": "assets/videos/demo_f06_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community/ops-radar",
+      "liveLabel": "亲自体验敏捷运营雷达 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "传统报表难定根因"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "小稼 3 秒归因",
+          "sub": "锁定跨界波动频道"
+        },
+        {
+          "time": 9.5,
+          "tag": "03",
+          "title": "KOL 预警仿真",
+          "sub": "量化 +33pp 留存提升"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "一键下发行动单",
+          "sub": "从看数跃迁为开方"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -891,6 +1156,38 @@ window.SINGLE_PAGES = {
     kicker: 'P09 · 02 单点案例深拆',
     title: 'KOL 流失预警 × 策略仿真闭环演练',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f06_web.mp4",
+      "mobileSrc": "assets/videos/demo_f06_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community/ops-radar",
+      "liveLabel": "亲自体验敏捷运营雷达 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "传统报表难定根因"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "小稼 3 秒归因",
+          "sub": "锁定跨界波动频道"
+        },
+        {
+          "time": 9.5,
+          "tag": "03",
+          "title": "KOL 预警仿真",
+          "sub": "量化 +33pp 留存提升"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "一键下发行动单",
+          "sub": "从看数跃迁为开方"
+        }
+      ]
+    },
     stage: 'pilot_kol_flow',
     scenario: {
       label: '真实业务场景',
@@ -917,6 +1214,38 @@ window.SINGLE_PAGES = {
     kicker: 'P09 · 03 演进蓝图深拆',
     title: '跨部门创新流动性雷达：度量真实破墙创新力',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f06_web.mp4",
+      "mobileSrc": "assets/videos/demo_f06_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community/ops-radar",
+      "liveLabel": "亲自体验敏捷运营雷达 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "传统报表难定根因"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "小稼 3 秒归因",
+          "sub": "锁定跨界波动频道"
+        },
+        {
+          "time": 9.5,
+          "tag": "03",
+          "title": "KOL 预警仿真",
+          "sub": "量化 +33pp 留存提升"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "一键下发行动单",
+          "sub": "从看数跃迁为开方"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -983,6 +1312,38 @@ window.SINGLE_PAGES = {
     kicker: 'P11 · 01 单点功能深拆',
     title: '23 领域专属「频道代言 Agent」：向外放电的思想节点',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f08_web.mp4",
+      "mobileSrc": "assets/videos/demo_f08_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community/channels/energy",
+      "liveLabel": "亲自体验频道代言 Agent ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "只刷本频道错失共振"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "代言 Agent 亮灯",
+          "sub": "顶栏感知热流共振"
+        },
+        {
+          "time": 9.0,
+          "tag": "03",
+          "title": "同屏对照实测",
+          "sub": "PUE 1.07 × 98.6% 良率"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "同步作战沙盘",
+          "sub": "一键打通部门墙"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -1046,6 +1407,38 @@ window.SINGLE_PAGES = {
     kicker: 'P11 · 02 单点功能深拆',
     title: '跨频道作战室：AI DC / 智能体网络多产业沙盘',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f07_web.mp4",
+      "mobileSrc": "assets/videos/demo_f07_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community/warroom",
+      "liveLabel": "亲自体验跨频道作战沙盘 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "单层优化触及天花板"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "聚焦 AI DC 沙盘",
+          "sub": "标红 3 处跨层冲突"
+        },
+        {
+          "time": 9.0,
+          "tag": "03",
+          "title": "一键收敛冲突",
+          "sub": "对齐光/热/良率边界"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "五层联合会签",
+          "sub": "3 周压缩为 3 天立项"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -1106,6 +1499,38 @@ window.SINGLE_PAGES = {
     kicker: 'P11 · 03 单点功能深拆',
     title: '破茧推荐 × 跨界碰撞榜：以跨部门争鸣重定义热度',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f09_web.mp4",
+      "mobileSrc": "assets/videos/demo_f09_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community/channels/trending",
+      "liveLabel": "亲自体验跨界碰撞榜 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "纯兴趣推荐造信息茧房"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "切换跨界碰撞榜",
+          "sub": "按争鸣烈度重排议题"
+        },
+        {
+          "time": 10.0,
+          "tag": "03",
+          "title": "多产业烈度排行",
+          "sub": "4 产业交锋烈度 98.4"
+        },
+        {
+          "time": 15.0,
+          "tag": "04",
+          "title": "70/30 破茧常态",
+          "sub": "持续注入异构灵感"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -1166,6 +1591,38 @@ window.SINGLE_PAGES = {
     kicker: 'P11 · 04 单点功能深拆',
     title: '直播与视频进化：思想同传 × 帧级多模态论据切片',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f10_web.mp4",
+      "mobileSrc": "assets/videos/demo_f10_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community/channels/live",
+      "liveLabel": "亲自体验思想同传切片 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "2 小时回放难找重点"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "秒跳 DWDM 眼图",
+          "sub": "11:38 帧级论据卡"
+        },
+        {
+          "time": 9.5,
+          "tag": "03",
+          "title": "秒跳制造良率帧",
+          "sub": "19:05 0.35mm 剖面"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "一键拖入提案",
+          "sub": "视频帧沉淀为证据"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -1265,6 +1722,38 @@ window.SINGLE_PAGES = {
     kicker: 'P11 · 06 单点功能深拆',
     title: '创作编辑器进化：人机双写 · 跨层论据共创',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f03_web.mp4",
+      "mobileSrc": "assets/videos/demo_f03_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community/publish",
+      "liveLabel": "亲自体验人机双写编辑器 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "写复盘缺跨层佐证"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "载入一线实验日志",
+          "sub": "200kW 液冷实测入稿"
+        },
+        {
+          "time": 9.0,
+          "tag": "03",
+          "title": "跨频道交叉校验",
+          "sub": "自动识别良率风险"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "插入带出处引用卡",
+          "sub": "一键落入正文溯源"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -1331,6 +1820,38 @@ window.SINGLE_PAGES = {
     kicker: 'P14 · Web 端实机验收深拆',
     title: 'Web 社区（Vue 3）：28 频道 × 64 微栖地 × 双后端实机跑通',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f01_web.mp4",
+      "mobileSrc": "assets/videos/demo_f01_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community?openXiaojia=1",
+      "liveLabel": "亲自体验小稼工作台 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "静默伴读不打扰"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "一键唤起小稼",
+          "sub": "⌘J 秒开 4-Tab"
+        },
+        {
+          "time": 9.5,
+          "tag": "03",
+          "title": "切换核心技能",
+          "sub": "5 大 Skills 开箱即用"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "透明大脑闭环",
+          "sub": "人工审批全程留痕"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -1392,6 +1913,38 @@ window.SINGLE_PAGES = {
     kicker: 'P14 · Flutter iOS 端实机深拆',
     title: 'Flutter iOS 端：120Hz 水滴导航 × 静默 3D 微栖地',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f01_web.mp4",
+      "mobileSrc": "assets/videos/demo_f01_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community?openXiaojia=1",
+      "liveLabel": "亲自体验小稼工作台 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "静默伴读不打扰"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "一键唤起小稼",
+          "sub": "⌘J 秒开 4-Tab"
+        },
+        {
+          "time": 9.5,
+          "tag": "03",
+          "title": "切换核心技能",
+          "sub": "5 大 Skills 开箱即用"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "透明大脑闭环",
+          "sub": "人工审批全程留痕"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
@@ -1582,6 +2135,38 @@ window.SINGLE_PAGES = {
     kicker: 'P15 · 02 安全治理深拆',
     title: '语料与画像合规治理：分级分类 × 权限白名单 × 人工审批',
     layout: 'case_deep_dive',
+    videoStory: {
+      "webSrc": "assets/videos/demo_f12_web.mp4",
+      "mobileSrc": "assets/videos/demo_f12_mobile.mp4",
+      "liveUrl": "http://localhost:5179/community/security-center",
+      "liveLabel": "亲自体验安全审批中心 ↗",
+      "acts": [
+        {
+          "time": 0,
+          "tag": "01",
+          "title": "场景与痛点",
+          "sub": "敏感研发语料严防越权"
+        },
+        {
+          "time": 4.5,
+          "tag": "02",
+          "title": "密级隔离白名单",
+          "sub": "L4 绝密严格禁止读取"
+        },
+        {
+          "time": 9.0,
+          "tag": "03",
+          "title": "写操作人工审批",
+          "sub": "二次确认才外发执行"
+        },
+        {
+          "time": 14.5,
+          "tag": "04",
+          "title": "全链路审计留痕",
+          "sub": "100% 可回溯可审计"
+        }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',

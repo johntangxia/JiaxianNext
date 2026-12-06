@@ -8,6 +8,7 @@ import '../../design/fluid_droplet_bar.dart';
 import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import 'five_year_hub_screens.dart';
 
 /// Tab 3: 发布 — Mobile-native composer supporting Article & Video creation,
 /// 23 domain channel selection, local draft persistence, and instant feed publish.
@@ -256,6 +257,21 @@ class _PublishTabState extends State<PublishTab> {
                           _type = id == 'video'
                               ? PostType.video
                               : PostType.article;
+                        }),
+                      ),
+                      const SizedBox(height: 12),
+                      DualWriteCopilotCard(
+                        onLoadSample: () => setState(() {
+                          _channelKey = 'energy';
+                          _titleController.text =
+                              '200kW 全液冷单柜实测复盘：冷板散热与跨柜布线权衡';
+                          _bodyController.text =
+                              '本轮测试围绕单柜 200kW 全液冷展开，进液 42℃ 条件下整机 PUE 稳定在 1.07，初步采用 0.25mm 冷板微流道。';
+                          _tagsController.text = 'AI DC, 200kW液冷, 跨层协同';
+                        }),
+                        onInsertCitation: (cite) => setState(() {
+                          _bodyController.text =
+                              _bodyController.text.trimRight() + cite;
                         }),
                       ),
                       const SizedBox(height: 12),

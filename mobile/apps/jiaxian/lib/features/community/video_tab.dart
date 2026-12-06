@@ -8,6 +8,7 @@ import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
 import 'community_avatar.dart';
+import 'five_year_hub_screens.dart';
 import 'post_card.dart';
 import 'post_detail_screen.dart';
 
@@ -95,23 +96,26 @@ class _VideoTabState extends State<VideoTab> {
                           switchInCurve: Curves.easeOutCubic,
                           child: KeyedSubtree(
                             key: ValueKey('video.$_segment'),
-                            child: _segment == 'live'
-                                ? _buildLiveList()
-                                : Column(
-                                    children: [
-                                      for (final post
-                                          in _segment == 'tech'
-                                              ? videoPosts.reversed
-                                              : videoPosts) ...[
-                                        CommunityPostCard(
-                                          post: post,
-                                          store: widget.store,
-                                          onTap: () => _openPost(post),
-                                        ),
-                                        const SizedBox(height: 12),
-                                      ],
-                                    ],
-                                  ),
+                            child: Column(
+                              children: [
+                                const LiveThoughtSliceCard(),
+                                const SizedBox(height: 12),
+                                if (_segment == 'live')
+                                  _buildLiveList()
+                                else
+                                  for (final post
+                                      in _segment == 'tech'
+                                          ? videoPosts.reversed
+                                          : videoPosts) ...[
+                                    CommunityPostCard(
+                                      post: post,
+                                      store: widget.store,
+                                      onTap: () => _openPost(post),
+                                    ),
+                                    const SizedBox(height: 12),
+                                  ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
