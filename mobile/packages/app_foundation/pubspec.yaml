@@ -1,0 +1,13 @@
+name: app_foundation
+version: 0.1.0
+publish_to: none
+resolution: workspace
+description: App identity and isolated local persistence contracts.
+environment:
+  sdk: ^3.13.5
+dependencies:
+  shared_preferences: 2.5.6
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  shared_preferences_platform_interface: 2.4.2

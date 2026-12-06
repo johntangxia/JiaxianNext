@@ -1,0 +1,16 @@
+# macOS & Editor
+.DS_Store
+.idea/
+.vscode/
+
+# Flutter & Dart
+**/.dart_tool/
+**/build/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+**/pubspec.lock
+**/ios/Pods/
+**/ios/.symlinks/
+**/android/.gradle/
+**/android/local.properties

@@ -1,0 +1,672 @@
+import 'dart:convert';
+
+import 'package:app_foundation/app_foundation.dart';
+import 'package:flutter/foundation.dart';
+
+import 'jiaxian_demo_data.dart';
+import 'jiaxian_live_api.dart';
+import 'jiaxian_models.dart';
+
+/// Unified state & persistence controller for Jiaxian Community + Mobile Operations Cockpit.
+///
+/// Uses `app_foundation`'s [NamespacedLocalStore] under `jiaxian.local.v1` so every user
+/// interaction (clarity slider, likes, saves, follows, comments, published posts, drafts,
+/// reserved lives, read messages, handled alerts, growth task updates/reviews, active
+/// simulation batch, and Live API host config) survives cold restarts.
+class JiaxianStore extends ChangeNotifier {
+  JiaxianStore._(this._store);
+
+  static const identity = AppIdentity(appId: 'jiaxian', displayName: '稼先社区');
+  static const storageNamespace = 'jiaxian.local.v1';
+
+  final LocalStore _store;
+
+  // Appearance & Platform Preferences (decoupled ValueNotifiers for 120Hz zero-jank updates)
+  final ValueNotifier<double> clarityNotifier = ValueNotifier<double>(0.62);
+  final ValueNotifier<bool> reducedMotionNotifier = ValueNotifier<bool>(false);
+
+  double get glassClarity => clarityNotifier.value;
+  bool get reducedMotion => reducedMotionNotifier.value;
+
+  DataSourceMode dataMode = DataSourceMode.demo;
+  String liveHost = JiaxianLiveApi.defaultHostForPlatform();
+  String liveStatusMessage = '离线全模拟 Demo 模式（开箱即用，本地持久化）';
+  bool syncingLive = false;
+
+  // Community State
+  final List<CommunityChannel> channels = List.unmodifiable(
+    JiaxianDemoData.channels,
+  );
+  List<CommunityPost> _posts = List.of(JiaxianDemoData.initialPosts);
+  List<CommunityPost> _livePosts = const [];
+  List<CommunityComment> _comments = List.of(JiaxianDemoData.initialComments);
+  List<CommunityDraft> _drafts = const [];
+  List<CommunityMessageItem> _messages = List.of(
+    JiaxianDemoData.initialMessages,
+  );
+  final Set<int> _likedPostIds = {1001, 1003};
+  final Set<int> _savedPostIds = {1002};
+  final Set<int> _followedAccountIds = {201, 202, 203};
+  final Set<int> _reservedLiveIds = {302};
+
+  // Operations State
+  OpsPeriod opsPeriod = OpsPeriod.month;
+  String activeBatchId = JiaxianDemoData.simulationBatches.first.id;
+  late List<OpsManagedChannel> _managedChannels =
+      JiaxianDemoData.buildManagedChannels();
+  List<OpsAlertItem> _alerts = List.of(JiaxianDemoData.initialAlerts);
+  List<OpsGrowthTask> _growthTasks = List.of(
+    JiaxianDemoData.initialGrowthTasks,
+  );
+
+  static Future<JiaxianStore> load({
+    LocalStore? backend,
+    String namespace = storageNamespace,
+  }) async {
+    final store = JiaxianStore._(
+      NamespacedLocalStore(
+        backend ?? SharedPreferencesLocalStore(),
+        namespace: namespace,
+      ),
+    );
+    await store._restore();
+    return store;
+  }
+
+  Future<void> _restore() async {
+    clarityNotifier.value =
+        (double.tryParse(await _store.read('glass_clarity') ?? '') ?? 0.62)
+            .clamp(0.0, 1.0);
+    reducedMotionNotifier.value = (await _store.read('reduced_motion')) == '1';
+    final savedMode = await _store.read('data_mode');
+    if (savedMode == DataSourceMode.live.name) {
+      dataMode = DataSourceMode.live;
+    }
+    final savedHost = await _store.read('live_host');
+    if (savedHost != null && savedHost.trim().isNotEmpty) {
+      liveHost = savedHost.trim();
+    }
+    final savedBatch = await _store.read('active_batch');
+    if (savedBatch != null &&
+        JiaxianDemoData.simulationBatches.any((b) => b.id == savedBatch)) {
+      activeBatchId = savedBatch;
+    }
+
+    await _restoreIntSet('liked_posts', _likedPostIds);
+    await _restoreIntSet('saved_posts', _savedPostIds);
+    await _restoreIntSet('followed_accounts', _followedAccountIds);
+    await _restoreIntSet('reserved_lives', _reservedLiveIds);
+
+    final rawReadMsgs = await _store.read('read_messages');
+    if (rawReadMsgs != null && rawReadMsgs.isNotEmpty) {
+      final readIds = rawReadMsgs.split(',').toSet();
+      _messages = _messages
+          .map((m) => readIds.contains(m.id) ? m.copyWith(unread: false) : m)
+          .toList();
+    }
+
+    final rawDrafts = await _store.read('drafts_json');
+    if (rawDrafts != null && rawDrafts.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawDrafts) as List<dynamic>;
+        _drafts = decoded
+            .whereType<Map<String, dynamic>>()
+            .map(CommunityDraft.fromJson)
+            .toList();
+      } catch (_) {}
+    }
+
+    final rawUserPosts = await _store.read('user_posts_json');
+    if (rawUserPosts != null && rawUserPosts.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawUserPosts) as List<dynamic>;
+        final userPosts = decoded.whereType<Map<String, dynamic>>().map((j) {
+          final type = (j['type'] as String?) == 'video'
+              ? PostType.video
+              : PostType.article;
+          return CommunityPost(
+            id: (j['id'] as num).toInt(),
+            accountId: 999,
+            author: '陈稼先（我）',
+            authorRole: '社区核心成员 · 运营负责人',
+            channelKey: (j['channelKey'] as String?) ?? 'ai-learning',
+            channelLabel: (j['channelLabel'] as String?) ?? 'AI学习',
+            type: type,
+            layout: type == PostType.video
+                ? PostCardLayout.videoLarge
+                : PostCardLayout.sideThumb,
+            title: (j['title'] as String?) ?? '',
+            summary: (j['summary'] as String?) ?? '',
+            body: (j['body'] as String?) ?? '',
+            publishedAt: (j['publishedAt'] as String?) ?? '刚刚',
+            likes: 1,
+            replies: 0,
+            views: 12,
+            durationSeconds: type == PostType.video ? 185 : null,
+            tags: ((j['tags'] as String?) ?? '')
+                .split(',')
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toList(),
+            accentIndex: ((j['id'] as num).toInt()).abs() % 6,
+            isUserCreated: true,
+          );
+        }).toList();
+        _posts = [...userPosts, ..._posts];
+      } catch (_) {}
+    }
+
+    final rawComments = await _store.read('user_comments_json');
+    if (rawComments != null && rawComments.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawComments) as List<dynamic>;
+        final extra = decoded
+            .whereType<Map<String, dynamic>>()
+            .map(CommunityComment.fromJson)
+            .toList();
+        _comments = [...extra, ..._comments];
+      } catch (_) {}
+    }
+
+    final rawAlertStatus = await _store.read('alert_status_json');
+    if (rawAlertStatus != null && rawAlertStatus.isNotEmpty) {
+      try {
+        final map = jsonDecode(rawAlertStatus) as Map<String, dynamic>;
+        _alerts = _alerts
+            .map(
+              (a) => map['${a.id}'] is String
+                  ? a.copyWith(status: map['${a.id}'] as String)
+                  : a,
+            )
+            .toList();
+      } catch (_) {}
+    }
+
+    final rawTasks = await _store.read('growth_tasks_json');
+    if (rawTasks != null && rawTasks.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawTasks) as List<dynamic>;
+        final parsed = decoded
+            .whereType<Map<String, dynamic>>()
+            .map(OpsGrowthTask.fromJson)
+            .toList();
+        if (parsed.isNotEmpty) _growthTasks = parsed;
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _restoreIntSet(String key, Set<int> target) async {
+    final raw = await _store.read(key);
+    if (raw == null) return;
+    target
+      ..clear()
+      ..addAll(raw.split(',').map(int.tryParse).whereType<int>());
+  }
+
+  Future<void> _saveIntSet(String key, Set<int> set) =>
+      _store.write(key, set.join(','));
+
+  // --------------------------------------------------------------------------
+  // Getters
+  // --------------------------------------------------------------------------
+
+  List<CommunityPost> get allPosts =>
+      dataMode == DataSourceMode.live && _livePosts.isNotEmpty
+      ? [..._posts.where((p) => p.isUserCreated), ..._livePosts]
+      : _posts;
+
+  List<CommunityDraft> get drafts => List.unmodifiable(_drafts);
+  List<CommunityMessageItem> get messages => List.unmodifiable(_messages);
+  int get unreadMessageCount => _messages.where((m) => m.unread).length;
+  List<CommunityLiveSession> get liveSessions => JiaxianDemoData.initialLives;
+
+  List<CommunityPost> postsForChannel(String channelKey, {String query = ''}) {
+    final q = query.trim().toLowerCase();
+    Iterable<CommunityPost> source = allPosts;
+    if (channelKey == 'following') {
+      source = source.where(
+        (p) => _followedAccountIds.contains(p.accountId) || p.isUserCreated,
+      );
+    } else if (channelKey == 'video') {
+      source = source.where((p) => p.type == PostType.video);
+    } else if (channelKey != 'recommended' &&
+        channelKey != 'trending' &&
+        channelKey != 'live') {
+      final exact = source.where((p) => p.channelKey == channelKey).toList();
+      if (exact.isNotEmpty) {
+        source = exact;
+      } else {
+        // Curated channel view falls back smoothly to domain-tagged showcase items.
+        final label = channelByKey(channelKey).label;
+        source = source
+            .take(5)
+            .map(
+              (p) => CommunityPost(
+                id: p.id,
+                accountId: p.accountId,
+                author: p.author,
+                authorRole: p.authorRole,
+                channelKey: channelKey,
+                channelLabel: label,
+                type: p.type,
+                layout: p.layout,
+                title: p.title,
+                summary: p.summary,
+                body: p.body,
+                publishedAt: p.publishedAt,
+                likes: p.likes,
+                replies: p.replies,
+                views: p.views,
+                durationSeconds: p.durationSeconds,
+                tags: [label, ...p.tags.take(2)],
+                accentIndex: p.accentIndex,
+              ),
+            );
+      }
+    }
+    if (q.isNotEmpty) {
+      source = source.where(
+        (p) =>
+            p.title.toLowerCase().contains(q) ||
+            p.summary.toLowerCase().contains(q) ||
+            p.author.toLowerCase().contains(q) ||
+            p.channelLabel.toLowerCase().contains(q),
+      );
+    }
+    return source.toList();
+  }
+
+  CommunityChannel channelByKey(String key) =>
+      channels.firstWhere((c) => c.key == key, orElse: () => channels[1]);
+
+  CommunityPost? postById(int id) {
+    for (final p in allPosts) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  bool isLiked(int postId) => _likedPostIds.contains(postId);
+  bool isSaved(int postId) => _savedPostIds.contains(postId);
+  bool isFollowing(int accountId) => _followedAccountIds.contains(accountId);
+  bool isLiveReserved(int liveId) => _reservedLiveIds.contains(liveId);
+
+  int displayLikes(CommunityPost post) {
+    final initiallyLiked = post.id == 1001 || post.id == 1003;
+    final likedNow = _likedPostIds.contains(post.id);
+    if (likedNow && !initiallyLiked) return post.likes + 1;
+    if (!likedNow && initiallyLiked) return (post.likes - 1).clamp(0, 999999);
+    return post.likes;
+  }
+
+  List<CommunityComment> commentsForPost(int postId) =>
+      _comments.where((c) => c.postId == postId).toList();
+
+  List<CommunityPost> get savedPosts =>
+      allPosts.where((p) => _savedPostIds.contains(p.id)).toList();
+
+  List<CommunityPost> get myPublishedPosts =>
+      _posts.where((p) => p.isUserCreated).toList();
+
+  List<({int accountId, String author, String role})> get followedAuthors {
+    final seen = <int>{};
+    final result = <({int accountId, String author, String role})>[];
+    for (final p in allPosts) {
+      if (_followedAccountIds.contains(p.accountId) && seen.add(p.accountId)) {
+        result.add((
+          accountId: p.accountId,
+          author: p.author,
+          role: p.authorRole,
+        ));
+      }
+    }
+    return result;
+  }
+
+  // Operations Getters
+  OpsSimulationBatch get activeBatch =>
+      JiaxianDemoData.simulationBatches.firstWhere(
+        (b) => b.id == activeBatchId,
+        orElse: () => JiaxianDemoData.simulationBatches.first,
+      );
+
+  List<OpsKpiMetric> get opsKpis =>
+      JiaxianDemoData.buildKpis(activeBatch.pvMultiplier, opsPeriod);
+
+  List<OpsTrendPoint> get opsTrend =>
+      JiaxianDemoData.buildTrendPoints(activeBatch.pvMultiplier);
+
+  List<OpsManagedChannel> get managedChannels =>
+      List.unmodifiable(_managedChannels);
+  List<OpsAlertItem> get alerts => List.unmodifiable(_alerts);
+  List<OpsGrowthTask> get growthTasks => List.unmodifiable(_growthTasks);
+  int get openAlertCount => _alerts.where((a) => a.status == 'OPEN').length;
+
+  // --------------------------------------------------------------------------
+  // Mutations (persisted to NamespacedLocalStore)
+  // --------------------------------------------------------------------------
+
+  /// 120Hz in-memory clarity preview while dragging slider (zero disk I/O, zero data rebuild).
+  void previewGlassClarity(double value) {
+    final clamped = value.clamp(0.0, 1.0);
+    if ((clarityNotifier.value - clamped).abs() < 0.001) return;
+    clarityNotifier.value = clamped;
+  }
+
+  Future<void> setGlassClarity(double value) async {
+    clarityNotifier.value = value.clamp(0.0, 1.0);
+    await _store.write(
+      'glass_clarity',
+      clarityNotifier.value.toStringAsFixed(3),
+    );
+  }
+
+  Future<void> setReducedMotion(bool value) async {
+    reducedMotionNotifier.value = value;
+    await _store.write('reduced_motion', value ? '1' : '0');
+  }
+
+  @override
+  void dispose() {
+    clarityNotifier.dispose();
+    reducedMotionNotifier.dispose();
+    super.dispose();
+  }
+
+  Future<void> setDataMode(DataSourceMode mode, {String? customHost}) async {
+    dataMode = mode;
+    if (customHost != null && customHost.trim().isNotEmpty) {
+      liveHost = customHost.trim();
+      await _store.write('live_host', liveHost);
+    }
+    await _store.write('data_mode', mode.name);
+    if (mode == DataSourceMode.demo) {
+      liveStatusMessage = '离线全模拟 Demo 模式（开箱即用，本地持久化）';
+      notifyListeners();
+      return;
+    }
+    await syncFromLiveBackend();
+  }
+
+  Future<void> syncFromLiveBackend() async {
+    syncingLive = true;
+    liveStatusMessage = '正在探测 $liveHost:8082 / 8081…';
+    notifyListeners();
+    final api = JiaxianLiveApi(host: liveHost);
+    final probe = await api.probeHealth();
+    liveStatusMessage = probe.summary;
+    if (probe.communityOk) {
+      try {
+        final fetched = await api.fetchFeed();
+        if (fetched.isNotEmpty) {
+          _livePosts = fetched;
+        }
+      } catch (_) {}
+    }
+    syncingLive = false;
+    notifyListeners();
+  }
+
+  Future<void> toggleLike(int postId) async {
+    if (!_likedPostIds.remove(postId)) {
+      _likedPostIds.add(postId);
+    }
+    notifyListeners();
+    await _saveIntSet('liked_posts', _likedPostIds);
+  }
+
+  Future<void> toggleSave(int postId) async {
+    if (!_savedPostIds.remove(postId)) {
+      _savedPostIds.add(postId);
+    }
+    notifyListeners();
+    await _saveIntSet('saved_posts', _savedPostIds);
+  }
+
+  Future<void> toggleFollow(int accountId) async {
+    if (!_followedAccountIds.remove(accountId)) {
+      _followedAccountIds.add(accountId);
+    }
+    notifyListeners();
+    await _saveIntSet('followed_accounts', _followedAccountIds);
+  }
+
+  Future<void> toggleReserveLive(int liveId) async {
+    if (!_reservedLiveIds.remove(liveId)) {
+      _reservedLiveIds.add(liveId);
+    }
+    notifyListeners();
+    await _saveIntSet('reserved_lives', _reservedLiveIds);
+  }
+
+  Future<void> addComment(int postId, String body) async {
+    final trimmed = body.trim();
+    if (trimmed.isEmpty) return;
+    final comment = CommunityComment(
+      id: DateTime.now().millisecondsSinceEpoch % 10000000,
+      postId: postId,
+      author: '陈稼先（我）',
+      authorRole: '社区核心成员',
+      body: trimmed,
+      createdAt: '刚刚',
+      likes: 1,
+    );
+    _comments = [comment, ..._comments];
+    notifyListeners();
+    final userComments = _comments
+        .where((c) => c.author == '陈稼先（我）')
+        .map((c) => c.toJson())
+        .toList();
+    await _store.write('user_comments_json', jsonEncode(userComments));
+  }
+
+  Future<CommunityPost> publishPost({
+    required String channelKey,
+    required PostType type,
+    required String title,
+    required String body,
+    required String tags,
+  }) async {
+    final ch = channelByKey(channelKey);
+    final id = 9000 + DateTime.now().millisecondsSinceEpoch % 90000;
+    final cleanBody = body.trim();
+    final summary = cleanBody.length > 84
+        ? '${cleanBody.substring(0, 84)}…'
+        : cleanBody;
+    final post = CommunityPost(
+      id: id,
+      accountId: 999,
+      author: '陈稼先（我）',
+      authorRole: '社区核心成员 · 运营负责人',
+      channelKey: ch.key,
+      channelLabel: ch.label,
+      type: type,
+      layout: type == PostType.video
+          ? PostCardLayout.videoLarge
+          : PostCardLayout.sideThumb,
+      title: title.trim(),
+      summary: summary.isEmpty ? '社区新发布内容' : summary,
+      body: cleanBody,
+      publishedAt: '刚刚',
+      likes: 1,
+      replies: 0,
+      views: 1,
+      durationSeconds: type == PostType.video ? 185 : null,
+      tags: tags
+          .split(RegExp(r'[,，\s]+'))
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .take(3)
+          .toList(),
+      accentIndex: id % 6,
+      isUserCreated: true,
+    );
+    _posts = [post, ..._posts];
+    notifyListeners();
+    await _persistUserPosts();
+    return post;
+  }
+
+  Future<void> _persistUserPosts() async {
+    final data = _posts
+        .where((p) => p.isUserCreated)
+        .map(
+          (p) => {
+            'id': p.id,
+            'channelKey': p.channelKey,
+            'channelLabel': p.channelLabel,
+            'type': p.type.name,
+            'title': p.title,
+            'summary': p.summary,
+            'body': p.body,
+            'publishedAt': p.publishedAt,
+            'tags': p.tags.join(','),
+          },
+        )
+        .toList();
+    await _store.write('user_posts_json', jsonEncode(data));
+  }
+
+  Future<void> saveDraft({
+    required String channelKey,
+    required PostType type,
+    required String title,
+    required String body,
+    required String tags,
+  }) async {
+    final draft = CommunityDraft(
+      id: 'draft-${DateTime.now().millisecondsSinceEpoch}',
+      channelKey: channelKey,
+      type: type,
+      title: title.trim().isEmpty ? '未命名草稿' : title.trim(),
+      body: body.trim(),
+      tags: tags.trim(),
+      updatedAt: '刚刚保存',
+    );
+    _drafts = [draft, ..._drafts];
+    notifyListeners();
+    await _store.write(
+      'drafts_json',
+      jsonEncode(_drafts.map((d) => d.toJson()).toList()),
+    );
+  }
+
+  Future<void> deleteDraft(String draftId) async {
+    _drafts = _drafts.where((d) => d.id != draftId).toList();
+    notifyListeners();
+    await _store.write(
+      'drafts_json',
+      jsonEncode(_drafts.map((d) => d.toJson()).toList()),
+    );
+  }
+
+  Future<void> markMessageRead(String messageId) async {
+    _messages = _messages
+        .map((m) => m.id == messageId ? m.copyWith(unread: false) : m)
+        .toList();
+    notifyListeners();
+    await _persistReadMessages();
+  }
+
+  Future<void> markAllMessagesRead() async {
+    _messages = _messages.map((m) => m.copyWith(unread: false)).toList();
+    notifyListeners();
+    await _persistReadMessages();
+  }
+
+  Future<void> _persistReadMessages() async {
+    final ids = _messages.where((m) => !m.unread).map((m) => m.id).join(',');
+    await _store.write('read_messages', ids);
+  }
+
+  // Operations Mutations
+  void setOpsPeriod(OpsPeriod period) {
+    opsPeriod = period;
+    notifyListeners();
+  }
+
+  Future<void> setActiveBatch(String batchId) async {
+    activeBatchId = batchId;
+    notifyListeners();
+    await _store.write('active_batch', batchId);
+  }
+
+  void updateManagedChannel(
+    int channelId, {
+    String? department,
+    int? targetPv,
+  }) {
+    _managedChannels = _managedChannels
+        .map(
+          (c) => c.channelId == channelId
+              ? c.copyWith(department: department, targetPv: targetPv)
+              : c,
+        )
+        .toList();
+    notifyListeners();
+  }
+
+  Future<void> updateAlertStatus(int alertId, String nextStatus) async {
+    _alerts = _alerts
+        .map((a) => a.id == alertId ? a.copyWith(status: nextStatus) : a)
+        .toList();
+    notifyListeners();
+    final map = {for (final a in _alerts) '${a.id}': a.status};
+    await _store.write('alert_status_json', jsonEncode(map));
+  }
+
+  Future<void> createGrowthTask({
+    required String title,
+    required String channelName,
+    required String taskType,
+    required double targetValue,
+  }) async {
+    final nextId =
+        (_growthTasks.map((t) => t.id).fold(10, (a, b) => a > b ? a : b)) + 1;
+    final baseline = (targetValue * 0.72).roundToDouble();
+    final task = OpsGrowthTask(
+      id: nextId,
+      title: title.trim(),
+      taskType: taskType,
+      channelName: channelName,
+      owner: '陈稼先（我）',
+      status: 'DOING',
+      dueDate: '2026-12-28',
+      baselineValue: baseline,
+      currentValue: (baseline * 1.05).roundToDouble(),
+      targetValue: targetValue,
+      effectSeries: [
+        baseline,
+        baseline * 1.02,
+        baseline * 1.03,
+        baseline * 1.05,
+      ],
+    );
+    _growthTasks = [task, ..._growthTasks];
+    notifyListeners();
+    await _persistTasks();
+  }
+
+  Future<void> updateGrowthTask(
+    int taskId, {
+    String? status,
+    String? reviewSummary,
+  }) async {
+    _growthTasks = _growthTasks
+        .map(
+          (t) => t.id == taskId
+              ? t.copyWith(status: status, reviewSummary: reviewSummary)
+              : t,
+        )
+        .toList();
+    notifyListeners();
+    await _persistTasks();
+  }
+
+  Future<void> _persistTasks() async {
+    await _store.write(
+      'growth_tasks_json',
+      jsonEncode(_growthTasks.map((t) => t.toJson()).toList()),
+    );
+  }
+}

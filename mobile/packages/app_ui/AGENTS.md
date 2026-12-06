@@ -1,0 +1,3 @@
+# app_ui
+Read root AGENTS.md and this package's public entry in lib/. Shared reusable primitives only; no PetSpring/reference business, assets, tabs or App dependencies. Cross-package imports use public entries; internal src is private. Keep tests in this member and preserve existing behavior when extracting or changing API.
+Run python3 tools/platform.py verify --changed-from BASE from the repository root to identify all direct/indirect consumers; run their regressions and native builds when plugins/contracts change. No SDK upgrades without an approved design change. Current consumers and dependencies are computed from tools/check_boundaries.dart --json; do not maintain a stale handwritten list.

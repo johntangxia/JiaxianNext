@@ -1,0 +1,13 @@
+name: app_ui
+version: 0.1.0
+publish_to: none
+resolution: workspace
+description: Configurable navigation, scroll tracking and glass surfaces.
+environment:
+  sdk: ^3.13.5
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

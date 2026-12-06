@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "appId": "jiaxian",
+  "dartPackage": "jiaxian",
+  "displayName": "稼先社区",
+  "androidId": "com.jiaxian.community",
+  "iosBundleId": "com.jiaxian.community",
+  "capabilities": [],
+  "storageNamespace": "jiaxian.local.v1"
+}
