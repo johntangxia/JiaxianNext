@@ -7,6 +7,7 @@ import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
 import 'community_avatar.dart';
+import 'expert_tier.dart';
 
 /// Museum-grade procedural editorial cover artwork so every card renders
 /// crisply offline with Apple-restrained cool silver/blue glass tonalities
@@ -251,15 +252,24 @@ class CommunityPostCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                post.author,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: JiaxianColors.ink,
-                ),
+              Row(
+                children: [
+                  ExpertTierBadge(name: post.author),
+                  if (ExpertTierEngine.resolve(post.author) != null)
+                    const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      post.author,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: JiaxianColors.ink,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               Text(
                 '${post.authorRole} · ${post.publishedAt}',

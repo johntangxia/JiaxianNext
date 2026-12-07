@@ -203,7 +203,7 @@ window.SINGLE_PAGES = {
     videoStory: {
       "webSrc": "assets/videos/demo_f07_web.mp4",
       "mobileSrc": "assets/videos/demo_f07_mobile.mp4",
-      "liveUrl": "http://localhost:5179/community/warroom",
+      "liveUrl": "http://localhost:5179/warroom",
       "liveLabel": "亲自体验跨频道作战沙盘 ↗",
       "acts": [
         {
@@ -993,7 +993,7 @@ window.SINGLE_PAGES = {
     videoStory: {
       webSrc: 'assets/videos/demo_f05_web.mp4',
       mobileSrc: 'assets/videos/demo_f05_mobile.mp4',
-      liveUrl: 'http://localhost:5179/community/dikw',
+      liveUrl: 'http://localhost:5179/dikw',
       liveLabel: '亲自体验 DIKW 图谱 ↗',
       acts: [
         { time: 0,    tag: '01', title: '场景与痛点', sub: '碎片数据难变智慧' },
@@ -1065,7 +1065,7 @@ window.SINGLE_PAGES = {
     videoStory: {
       "webSrc": "assets/videos/demo_f06_web.mp4",
       "mobileSrc": "assets/videos/demo_f06_mobile.mp4",
-      "liveUrl": "http://localhost:5179/community/ops-radar",
+      "liveUrl": "http://localhost:5179/ops-radar",
       "liveLabel": "亲自体验敏捷运营雷达 ↗",
       "acts": [
         {
@@ -1159,7 +1159,7 @@ window.SINGLE_PAGES = {
     videoStory: {
       "webSrc": "assets/videos/demo_f06_web.mp4",
       "mobileSrc": "assets/videos/demo_f06_mobile.mp4",
-      "liveUrl": "http://localhost:5179/community/ops-radar",
+      "liveUrl": "http://localhost:5179/ops-radar",
       "liveLabel": "亲自体验敏捷运营雷达 ↗",
       "acts": [
         {
@@ -1217,7 +1217,7 @@ window.SINGLE_PAGES = {
     videoStory: {
       "webSrc": "assets/videos/demo_f06_web.mp4",
       "mobileSrc": "assets/videos/demo_f06_mobile.mp4",
-      "liveUrl": "http://localhost:5179/community/ops-radar",
+      "liveUrl": "http://localhost:5179/ops-radar",
       "liveLabel": "亲自体验敏捷运营雷达 ↗",
       "acts": [
         {
@@ -1315,7 +1315,7 @@ window.SINGLE_PAGES = {
     videoStory: {
       "webSrc": "assets/videos/demo_f08_web.mp4",
       "mobileSrc": "assets/videos/demo_f08_mobile.mp4",
-      "liveUrl": "http://localhost:5179/community/channels/energy",
+      "liveUrl": "http://localhost:5179/warroom",
       "liveLabel": "亲自体验频道代言 Agent ↗",
       "acts": [
         {
@@ -1410,7 +1410,7 @@ window.SINGLE_PAGES = {
     videoStory: {
       "webSrc": "assets/videos/demo_f07_web.mp4",
       "mobileSrc": "assets/videos/demo_f07_mobile.mp4",
-      "liveUrl": "http://localhost:5179/community/warroom",
+      "liveUrl": "http://localhost:5179/warroom",
       "liveLabel": "亲自体验跨频道作战沙盘 ↗",
       "acts": [
         {
@@ -1594,7 +1594,7 @@ window.SINGLE_PAGES = {
     videoStory: {
       "webSrc": "assets/videos/demo_f10_web.mp4",
       "mobileSrc": "assets/videos/demo_f10_mobile.mp4",
-      "liveUrl": "http://localhost:5179/community/channels/live",
+      "liveUrl": "http://localhost:5179/community/contents/346?entry=live",
       "liveLabel": "亲自体验思想同传切片 ↗",
       "acts": [
         {
@@ -2138,7 +2138,7 @@ window.SINGLE_PAGES = {
     videoStory: {
       "webSrc": "assets/videos/demo_f12_web.mp4",
       "mobileSrc": "assets/videos/demo_f12_mobile.mp4",
-      "liveUrl": "http://localhost:5179/community/security-center",
+      "liveUrl": "http://localhost:5179/admin/security-center",
       "liveLabel": "亲自体验安全审批中心 ↗",
       "acts": [
         {

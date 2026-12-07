@@ -10,6 +10,7 @@ import '../../design/optical_water_ripple.dart';
 import '../assistant/xiaojia_store.dart';
 import '../assistant/xiaojia_workbench_screen.dart';
 import 'community_avatar.dart';
+import 'expert_tier.dart';
 import 'ai_roundtable_card.dart';
 import 'post_card.dart';
 
@@ -235,12 +236,30 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Text(
-                                            post.author,
-                                            style: const TextStyle(
-                                              fontSize: 14.5,
-                                              fontWeight: FontWeight.w700,
-                                            ),
+                                          Row(
+                                            children: [
+                                              ExpertTierBadge(
+                                                name: post.author,
+                                                full: true,
+                                              ),
+                                              if (ExpertTierEngine.resolve(
+                                                    post.author,
+                                                  ) !=
+                                                  null)
+                                                const SizedBox(width: 6),
+                                              Flexible(
+                                                child: Text(
+                                                  post.author,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 14.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                           Text(
                                             '${post.authorRole} · ${post.publishedAt}',

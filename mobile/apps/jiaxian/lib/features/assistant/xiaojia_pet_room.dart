@@ -1014,7 +1014,9 @@ class XiaoJiaPerchRegistry extends ChangeNotifier {
     _entries.remove(id);
     if (_perchedId == id) {
       _perchedId = null;
-      notifyListeners();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        notifyListeners();
+      });
     }
   }
 

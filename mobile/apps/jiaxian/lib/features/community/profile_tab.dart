@@ -7,6 +7,9 @@ import '../../data/jiaxian_store.dart';
 import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import 'community_avatar.dart';
+import 'expert_tier.dart';
+import 'five_year_hub_screens.dart';
 import 'post_detail_screen.dart';
 
 /// Tab 5: 我的 — Personal profile, saved/following/published lists,
@@ -246,81 +249,192 @@ class _ProfileTabState extends State<ProfileTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Profile Identity Card
-                      JiaxianCard(
-                        padding: const EdgeInsets.all(18),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 56,
-                              height: 56,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: JiaxianColors.primary,
-                                borderRadius: BorderRadius.circular(18),
+                      // Profile Identity Card (Apple Card-grade Expert Tier Card)
+                      ValueListenableBuilder<ExpertTier>(
+                        valueListenable: ExpertTierEngine.viewerDemoTier,
+                        builder: (context, activeTier, _) {
+                          final info = ExpertTierEngine.resolve('林致远')!;
+                          final (cardBg, borderClr, accentClr) = switch (activeTier) {
+                            ExpertTier.diamond => (
+                                const [Color(0xFFF6FAFF), Color(0xFFEAF3FF)],
+                                const Color(0xFF38BDF8).withValues(alpha: 0.42),
+                                const Color(0xFF0B4AA2),
                               ),
-                              child: const Text(
-                                '陈',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
+                            ExpertTier.gold => (
+                                const [Color(0xFFFFFDF7), Color(0xFFFAF0D4)],
+                                const Color(0xFFC89B3C).withValues(alpha: 0.42),
+                                const Color(0xFF8A5E14),
+                              ),
+                            ExpertTier.silver => (
+                                const [Color(0xFFFAFCFF), Color(0xFFEEF2F7)],
+                                const Color(0xFF94A3B8).withValues(alpha: 0.42),
+                                const Color(0xFF334155),
+                              ),
+                          };
+                          return Container(
+                            padding: const EdgeInsets.all(18),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: cardBg,
+                              ),
+                              borderRadius: BorderRadius.circular(22),
+                              border: Border.all(color: borderClr, width: 1),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: accentClr.withValues(alpha: 0.10),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 8),
                                 ),
-                              ),
+                              ],
                             ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    '陈稼先',
-                                    style: TextStyle(
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: -0.3,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const CommunityAvatar(
+                                      name: '林致远',
+                                      size: 62,
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              const Text(
+                                                '林致远',
+                                                style: TextStyle(
+                                                  fontSize: 19,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: -0.3,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              const ExpertTierBadge(
+                                                name: '林致远',
+                                                full: true,
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            '首席系统架构师 · ${info.points} 积分 (${info.percentile})',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: accentClr,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Wrap(
+                                            spacing: 12,
+                                            children: [
+                                              _ProfileMetric(
+                                                label: '收藏',
+                                                value:
+                                                    '${widget.store.savedPosts.length}',
+                                              ),
+                                              _ProfileMetric(
+                                                label: '关注',
+                                                value:
+                                                    '${widget.store.followedAuthors.length}',
+                                              ),
+                                              _ProfileMetric(
+                                                label: '发布',
+                                                value:
+                                                    '${widget.store.myPublishedPosts.length}',
+                                              ),
+                                              _ProfileMetric(
+                                                label: '草稿',
+                                                value:
+                                                    '${widget.store.drafts.length}',
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: LinearProgressIndicator(
+                                    value: info.progress,
+                                    minHeight: 5,
+                                    backgroundColor:
+                                        Colors.black.withValues(alpha: 0.06),
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      accentClr,
                                     ),
                                   ),
-                                  const SizedBox(height: 3),
-                                  const Text(
-                                    '稼先社区产品与运营负责人 · 全权限账号',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: JiaxianColors.inkSecondary,
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    const Text(
+                                      '等级演示',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: JiaxianColors.inkMuted,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Wrap(
-                                    spacing: 12,
-                                    children: [
-                                      _ProfileMetric(
-                                        label: '收藏',
-                                        value:
-                                            '${widget.store.savedPosts.length}',
+                                    const Spacer(),
+                                    for (final entry in const [
+                                      (ExpertTier.diamond, '钻石'),
+                                      (ExpertTier.gold, '黄金'),
+                                      (ExpertTier.silver, '白银'),
+                                    ])
+                                      Padding(
+                                        padding: const EdgeInsets.only(left: 6),
+                                        child: GestureDetector(
+                                          onTap: () => ExpertTierEngine
+                                              .viewerDemoTier
+                                              .value = entry.$1,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: activeTier == entry.$1
+                                                  ? Colors.white
+                                                  : Colors.black
+                                                      .withValues(alpha: 0.05),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              entry.$2,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: activeTier == entry.$1
+                                                    ? accentClr
+                                                    : JiaxianColors.inkSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                      _ProfileMetric(
-                                        label: '关注',
-                                        value:
-                                            '${widget.store.followedAuthors.length}',
-                                      ),
-                                      _ProfileMetric(
-                                        label: '发布',
-                                        value:
-                                            '${widget.store.myPublishedPosts.length}',
-                                      ),
-                                      _ProfileMetric(
-                                        label: '草稿',
-                                        value: '${widget.store.drafts.length}',
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
+                                  ],
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
                       const SizedBox(height: 12),
+
+                      // B-side Operations & Governance tools (scoped to Operations portal)
+                      const OperationsHubStrip(),
+                      const SizedBox(height: 10),
 
                       // Prominent Apple Blue Operations Analytics Portal Card (matching Web UX!)
                       OpticalWaterRipple(

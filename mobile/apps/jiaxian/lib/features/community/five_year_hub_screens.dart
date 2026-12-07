@@ -26,88 +26,17 @@ class FiveYearHomeExtensions extends StatefulWidget {
 }
 
 class _FiveYearHomeExtensionsState extends State<FiveYearHomeExtensions> {
-  bool _breakthroughOn = true;
   bool _agentExpanded = false;
   bool _agentSynced = false;
 
-  void _push(Widget screen) {
-    Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => screen));
-  }
-
   @override
   Widget build(BuildContext context) {
+    if (!widget.isDomainChannel) {
+      return const SizedBox.shrink();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              _HubChip(
-                label: '作战沙盘',
-                dotColor: _kBlue,
-                onTap: () => _push(const WarroomScreen()),
-              ),
-              const SizedBox(width: 8),
-              _HubChip(
-                label: 'DIKW 图谱',
-                dotColor: const Color(0xFF0EA5E9),
-                onTap: () => _push(const DikwGraphScreen()),
-              ),
-              const SizedBox(width: 8),
-              _HubChip(
-                label: '创新雷达',
-                dotColor: _kGreen,
-                onTap: () => _push(const OpsRadarScreen()),
-              ),
-              const SizedBox(width: 8),
-              _HubChip(
-                label: '跨界碰撞榜',
-                dotColor: _kAmber,
-                onTap: () => _push(const CollisionBoardScreen()),
-              ),
-              const SizedBox(width: 8),
-              _HubChip(
-                label: 'L5 分身安全',
-                dotColor: const Color(0xFF6366F1),
-                onTap: () => _push(const SecurityCenterScreen()),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        if (widget.channelKey == 'recommended')
-          GestureDetector(
-            onTap: () => setState(() => _breakthroughOn = !_breakthroughOn),
-            child: LiquidGlassSurface(
-              radius: 16,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [
-                  Icon(
-                    _breakthroughOn
-                        ? CupertinoIcons.sparkles
-                        : CupertinoIcons.circle,
-                    size: 16,
-                    color: _breakthroughOn ? _kBlue : JiaxianColors.inkMuted,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _breakthroughOn
-                          ? 'F09 · 70/30 破茧启发已开启（含 30% 跨产业异构帖）'
-                          : '仅看本专业（点此开启 30% 破茧启发）',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: _breakthroughOn ? _kBlue : JiaxianColors.inkMuted,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         if (widget.isDomainChannel)
           LiquidGlassSurface(
             radius: 18,
@@ -203,6 +132,45 @@ class _FiveYearHomeExtensionsState extends State<FiveYearHomeExtensions> {
             ),
           ),
         const SizedBox(height: 10),
+      ],
+    );
+  }
+}
+
+/// B-side Operations & Governance tools strip (mounted strictly inside ProfileTab's Operations section, never on C-side HomeTab).
+class OperationsHubStrip extends StatelessWidget {
+  const OperationsHubStrip({super.key});
+
+  void _push(BuildContext context, Widget screen) {
+    Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => screen));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        _HubChip(
+          label: '敏捷运营雷达',
+          dotColor: _kGreen,
+          onTap: () => _push(context, const OpsRadarScreen()),
+        ),
+        _HubChip(
+          label: 'DIKW 知识图谱',
+          dotColor: const Color(0xFF0EA5E9),
+          onTap: () => _push(context, const DikwGraphScreen()),
+        ),
+        _HubChip(
+          label: '跨频道作战沙盘',
+          dotColor: _kBlue,
+          onTap: () => _push(context, const WarroomScreen()),
+        ),
+        _HubChip(
+          label: 'L5 分身安全审计',
+          dotColor: const Color(0xFF6366F1),
+          onTap: () => _push(context, const SecurityCenterScreen()),
+        ),
       ],
     );
   }

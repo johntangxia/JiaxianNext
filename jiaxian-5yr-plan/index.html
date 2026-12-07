@@ -1252,8 +1252,12 @@
     .proof-stat span { display: block; margin-top: 5px; font-size: 16px; font-weight: 600; color: var(--ink-secondary); }
 
     /* P14: CLOSING */
-    .closing-center { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 30px; }
-    .closing-quote { font-family: var(--font-display); font-size: 64px; font-weight: 900; line-height: 1.24; letter-spacing: -0.03em; max-width: 1500px; }
+    .closing-center { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 38px; padding-bottom: 18px; }
+    .closing-quote { font-family: "Kaiti SC", "STKaiti", "BiauKaiHK", "Songti SC", serif; font-size: 40px; font-weight: 400; line-height: 1.62; letter-spacing: 0.08em; padding-left: 0.08em; max-width: 1440px; }
+    .closing-quote .closing-line1 { display: inline-block; background: linear-gradient(90deg, #f0fdfa 0%, #e0f2fe 52%, #cffafe 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 22px rgba(4, 16, 40, 0.6)); }
+    .closing-quote .closing-accent { display: inline-block; background: linear-gradient(95deg, #99f6e4 0%, #fef3c7 52%, #a5f3fc 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 22px rgba(34, 211, 238, 0.28)) drop-shadow(0 8px 22px rgba(4, 16, 40, 0.62)); }
+    .closing-hairline { width: 168px; height: 1.5px; border-radius: 999px; background: linear-gradient(90deg, rgba(94, 234, 212, 0) 0%, rgba(165, 243, 252, 0.85) 28%, rgba(253, 230, 138, 0.92) 50%, rgba(94, 234, 212, 0.85) 72%, rgba(94, 234, 212, 0) 100%); box-shadow: 0 0 18px rgba(94, 234, 212, 0.52); }
+    .closing-poem { font-family: "Xingkai SC", "STXingkai", "Kaiti SC", "STKaiti", serif; font-size: 76px; font-weight: 400; line-height: 1.24; letter-spacing: 0.1em; padding-left: 0.1em; background: linear-gradient(100deg, #a5f3fc 0%, #fef3c7 38%, #fde68a 54%, #5eead4 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 6px 26px rgba(34, 211, 238, 0.36)) drop-shadow(0 12px 28px rgba(4, 16, 40, 0.72)); }
     .closing-asks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; width: 1420px; margin-top: 8px; }
     .ask-card {
       padding: 28px 30px; border-radius: 24px; background: rgba(255, 255, 255, 0.08);
@@ -2552,7 +2556,7 @@
                 </div>
               </article>
 
-              <article class="glass-card-blue level-card lv-5 reveal d5">
+              <article class="glass-card-blue level-card lv-5 is-expandable reveal d5" data-detail="p14_security" title="点击展开：L5 数字分身与安全审批中心深拆">
                 <img class="card-media" src="assets/img/p11_l5.webp" alt="" loading="lazy" />
                 <div class="lv-head">
                   <div class="lv-code-row"><span class="lv-code" style="color:#0051d5;">L5</span></div>
@@ -2750,37 +2754,16 @@
       <section class="slide is-unified-pilot" data-title="15 封底 · 下一个五年，重新出发">
         <div class="slide-canvas is-dark-accent">
           <div class="closing-center">
-            <div class="reveal d1" style="display:flex; align-items:center; gap:18px;">
-              <span class="eyebrow-pill" style="background:rgba(255,255,255,0.14); border-color:rgba(255,255,255,0.28); color:#cbe6ff; font-size:18px; padding:10px 22px;">
-                JIAXIAN · NEXT 5 YEARS · 2026–2030
-              </span>
-            </div>
-
-            <h2 class="closing-quote reveal d2">
-              让 20 万专家跨越部门墙与五层技术栈彼此点亮<br />
-              <span style="color:#64b5ff;">让每一位专家拥有并肩思考的同路人</span>
+            <h2 class="closing-quote reveal d1">
+              <span class="closing-line1">让 20 万专家跨越部门墙与技术栈彼此点亮</span><br />
+              <span class="closing-accent">让每一位专家拥有并肩思考的思想助理</span>
             </h2>
 
-            <div class="closing-asks reveal d3">
-              <div class="ask-card is-expandable" data-detail="p14_pilot_90d" title="点击展开：90 天 AI DC 试点闭环计划">
-                <img class="card-media" src="assets/img/p14_pilot.webp" alt="" loading="lazy" />
-                <h4>01 · 跨产业试点（以 AI DC 为首例）</h4>
-                <p>首期以 AI DC 为样板联动能源、计算/半导体、光/数通、AI 研发与终端，随后复制到智能体网络与智驾/座舱。</p>
-                <span class="card-expand-badge" aria-hidden="true">↗</span>
-              </div>
-              <div class="ask-card is-expandable" data-detail="p14_security" title="点击展开：语料与画像合规治理机制">
-                <img class="card-media" src="assets/img/p14_shield.webp" alt="" loading="lazy" />
-                <h4>02 · 语料与画像合规打通</h4>
-                <p>在分级分类与权限白名单下贯通文章、视频与专家画像，加速 DIKW 向知识与智慧跃迁。</p>
-                <span class="card-expand-badge" aria-hidden="true">↗</span>
-              </div>
-              <div class="ask-card is-expandable" data-detail="p14_compute" title="点击展开：算力与多模型护航方案">
-                <img class="card-media" src="assets/img/p14_compute.webp" alt="" loading="lazy" />
-                <h4>03 · 算力与多模型护航</h4>
-                <p>保障多模型推理与知识图谱算力供给，稳步支撑稼先助理从 L2 迈向 L5 数字分身。</p>
-                <span class="card-expand-badge" aria-hidden="true">↗</span>
-              </div>
-            </div>
+            <div class="closing-hairline reveal d2" aria-hidden="true"></div>
+
+            <p class="closing-poem reveal d3">
+              长风破浪会有时，直挂云帆济沧海
+            </p>
           </div>
 
           <footer class="slide-footer">

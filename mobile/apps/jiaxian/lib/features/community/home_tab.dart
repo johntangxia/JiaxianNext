@@ -11,8 +11,8 @@ import '../../design/optical_water_ripple.dart';
 import '../assistant/xiaojia_avatar.dart';
 import '../assistant/xiaojia_pet_room.dart';
 import '../assistant/xiaojia_store.dart';
+import 'ai_learning_channel_body.dart';
 import 'community_avatar.dart';
-import 'five_year_hub_screens.dart';
 import 'post_card.dart';
 import 'post_detail_screen.dart';
 
@@ -43,6 +43,7 @@ class _HomeTabState extends State<HomeTab> {
   String _selectedChannel = 'recommended';
   int _channelDirection = 1;
   TrendingBoardKind _boardKind = TrendingBoardKind.all;
+  bool _collisionBoard = false;
   bool _searching = false;
   final TextEditingController _searchController = TextEditingController();
 
@@ -251,32 +252,8 @@ class _HomeTabState extends State<HomeTab> {
               ),
               slivers: [
                 SliverToBoxAdapter(child: SizedBox(height: topPadding + 114)),
-                SliverPadding(
-                  padding: horizontalPadding.copyWith(top: 4),
-                  sliver: SliverToBoxAdapter(
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: JiaxianLayout.contentMaxWidth(width),
-                        ),
-                        child: Builder(
-                          builder: (_) {
-                            final activeCh = widget.store.channels.firstWhere(
-                              (c) => c.key == _selectedChannel,
-                              orElse: () => widget.store.channels.first,
-                            );
-                            return FiveYearHomeExtensions(
-                              channelKey: _selectedChannel,
-                              channelLabel: activeCh.label,
-                              isDomainChannel: activeCh.isDomain,
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (_selectedChannel == 'trending' ||
+                if (_selectedChannel == 'ai-learning' ||
+                    _selectedChannel == 'trending' ||
                     _selectedChannel == 'live' ||
                     posts.isEmpty ||
                     cols > 1)
@@ -309,7 +286,9 @@ class _HomeTabState extends State<HomeTab> {
                             },
                             child: KeyedSubtree(
                               key: ValueKey('ch.$_selectedChannel'),
-                              child: _selectedChannel == 'trending'
+                              child: _selectedChannel == 'ai-learning'
+                                  ? const AiLearningChannelBody()
+                                  : _selectedChannel == 'trending'
                                   ? _buildTrendingSection()
                                   : _selectedChannel == 'live'
                                   ? _buildLiveChannelSection()
@@ -628,21 +607,53 @@ class _HomeTabState extends State<HomeTab> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         FluidDropletBar(
-          scrollable: false,
+          scrollable: true,
           height: 40,
-          selectedId: _boardKind.name,
+          selectedId: _collisionBoard ? 'collision' : _boardKind.name,
           items: const [
             FluidDropletItem(id: 'all', label: '全站热榜'),
             FluidDropletItem(id: 'discussion', label: '技术讨论'),
-            FluidDropletItem(id: 'video', label: '热门视频'),
+            FluidDropletItem(id: 'video', label: '视频热榜'),
+            FluidDropletItem(id: 'collision', label: '跨界碰撞榜'),
           ],
           onSelected: (id) => setState(() {
-            _boardKind = TrendingBoardKind.values.firstWhere(
-              (e) => e.name == id,
-            );
+            if (id == 'collision') {
+              _collisionBoard = true;
+            } else {
+              _collisionBoard = false;
+              _boardKind = TrendingBoardKind.values.firstWhere(
+                (e) => e.name == id,
+              );
+            }
           }),
         ),
         const SizedBox(height: 12),
+        if (_collisionBoard)
+          const JiaxianCard(
+            padding: EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: CircleAvatar(child: Text('1')),
+                  title: Text('AI DC 跨五层联合复盘：昇腾 × 200kW 液冷'),
+                  subtitle: Text('能源 × 计算 × 光 × 制造 · 98.4 烈度 · 428 人参与'),
+                ),
+                Divider(indent: 48, endIndent: 16),
+                ListTile(
+                  leading: CircleAvatar(child: Text('2')),
+                  title: Text('DWDM 800G 全光互联跨机柜实测'),
+                  subtitle: Text('光 × 数通 × AI 研发 · 94.2 烈度 · 338 人参与'),
+                ),
+                Divider(indent: 48, endIndent: 16),
+                ListTile(
+                  leading: CircleAvatar(child: Text('3')),
+                  title: Text('0.35mm 真空钎焊微流道量产良率边界'),
+                  subtitle: Text('制造 × 能源 × 供应链 · 91.7 烈度 · 296 人参与'),
+                ),
+              ],
+            ),
+          )
+        else
         JiaxianCard(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(

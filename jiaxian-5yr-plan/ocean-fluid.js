@@ -29,7 +29,7 @@
     11: { preset: 5, amp: 0.0030, speed: 0.55, dir: [0.9, 0.15],   shimmer: 0.15, extra: 0.4 }, // P11 Five ocean depth contours
     12: { preset: 2, amp: 0.0038, speed: 0.74, dir: [0.76, -0.58], shimmer: 0.18, extra: 0.0 }, // P12 Cobalt open sea ship wake
     13: { preset: 1, amp: 0.0040, speed: 0.76, dir: [0.62, 0.76],  shimmer: 0.18, extra: 0.0 }, // P13 Turquoise shoreline lapping
-    14: { preset: 0, amp: 0.0036, speed: 0.64, dir: [-0.85, 0.12], shimmer: 0.26, extra: 0.42 } // P14 Bioluminescent midnight sea (horizon y=0.42)
+    14: { preset: 0, amp: 0.0115, speed: 0.72, dir: [-0.85, 0.14], shimmer: 0.46, extra: 0.40 } // P15 Bioluminescent midnight sea refined cinema swell (Tier 1)
   };
 
   const VERT_SRC = `
@@ -103,20 +103,49 @@
       // 0: Horizon-locked sea swell (P01 Dawn / P14 Midnight Bioluminescence)
       if (uPreset == 0) {
         float horizon = uExtra;
-        float seaMask = smoothstep(horizon - 0.02, horizon + 0.10, uv.y);
+        float seaMask = smoothstep(horizon - 0.015, horizon + 0.08, uv.y);
+        float edgeGuard = smoothstep(0.0, 0.04, uv.x) * smoothstep(1.0, 0.96, uv.x) * smoothstep(1.0, 0.96, uv.y);
         float depth = clamp((uv.y - horizon) / (1.0 - horizon), 0.0, 1.0);
         // Perspective wave frequency: finer near horizon, broader in foreground
-        float freqY = mix(64.0, 22.0, depth);
-        float wave1 = sin(uv.y * freqY - t * 1.55 + uv.x * 10.0 + fbm(uv * vec2(7.0, 14.0) + vec2(t * 0.16, 0.0)) * 3.2);
-        float wave2 = cos(uv.x * 18.0 - t * 0.95 + uv.y * 28.0);
-        disp.x = (wave1 * 0.72 + wave2 * 0.28) * uAmp * seaMask * (0.45 + 0.85 * depth);
-        disp.y = (wave1 * 0.36) * uAmp * seaMask * (0.35 + 0.75 * depth);
+        float freqY = mix(58.0, 16.0, depth);
+        float turb = fbm(uv * vec2(6.5, 11.0) + vec2(t * 0.24, -t * 0.14));
+        float wave1 = sin(uv.y * freqY - t * 2.05 + uv.x * 8.5 + turb * 3.4);
+        float wave2 = cos(uv.x * 15.0 - t * 1.25 + uv.y * 22.0);
+        // Strong rolling-crest swell & rhythmic surging heave
+        float lap = sin(depth * 13.5 - t * 2.45 + sin(uv.x * 5.2 + t * 0.75) * 1.65);
+        float swellScale = seaMask * edgeGuard * (0.28 + 1.05 * pow(depth, 0.85));
+        disp.x = (wave1 * 0.55 + wave2 * 0.22 + lap * 0.42) * uAmp * swellScale;
+        disp.y = (wave1 * 0.32 + lap * 0.68) * uAmp * swellScale;
 
-        // Specular water glints / bioluminescent pulse
-        float glint = pow(clamp(0.5 + 0.5 * sin(uv.x * 46.0 + t * 1.4 + fbm(uv * 16.0 - t * 0.3) * 6.0), 0.0, 1.0), 6.0);
+        // Specular water glints / advected bioluminescent breaking wave crests
+        float glint = pow(clamp(0.5 + 0.5 * sin(uv.x * 40.0 + t * 1.9 + fbm(uv * 14.0 - t * 0.42) * 6.0), 0.0, 1.0), 4.6);
         if (uIsBiolum > 0.5) {
-          float pulse = 0.55 + 0.45 * sin(t * 0.9 - uv.y * 8.0 + uv.x * 4.0);
-          lightAdd += vec3(0.10, 0.78, 1.0) * glint * seaMask * uShimmer * 0.55 * pulse;
+          // 3 rolling wave fronts advancing from horizon to foreground (~5.8s per wave, Tier 1 Cinema)
+          float foamSum = 0.0;
+          float glowSum = 0.0;
+          for (int k = 0; k < 3; k++) {
+            float phase = fract(t * 0.17 + float(k) * 0.3333);
+            // Perspective acceleration: slow near horizon, graceful roll in foreground
+            float waveDepth = pow(phase, 1.35);
+            // Organic curved wave front across x
+            float curve = 0.036 * sin(uv.x * 6.4 + float(k) * 2.1 + t * 0.48)
+                        + 0.020 * (fbm(vec2(uv.x * 8.0 + float(k) * 3.7, t * 0.22)) - 0.5);
+            float distToCrest = depth - (waveDepth + curve);
+            // Soft luminous leading crest + delicate trailing bioluminescent wake
+            float bandWidth = mix(0.020, 0.052, waveDepth);
+            float leading = exp(-pow(max(distToCrest, 0.0) / (bandWidth * 0.48), 2.0)) * step(-0.008, distToCrest);
+            float trailing = exp(-pow(min(distToCrest, 0.0) / (bandWidth * 1.75), 2.0)) * step(distToCrest, 0.008);
+            float breakTex = smoothstep(0.32, 0.85, fbm(vec2(uv.x * 15.0 - t * 0.22, depth * 11.0 - t * 0.5)));
+            float lifeEnv = smoothstep(0.06, 0.28, phase) * smoothstep(1.0, 0.78, phase);
+            foamSum += leading * (0.35 + 0.65 * breakTex) * lifeEnv;
+            glowSum += (leading * 0.75 + trailing * 0.44) * lifeEnv;
+          }
+          // Protect poem readability band (y ~ 0.47..0.59) while letting foreground breathe gracefully
+          float poemGuard = 1.0 - 0.48 * exp(-pow((uv.y - 0.53) / 0.09, 2.0));
+          float fgBoost = mix(0.45, 1.05, depth);
+          vec3 bioCyan = vec3(0.08, 0.80, 0.94) * (glowSum * 0.30 + glint * 0.26);
+          vec3 bioFoam = vec3(0.84, 0.98, 1.00) * (foamSum * 0.24);
+          lightAdd += (bioCyan + bioFoam) * seaMask * uShimmer * poemGuard * fgBoost;
         } else {
           float sunStrip = exp(-pow((uv.x - 0.50) * 2.8, 2.0));
           lightAdd += vec3(0.85, 0.94, 1.0) * glint * seaMask * (0.35 + 0.9 * sunStrip) * uShimmer * 0.42;
@@ -370,7 +399,8 @@
       if (slideNum < slides.length) this.ensureTexture(slideNum + 1);
       if (slideNum > 1) this.ensureTexture(slideNum - 1);
 
-      this.canvas.classList.toggle('is-ready', this.textures.has(slideNum));
+      const mapped = BG_MAP[slideNum] || 14;
+      this.canvas.classList.toggle('is-ready', this.textures.has(mapped));
       this.updateRunState();
     }
 
