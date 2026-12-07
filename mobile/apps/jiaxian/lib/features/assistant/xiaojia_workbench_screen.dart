@@ -101,60 +101,18 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
         return Scaffold(
           key: const Key('screen.xiaojia'),
           backgroundColor: JiaxianColors.canvas,
-          body: Stack(
+          body: Column(
             children: [
-              if (_tab == 'chat')
-                _buildChatBody(
-                  width: width,
-                  topPadding: topPadding,
-                  bottomPadding: bottomPadding,
-                  horizontalPadding: horizontalPadding,
-                )
-              else
-                CustomScrollView(
-                  physics: const BouncingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: SizedBox(height: topPadding + 118),
-                    ),
-                    SliverPadding(
-                      padding: horizontalPadding.copyWith(top: 6, bottom: 48),
-                      sliver: SliverToBoxAdapter(
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: JiaxianLayout.contentMaxWidth(width),
-                            ),
-                            child: switch (_tab) {
-                              'feed' => _buildFeedView(),
-                              'skills' => Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const XiaoJiaTradeoffMobileCard(),
-                                  const SizedBox(height: 12),
-                                  XiaoJiaSkillsView(
-                                    store: widget.store,
-                                    onRunPrompt: _sendPrompt,
-                                  ),
-                                ],
-                              ),
-                              'brain' => XiaoJiaBrainView(store: widget.store),
-                              _ => _buildFeedView(),
-                            },
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+              // Pinned Liquid Glass Header + 4-Tab Spring Droplet Bar (zero scroll bleed!)
+              Container(
+                width: double.infinity,
+                color: JiaxianColors.canvas,
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding.left,
+                  topPadding + 6,
+                  horizontalPadding.right,
+                  8,
                 ),
-
-              // Floating Liquid Glass Header + 4-Tab Spring Droplet Bar
-              Positioned(
-                top: topPadding + 6,
-                left: horizontalPadding.left,
-                right: horizontalPadding.right,
                 child: Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
@@ -265,6 +223,60 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                       ],
                     ),
                   ),
+                ),
+              ),
+              Expanded(
+                child: ClipRect(
+                  child: _tab == 'chat'
+                      ? _buildChatBody(
+                          width: width,
+                          topPadding: topPadding,
+                          bottomPadding: bottomPadding,
+                          horizontalPadding: horizontalPadding,
+                        )
+                      : CustomScrollView(
+                          physics: const BouncingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
+                          slivers: [
+                            SliverPadding(
+                              padding: horizontalPadding.copyWith(
+                                top: 6,
+                                bottom: 48,
+                              ),
+                              sliver: SliverToBoxAdapter(
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: JiaxianLayout.contentMaxWidth(
+                                        width,
+                                      ),
+                                    ),
+                                    child: switch (_tab) {
+                                      'feed' => _buildFeedView(),
+                                      'skills' => Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          const XiaoJiaTradeoffMobileCard(),
+                                          const SizedBox(height: 12),
+                                          XiaoJiaSkillsView(
+                                            store: widget.store,
+                                            onRunPrompt: _sendPrompt,
+                                          ),
+                                        ],
+                                      ),
+                                      'brain' => XiaoJiaBrainView(
+                                        store: widget.store,
+                                      ),
+                                      _ => _buildFeedView(),
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                 ),
               ),
             ],
@@ -481,7 +493,7 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
               parent: AlwaysScrollableScrollPhysics(),
             ),
             padding: horizontalPadding.copyWith(
-              top: topPadding + 122,
+              top: 6,
               bottom: 18,
             ),
             children: [
@@ -716,14 +728,7 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
               ),
               const SizedBox(height: 10),
             ],
-            Text(
-              msg.text,
-              style: const TextStyle(
-                fontSize: 14,
-                height: 1.58,
-                color: JiaxianColors.ink,
-              ),
-            ),
+            _buildRichMessageText(msg.text),
             // Human-in-the-Loop Approval Card (Muse Shield)
             if (approval != null) ...[
               const SizedBox(height: 12),
@@ -868,5 +873,62 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildRichMessageText(String raw) {
+    const baseStyle = TextStyle(
+      fontSize: 14,
+      height: 1.58,
+      color: JiaxianColors.ink,
+    );
+    final spans = <InlineSpan>[];
+    final pattern = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`');
+    var start = 0;
+    for (final match in pattern.allMatches(raw)) {
+      if (match.start > start) {
+        spans.add(TextSpan(text: raw.substring(start, match.start)));
+      }
+      final bold = match.group(1);
+      final code = match.group(2);
+      if (bold != null) {
+        spans.add(
+          TextSpan(
+            text: bold.trim(),
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              color: JiaxianColors.ink,
+            ),
+          ),
+        );
+      } else if (code != null) {
+        spans.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: JiaxianColors.primary.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                code.trim(),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: JiaxianColors.primary,
+                  height: 1.2,
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      start = match.end;
+    }
+    if (start < raw.length) {
+      spans.add(TextSpan(text: raw.substring(start)));
+    }
+    return Text.rich(TextSpan(style: baseStyle, children: spans));
   }
 }

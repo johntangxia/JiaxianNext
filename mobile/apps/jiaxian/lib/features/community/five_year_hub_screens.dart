@@ -609,7 +609,7 @@ class _XiaoJiaTradeoffMobileCardState extends State<XiaoJiaTradeoffMobileCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'F02 · 召唤形态 · 跨 28 频道多帖权衡矩阵',
+            '跨 28 频道多帖权衡矩阵',
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w800,

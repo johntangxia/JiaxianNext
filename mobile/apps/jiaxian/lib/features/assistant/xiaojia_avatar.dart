@@ -966,8 +966,8 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
                       // Silent Mode: Tiny textless Liquid Glass micro-badge right above head!
                       if (showAttractCue)
                         Positioned(
-                          top: -11,
-                          right: -1,
+                          top: -10,
+                          right: 5,
                           child: _TinyAttractCue(
                             key: const Key('xiaojia.attract_cue'),
                             persona: persona,
@@ -998,28 +998,39 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
                   ),
                 )
               else
-                AnimatedPositioned(
-                  duration: _moveDuration,
-                  curve: Curves.easeOutCubic,
-                  left: alignBubbleLeft
-                      ? (left + _petSize + 16).clamp(12.0, sz.width - 340.0)
-                      : null,
-                  right: alignBubbleLeft
-                      ? null
-                      : (sz.width - left + 16).clamp(12.0, sz.width - 340.0),
-                  top: top.clamp(pad.top + 64, sz.height - 140),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 340),
-                    child: _LiquidGlassGuidePill(
-                      key: const Key('xiaojia.guide_pill'),
-                      persona: persona,
-                      text: bubbleText,
-                      showNext: widget.store.petMode == XiaoJiaPetMode.roam,
-                      onNextTap: _goNextHighlight,
-                      onActionTap: _openContextual,
-                      onDismiss: _dockToSide,
-                    ),
-                  ),
+                Builder(
+                  builder: (_) {
+                    final rightInset = (sz.width - left + 10).clamp(
+                      12.0,
+                      (sz.width - 232.0).clamp(12.0, sz.width),
+                    );
+                    final leftInset = (left + _petSize + 10).clamp(
+                      12.0,
+                      (sz.width - 232.0).clamp(12.0, sz.width),
+                    );
+                    final availW = alignBubbleLeft
+                        ? (sz.width - leftInset - 12.0).clamp(220.0, 340.0)
+                        : (sz.width - rightInset - 12.0).clamp(220.0, 340.0);
+                    return AnimatedPositioned(
+                      duration: _moveDuration,
+                      curve: Curves.easeOutCubic,
+                      left: alignBubbleLeft ? leftInset : null,
+                      right: alignBubbleLeft ? null : rightInset,
+                      top: top.clamp(pad.top + 64, sz.height - 140),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: availW),
+                        child: _LiquidGlassGuidePill(
+                          key: const Key('xiaojia.guide_pill'),
+                          persona: persona,
+                          text: bubbleText,
+                          showNext: widget.store.petMode == XiaoJiaPetMode.roam,
+                          onNextTap: _goNextHighlight,
+                          onActionTap: _openContextual,
+                          onDismiss: _dockToSide,
+                        ),
+                      ),
+                    );
+                  },
                 ),
           ],
         );
