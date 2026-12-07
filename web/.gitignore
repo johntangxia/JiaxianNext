@@ -1,0 +1,20 @@
+# Maven
+backend/target/
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Local environment
+.env
+
+# OS
+.DS_Store
+
+# 演示数据快照（scripts/demo-snapshot.sh，几百 MB）
+.demo-snapshots/

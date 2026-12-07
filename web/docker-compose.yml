@@ -1,0 +1,148 @@
+services:
+  opengauss:
+    image: opengauss/opengauss:5.0.0
+    container_name: jiaxian-opengauss
+    environment:
+      GS_PASSWORD: "${GS_PASSWORD:-Jiaxian@2026}"
+      GS_USERNAME: "${GS_USERNAME:-jiaxian_app}"
+    ports:
+      - "5432:5432"
+    volumes:
+      - opengauss-data:/var/lib/opengauss/data
+    healthcheck:
+      # 用业务账号执行 select 1；$$ 是为了不让 compose 提前展开，交给容器里的 shell 取环境变量
+      test: ["CMD-SHELL", "LD_LIBRARY_PATH=/usr/local/opengauss/lib /usr/local/opengauss/bin/gsql -h 127.0.0.1 -U $${GS_USERNAME} -d postgres -W \"$${GS_PASSWORD}\" -c 'select 1' > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 40s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: jiaxian-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  kafka:
+    image: bitnamilegacy/kafka:3.6.2
+    container_name: jiaxian-kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_CFG_NODE_ID: "0"
+      KAFKA_CFG_PROCESS_ROLES: "controller,broker"
+      # INTERNAL 给容器之间用（kafka:29092），EXTERNAL 给宿主机用（localhost:9092，IDE 和 mvn test）
+      KAFKA_CFG_LISTENERS: "INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093"
+      KAFKA_CFG_ADVERTISED_LISTENERS: "INTERNAL://kafka:29092,EXTERNAL://localhost:9092"
+      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT"
+      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: "INTERNAL"
+      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: "0@kafka:9093"
+      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      ALLOW_PLAINTEXT_LISTENER: "yes"
+    volumes:
+      - kafka-data:/bitnami/kafka
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/bitnami/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+  # ---- 应用服务：`docker compose --profile app up -d --build` 才会启动 ----
+  backend:
+    profiles: ["app"]
+    build:
+      context: ./backend
+    container_name: jiaxian-backend
+    environment:
+      DB_URL: "jdbc:postgresql://opengauss:5432/postgres"
+      DB_USERNAME: "${GS_USERNAME:-jiaxian_app}"
+      DB_PASSWORD: "${GS_PASSWORD:-Jiaxian@2026}"
+      REDIS_HOST: "redis"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka:29092"
+      # 75% 在小内存的 Docker 虚拟机（比如 4GB 的 Colima）里会把数据库挤垮，大批量回填时尤其明显
+      JAVA_OPTS: "${JAVA_OPTS:--XX:MaxRAMPercentage=50}"
+      # KOL 名单人数（近 12 个月积分前 N 名）：演示数据 1000 员工时 600 能让六个分层都出现且明星不至于过多，见 README
+      ANALYTICS_KOL_TOP_N: "${ANALYTICS_KOL_TOP_N:-600}"
+      # 后端用系统默认时区取"今天"和写时间戳，容器默认是 UTC，会和浏览器所在时区差几个小时
+      TZ: "${TZ:-Asia/Shanghai}"
+    ports:
+      - "${API_PORT:-8081}:8080"
+    depends_on:
+      opengauss:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 40s
+    restart: unless-stopped
+
+  web:
+    profiles: ["app"]
+    build:
+      context: ./frontend
+    container_name: jiaxian-web
+    ports:
+      - "${WEB_PORT:-8090}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  community-backend:
+    profiles: ["community-demo"]
+    build:
+      context: ./backend
+    environment:
+      SPRING_PROFILES_ACTIVE: community-demo
+      COMMUNITY_SIMULATION_OPERATOR_KEY: "${COMMUNITY_SIMULATION_OPERATOR_KEY:-}"
+      DB_URL: jdbc:postgresql://opengauss:5432/jiaxian_community_demo
+      DB_USERNAME: "${GS_USERNAME:-jiaxian_app}"
+      DB_PASSWORD: "${GS_PASSWORD:-Jiaxian@2026}"
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:8082:8080"
+    depends_on:
+      opengauss:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  community-web:
+    profiles: ["community-demo"]
+    build:
+      context: ./frontend
+    environment:
+      JX_BACKEND: community-backend
+    ports:
+      - "127.0.0.1:8092:80"
+    depends_on:
+      community-backend:
+        condition: service_healthy
+
+volumes:
+  opengauss-data:
+  kafka-data:

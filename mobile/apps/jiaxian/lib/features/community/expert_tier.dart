@@ -244,9 +244,9 @@ class ExpertTierBadge extends StatelessWidget {
 
         final (shellColors, barColors, textColor, crestAsset) = switch (info.tier) {
           ExpertTier.diamond => (
-              const [Color(0xFFFFFFFF), Color(0xFFD8B4FE), Color(0xFF6D28D9)],
-              const [Color(0xFF3B267D), Color(0xFF271A62), Color(0xFF1B1348)],
-              const Color(0xFFF8FAFF),
+              const [Color(0xFFFFFFFF), Color(0xFF8FAAD0), Color(0xFF5B7BA8)],
+              const [Color(0xFFF4F9FF), Color(0xFFD5E3F4), Color(0xFFB2C8E2)],
+              const Color(0xFF163B72),
               'assets/badges/crest_diamond.png',
             ),
           ExpertTier.gold => (

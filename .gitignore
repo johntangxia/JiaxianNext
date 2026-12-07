@@ -1,16 +1,36 @@
-# macOS & Editor
+# macOS & IDE
 .DS_Store
 .idea/
 .vscode/
+*.swp
 
-# Flutter & Dart
-**/.dart_tool/
-**/build/
-**/.flutter-plugins
-**/.flutter-plugins-dependencies
-**/.packages
-**/pubspec.lock
+# Node / Web frontend
+node_modules/
+dist/
+.vite/
+*.local
+
+# Java / Maven backend
+target/
+*.jar
+*.war
+
+# Flutter / Dart / iOS / Android
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
 **/ios/Pods/
 **/ios/.symlinks/
+**/macos/Pods/
+**/macos/Flutter/ephemeral/
+**/ios/Flutter/ephemeral/
 **/android/.gradle/
-**/android/local.properties
+
+# Logs & temp
+*.log
+tmp/
+.env

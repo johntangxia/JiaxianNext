@@ -1,0 +1,28 @@
+community:
+  mode: demo
+  simulations:
+    enabled: true
+    operator-key: ${COMMUNITY_SIMULATION_OPERATOR_KEY:}
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/jiaxian_community_demo}
+  data:
+    redis:
+      database: 2
+  kafka:
+    consumer:
+      group-id: jiaxian-community-demo
+realtime:
+  topic: jiaxian-community-demo
+  consumer:
+    auto-startup: false
+analytics:
+  pv:
+    schedule:
+      enabled: false
+  kol:
+    schedule:
+      enabled: false
+  growth:
+    schedule:
+      enabled: false
