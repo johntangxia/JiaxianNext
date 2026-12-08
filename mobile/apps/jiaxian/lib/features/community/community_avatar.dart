@@ -132,32 +132,44 @@ class CommunityAvatar extends StatelessWidget {
 
   static bool isOrg(String n) => ExpertTierEngine.isOrg(n);
 
+  static const Map<String, String> _orgExactMap = {
+    '能源 × 昇腾 × 光网联合专班': 'org_joint_taskforce',
+    '乾崑智驾×鸿蒙座舱': 'org_smartcar_cockpit',
+    '光网FTTR全光视界': 'org_optical_fttr',
+    '华为云·CloudMatrix': 'org_cloudmatrix',
+    '数字能源·光储实验室': 'org_digital_power',
+    '昇腾超节点架构堂': 'org_ascend_supernode',
+    '诺亚方舟·大模型前沿': 'org_noah_ark',
+  };
+
   static String _resolveAvatarId(String rawName, String channelKey) {
     final clean = rawName
         .replaceAll('（我）', '')
         .replaceAll('(我)', '')
         .trim();
+    final h = _hash('$clean|$channelKey');
+
+    // Hard rule: Non-personal accounts (organizations, labs, official columns) ALWAYS use institutional logos, NEVER human portraits.
+    if (isOrg(clean)) {
+      final exactOrg = _orgExactMap[clean];
+      if (exactOrg != null) return exactOrg;
+      if (clean.contains('·')) {
+        final left = clean.split('·').first.trim();
+        final hit = _orgExactMap[left];
+        if (hit != null) return hit;
+      }
+      return _orgPool[h % _orgPool.length];
+    }
+
     final direct = _exactAvatarMap[clean];
     if (direct != null) return direct;
 
-    if (clean.contains('×') && clean.contains('·')) {
-      final right = clean.split('·').last.trim();
-      final hit = _exactAvatarMap[right];
-      if (hit != null) return hit;
-    }
     if (clean.contains('·')) {
       final left = clean.split('·').first.trim();
       final hit = _exactAvatarMap[left];
       if (hit != null) return hit;
     }
-    for (final entry in _exactAvatarMap.entries) {
-      if (clean.contains(entry.key)) return entry.value;
-    }
 
-    final h = _hash('$clean|$channelKey');
-    if (isOrg(clean)) {
-      return _orgPool[h % _orgPool.length];
-    }
     return _personPool[h % _personPool.length];
   }
 
@@ -170,8 +182,8 @@ class CommunityAvatar extends StatelessWidget {
     return ValueListenableBuilder<ExpertTier>(
       valueListenable: ExpertTierEngine.viewerDemoTier,
       builder: (context, _, _) {
-        final info = ExpertTierEngine.resolve(name);
-        final hasRing = showTierRing && info != null;
+        final info = org ? null : ExpertTierEngine.resolve(name);
+        final hasRing = !org && showTierRing && info != null;
         final ringPad = size >= 54 ? 3.0 : 2.0;
 
         final (ringGradient, glowColor) = switch (info?.tier) {
@@ -221,17 +233,33 @@ class CommunityAvatar extends StatelessWidget {
             ),
         };
 
+        final orgRadius = BorderRadius.circular(size * 0.26);
+        final orgInnerRadius = BorderRadius.circular(size * 0.22);
+
         return Container(
           width: size,
           height: size,
-          padding: EdgeInsets.all(hasRing ? ringPad : 1.0),
+          padding: EdgeInsets.all(hasRing ? ringPad : (org ? 1.5 : 1.0)),
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: hasRing ? ringGradient : null,
-            color: hasRing ? null : const Color(0xFFE2E8F0),
+            shape: org ? BoxShape.rectangle : BoxShape.circle,
+            borderRadius: org ? orgRadius : null,
+            gradient: org
+                ? const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFFDBEAFE),
+                      Color(0xFF93C5FD),
+                      Color(0xFF3B82F6),
+                    ],
+                  )
+                : (hasRing ? ringGradient : null),
+            color: org || hasRing ? null : const Color(0xFFE2E8F0),
             boxShadow: [
               BoxShadow(
-                color: glowColor,
+                color: org
+                    ? const Color(0xFF2563EB).withValues(alpha: 0.16)
+                    : glowColor,
                 blurRadius: size * 0.20,
                 offset: const Offset(0, 1.5),
               ),
@@ -239,30 +267,53 @@ class CommunityAvatar extends StatelessWidget {
           ),
           child: Container(
             padding: const EdgeInsets.all(1.2),
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
+            decoration: BoxDecoration(
+              shape: org ? BoxShape.rectangle : BoxShape.circle,
+              borderRadius: org ? orgInnerRadius : null,
               color: Colors.white,
             ),
-            child: ClipOval(
-              child: Image.asset(
-                'assets/avatars/$id.jpg',
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                alignment: org ? Alignment.center : const Alignment(0, -0.35),
-                filterQuality: FilterQuality.medium,
-                errorBuilder: (_, _, _) => Center(
-                  child: Text(
-                    initial,
-                    style: TextStyle(
-                      fontSize: size * 0.42,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFF334155),
+            child: org
+                ? ClipRRect(
+                    borderRadius: orgInnerRadius,
+                    child: Image.asset(
+                      'assets/avatars/$id.jpg',
+                      width: size,
+                      height: size,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.center,
+                      filterQuality: FilterQuality.medium,
+                      errorBuilder: (_, _, _) => Center(
+                        child: Text(
+                          initial,
+                          style: TextStyle(
+                            fontSize: size * 0.42,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF334155),
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                : ClipOval(
+                    child: Image.asset(
+                      'assets/avatars/$id.jpg',
+                      width: size,
+                      height: size,
+                      fit: BoxFit.cover,
+                      alignment: const Alignment(0, -0.35),
+                      filterQuality: FilterQuality.medium,
+                      errorBuilder: (_, _, _) => Center(
+                        child: Text(
+                          initial,
+                          style: TextStyle(
+                            fontSize: size * 0.42,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF334155),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ),
           ),
         );
       },

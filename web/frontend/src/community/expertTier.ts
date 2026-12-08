@@ -44,18 +44,9 @@ export const DEMO_TIER_POINTS: Record<ExpertTier, number> = {
   silver: 3460,
 };
 
-// Realistic, seniority-matched expert point registry:
-// ~1/3 of accounts (< 1,000 pts) are intentionally unranked (no ring/badge) to preserve tier prestige.
+// Realistic, seniority-matched personal expert point registry:
+// Non-personal accounts (organizations, labs, official columns) NEVER receive expert badges.
 const EXPERT_POINTS: Record<string, number> = {
-  // Organizations & Official Columns (7: 3 Diamond, 2 Gold, 1 Silver, 1 Unranked)
-  '能源 × 昇腾 × 光网联合专班': 24800,
-  '昇腾超节点架构堂': 22600,
-  '诺亚方舟·大模型前沿': 21900,
-  '华为云·CloudMatrix': 12800,
-  '乾崑智驾×鸿蒙座舱': 9600,
-  '数字能源·光储实验室': 3800,
-  '光网FTTR全光视界': 720,
-
   // Diamond (>= 15,000) — Top Chief Architects, Fellows & Overseas Lab Directors (11)
   '周明远': 19420,
   'Dr. Lukas Weber': 19150,
@@ -131,14 +122,47 @@ function hashStr(s: string): number {
   return h >>> 0;
 }
 
+const ORG_KEYWORD_RE =
+  /(官方专栏|官方技术专栏|官方号|联合专班|专班|实验室|研究院|学院|工程院|架构堂|技术堂|讲堂|委员会|工坊|工程部|技术部|研发部|产品线|纵队|先锋队|办公室|推进办|研究组|工作组|创新组|技术组|安全组|治理组|运维组|架构组|算法组|内核组|战略组|中心|团队|小组|研究所|分析室|联盟|视界|前沿|观察|一线|CloudMatrix|SIG|专栏)/;
+
+const ORG_SUFFIX_RE = /(院|堂|部|室|组|所|队|办|社|坊|营|馆|站|网|处|局|厂|库|班)$/;
+
 export function isOrgAccountName(rawName: string): boolean {
-  const n = (rawName || '').trim();
+  const n = (rawName || '').replace(/（我）|\(我\)/g, '').trim();
   if (!n) return false;
-  if (n.includes('×')) return true;
-  if (/^[\u4e00-\u9fa5]{2,3}\s+·\s+/.test(n)) return false;
-  if (/(院|堂|联盟|工坊|实验室|视界|社|坊|室|联席|小组|组|部|营|前沿|架构|观察|一线|CloudMatrix|研究|专班)$/.test(n)) return true;
-  if (/·/.test(n) && !/\s+·\s+/.test(n)) return true;
-  return false;
+
+  const hasSpacedDot = /\s+·\s+/.test(n);
+  const parts = hasSpacedDot ? n.split(/\s+·\s+/) : [n];
+  const left = (parts[0] || '').trim();
+  const right = parts.slice(1).join(' · ').trim();
+
+  // Explicit official column / org markers in right-hand subtitle
+  if (/(官方专栏|官方技术专栏|官方号|专栏)/.test(right)) return true;
+
+  // Compact dot without spaces (e.g. "诺亚方舟·大模型前沿", "华为云·CloudMatrix")
+  if (!hasSpacedDot && n.includes('·')) return true;
+
+  // Cross-domain joint taskforce in left name
+  if (left.includes('×')) return true;
+
+  // Org keywords in left name
+  if (ORG_KEYWORD_RE.test(left)) return true;
+
+  // Western / international individual researcher name (e.g. "Dr. Lukas Weber", "Prof. ...")
+  if (/^(Dr\.|Prof\.|Mr\.|Ms\.)\s+/i.test(left)) return false;
+
+  // Chinese personal name: 2-4 CJK characters not ending in institutional suffixes
+  if (/^[\u4e00-\u9fa5]{2,4}$/.test(left)) {
+    if (left.length >= 3 && ORG_SUFFIX_RE.test(left)) return true;
+    return false;
+  }
+
+  // English full name (2-3 capitalized words without org words)
+  if (/^[A-Z][a-z]+(\s+[A-Z][a-z]+){1,2}$/.test(left)) return false;
+
+  // Fallback: institutional suffix or multi-word non-personal label
+  if (ORG_SUFFIX_RE.test(left)) return true;
+  return true;
 }
 
 export function tierInfoFromPoints(points: number, isOrg = false): ExpertTierInfo {
@@ -193,29 +217,27 @@ export function tierInfoFromPoints(points: number, isOrg = false): ExpertTierInf
 export function resolveExpertTier(rawName: string): ExpertTierInfo | null {
   const clean = (rawName || '').replace(/（我）|\(我\)/g, '').trim();
   if (!clean) return null;
-  const org = isOrgAccountName(clean);
+
+  // Hard rule: Non-personal accounts (organizations, labs, official columns) NEVER carry expert badges.
+  if (isOrgAccountName(clean)) return null;
 
   // Viewer reactive demo override for 林致远
-  if (!org && clean.startsWith('林致远')) {
+  if (clean.startsWith('林致远')) {
     return tierInfoFromPoints(DEMO_TIER_POINTS[viewerDemoTier.value], false);
   }
 
   let points = EXPERT_POINTS[clean];
-  if (points === undefined && clean.includes('×') && clean.includes('·')) {
-    const right = clean.split('·').pop()?.trim() || '';
-    points = EXPERT_POINTS[right];
-  }
   if (points === undefined && clean.includes('·')) {
     const left = clean.split('·')[0]!.trim();
     points = EXPERT_POINTS[left];
   }
   if (points === undefined) {
     const h = hashStr(clean) % 100;
-    if (h < 50) return null; // exact 50% unranked, 50% badged
+    if (h < 50) return null; // exact 50% unranked, 50% badged among personal experts
     if (h < 62) points = 15200 + (hashStr(clean + 'p') % 4500);
     else if (h < 80) points = 5400 + (hashStr(clean + 'p') % 8800);
     else points = 1400 + (hashStr(clean + 'p') % 3200);
   }
   if (points < 1000) return null;
-  return tierInfoFromPoints(points, org);
+  return tierInfoFromPoints(points, false);
 }

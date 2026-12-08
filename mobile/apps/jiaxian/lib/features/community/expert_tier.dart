@@ -38,15 +38,7 @@ class ExpertTierEngine {
   };
 
   static const Map<String, int> _pointsMap = {
-    // Organizations & Official Columns (7: 3 Diamond, 2 Gold, 1 Silver, 1 Unranked)
-    '能源 × 昇腾 × 光网联合专班': 24800,
-    '昇腾超节点架构堂': 22600,
-    '诺亚方舟·大模型前沿': 21900,
-    '华为云·CloudMatrix': 12800,
-    '乾崑智驾×鸿蒙座舱': 9600,
-    '数字能源·光储实验室': 3800,
-    '光网FTTR全光视界': 720,
-
+    // Non-personal accounts (organizations, labs, official columns) NEVER receive expert badges.
     // Diamond (>= 15,000)
     '周明远': 19420,
     'Dr. Lukas Weber': 19150,
@@ -114,17 +106,45 @@ class ExpertTierEngine {
     '许嘉宁': 520,
   };
 
+  static final RegExp _orgKeywordRe = RegExp(
+    r'(官方专栏|官方技术专栏|官方号|联合专班|专班|实验室|研究院|学院|工程院|架构堂|技术堂|讲堂|委员会|工坊|工程部|技术部|研发部|产品线|纵队|先锋队|办公室|推进办|研究组|工作组|创新组|技术组|安全组|治理组|运维组|架构组|算法组|内核组|战略组|中心|团队|小组|研究所|分析室|联盟|视界|前沿|观察|一线|CloudMatrix|SIG|专栏)',
+  );
+
+  static final RegExp _orgSuffixRe = RegExp(
+    r'(院|堂|部|室|组|所|队|办|社|坊|营|馆|站|网|处|局|厂|库|班)$',
+  );
+
   static bool isOrg(String rawName) {
-    final clean = rawName.trim();
-    if (clean.contains('×')) return true;
-    if (RegExp(r'^[\u4e00-\u9fa5]{2,3}\s+·\s+').hasMatch(clean)) return false;
-    if (RegExp(
-      r'(院|堂|联盟|工坊|实验室|视界|社|坊|室|联席|小组|组|部|营|前沿|架构|观察|一线|CloudMatrix|研究|专班)$',
-    ).hasMatch(clean)) {
+    final n = rawName
+        .replaceAll('（我）', '')
+        .replaceAll('(我)', '')
+        .trim();
+    if (n.isEmpty) return false;
+
+    final hasSpacedDot = RegExp(r'\s+·\s+').hasMatch(n);
+    final parts = hasSpacedDot ? n.split(RegExp(r'\s+·\s+')) : [n];
+    final left = parts.first.trim();
+    final right = parts.length > 1 ? parts.sublist(1).join(' · ').trim() : '';
+
+    if (RegExp(r'(官方专栏|官方技术专栏|官方号|专栏)').hasMatch(right)) {
       return true;
     }
-    if (clean.contains('·') && !RegExp(r'\s+·\s+').hasMatch(clean)) return true;
-    return false;
+    if (!hasSpacedDot && n.contains('·')) return true;
+    if (left.contains('×')) return true;
+    if (_orgKeywordRe.hasMatch(left)) return true;
+
+    if (RegExp(r'^(Dr\.|Prof\.|Mr\.|Ms\.)\s+', caseSensitive: false)
+        .hasMatch(left)) {
+      return false;
+    }
+    if (RegExp(r'^[\u4e00-\u9fa5]{2,4}$').hasMatch(left)) {
+      if (left.length >= 3 && _orgSuffixRe.hasMatch(left)) return true;
+      return false;
+    }
+    if (RegExp(r'^[A-Z][a-z]+(\s+[A-Z][a-z]+){1,2}$').hasMatch(left)) {
+      return false;
+    }
+    return true;
   }
 
   static int _hash(String s) {
@@ -187,21 +207,21 @@ class ExpertTierEngine {
         .replaceAll('(我)', '')
         .trim();
     if (clean.isEmpty) return null;
-    final org = isOrg(clean);
-    if (!org && (clean.startsWith('林致远') || clean.startsWith('陈稼先'))) {
+
+    // Hard rule: Non-personal accounts (organizations, labs, official columns) NEVER carry expert badges.
+    if (isOrg(clean)) return null;
+
+    if (clean.startsWith('林致远') || clean.startsWith('陈稼先')) {
       return fromPoints(demoTierPoints[viewerDemoTier.value]!, isOrg: false);
     }
 
     int? pts = _pointsMap[clean];
-    if (pts == null && clean.contains('×') && clean.contains('·')) {
-      pts = _pointsMap[clean.split('·').last.trim()];
-    }
     if (pts == null && clean.contains('·')) {
       pts = _pointsMap[clean.split('·').first.trim()];
     }
     if (pts == null) {
       final h = _hash(clean) % 100;
-      if (h < 50) return null; // exact 50% unranked, 50% badged
+      if (h < 50) return null; // exact 50% unranked, 50% badged among personal experts
       if (h < 62) {
         pts = 15200 + (_hash('${clean}p') % 4500);
       } else if (h < 80) {
@@ -211,7 +231,7 @@ class ExpertTierEngine {
       }
     }
     if (pts < 1000) return null;
-    return fromPoints(pts, isOrg: org);
+    return fromPoints(pts, isOrg: false);
   }
 }
 

@@ -122,31 +122,40 @@ function hashStr(s: string): number {
 }
 
 const isOrgAccount = computed(() => isOrgAccountName(props.name));
-const tierInfo = computed(() => (props.showTierRing ? resolveExpertTier(props.name) : null));
+const tierInfo = computed(() => (props.showTierRing && !isOrgAccount.value ? resolveExpertTier(props.name) : null));
 const tier = computed(() => tierInfo.value?.tier ?? null);
+
+const ORG_EXACT_MAP: Record<string, string> = {
+  '能源 × 昇腾 × 光网联合专班': 'org_joint_taskforce',
+  '乾崑智驾×鸿蒙座舱': 'org_smartcar_cockpit',
+  '光网FTTR全光视界': 'org_optical_fttr',
+  '华为云·CloudMatrix': 'org_cloudmatrix',
+  '数字能源·光储实验室': 'org_digital_power',
+  '昇腾超节点架构堂': 'org_ascend_supernode',
+  '诺亚方舟·大模型前沿': 'org_noah_ark',
+};
 
 function resolveAvatarId(rawName: string, channelKey: string): string {
   const clean = (rawName || '').replace(/（我）|\(我\)/g, '').trim();
-  if (EXACT_AVATAR_MAP[clean]) return EXACT_AVATAR_MAP[clean]!;
+  const h = hashStr(`${clean}|${channelKey}`);
 
-  if (clean.includes('×') && clean.includes('·')) {
-    const right = clean.split('·').pop()?.trim() || '';
-    if (EXACT_AVATAR_MAP[right]) return EXACT_AVATAR_MAP[right]!;
+  // Hard rule: Non-personal accounts (organizations, labs, official columns) ALWAYS use institutional logos, NEVER human portraits.
+  if (isOrgAccountName(clean)) {
+    if (ORG_EXACT_MAP[clean]) return ORG_EXACT_MAP[clean]!;
+    if (clean.includes('·')) {
+      const left = clean.split('·')[0]!.trim();
+      if (ORG_EXACT_MAP[left]) return ORG_EXACT_MAP[left]!;
+    }
+    return ORG_POOL[h % ORG_POOL.length]!;
   }
+
+  if (EXACT_AVATAR_MAP[clean]) return EXACT_AVATAR_MAP[clean]!;
 
   if (clean.includes('·')) {
     const left = clean.split('·')[0]!.trim();
     if (EXACT_AVATAR_MAP[left]) return EXACT_AVATAR_MAP[left]!;
   }
 
-  for (const [key, id] of Object.entries(EXACT_AVATAR_MAP)) {
-    if (clean.includes(key)) return id;
-  }
-
-  const h = hashStr(`${clean}|${channelKey}`);
-  if (isOrgAccount.value) {
-    return ORG_POOL[h % ORG_POOL.length]!;
-  }
   return PERSON_POOL[h % PERSON_POOL.length]!;
 }
 
@@ -226,9 +235,14 @@ const fallbackChar = computed(() => (props.name || '稼').trim().charAt(0));
 .community-rich-avatar.is-large.tier-diamond { padding: 3.5px; }
 
 .community-rich-avatar.is-org {
+  border-radius: 26%;
   padding: 1.5px;
-  background: linear-gradient(135deg, #bae6fd, #007aff);
-  box-shadow: 0 2px 8px rgba(0, 81, 213, 0.16);
+  background: linear-gradient(135deg, #dbeafe 0%, #93c5fd 50%, #3b82f6 100%);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.16);
+}
+
+.community-rich-avatar.is-org .community-rich-avatar-crop {
+  border-radius: 22%;
 }
 
 .community-rich-avatar-crop {
