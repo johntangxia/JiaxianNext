@@ -1,0 +1,152 @@
+[
+  {
+    "id": 1,
+    "title": "AI DC 跨五层联合评审直播：200kW 全液冷 × 昇腾超节点 × DWDM 光互联",
+    "host": "周明远 · 能源 × 昇腾 × 光网联合专班",
+    "startsAt": "2026-12-08T14:00:00Z",
+    "endsAt": "2026-12-08T16:00:00Z",
+    "state": "REPLAY",
+    "reserved": true,
+    "replayContentId": 346
+  },
+  {
+    "id": 2,
+    "title": "慕尼黑研究所连线：后摩尔时代硅光共封装 CPO 低功耗拓扑拆解",
+    "host": "Dr. Lukas Weber · 欧洲光芯片研究所",
+    "startsAt": "2026-12-08T19:30:00Z",
+    "endsAt": "2026-12-08T21:00:00Z",
+    "state": "IN_PROGRESS",
+    "reserved": false,
+    "replayContentId": null
+  },
+  {
+    "id": 3,
+    "title": "乾崑智驾端到端世界模型：万卡仿真底座与车云协同实测复盘",
+    "host": "顾长风 · 智能汽车解决方案 BU",
+    "startsAt": "2026-12-09T10:00:00Z",
+    "endsAt": "2026-12-09T11:30:00Z",
+    "state": "UPCOMING",
+    "reserved": false,
+    "replayContentId": null
+  },
+  {
+    "id": 4,
+    "title": "5G-A 通感一体外场直播：低空 600 米无人机群实时轨迹跟踪演练",
+    "host": "赵景行 · 无线网络前沿外场团队",
+    "startsAt": "2026-12-09T14:30:00Z",
+    "endsAt": "2026-12-09T16:00:00Z",
+    "state": "UPCOMING",
+    "reserved": true,
+    "replayContentId": null
+  },
+  {
+    "id": 5,
+    "title": "HarmonyOS 5/6 方舟引擎公开课：120Hz 三折叠多窗流畅度极限调优",
+    "host": "许嘉禾 · 终端鸿蒙架构院",
+    "startsAt": "2026-12-09T19:00:00Z",
+    "endsAt": "2026-12-09T20:30:00Z",
+    "state": "UPCOMING",
+    "reserved": false,
+    "replayContentId": null
+  },
+  {
+    "id": 6,
+    "title": "星河 AI 智算网络压测现场：RoCEv2 零丢包与 800G 交换机微突发治理",
+    "host": "程远山 · 数据通信产品线",
+    "startsAt": "2026-12-07T15:00:00Z",
+    "endsAt": "2026-12-07T16:30:00Z",
+    "state": "REPLAY",
+    "reserved": false,
+    "replayContentId": 370
+  },
+  {
+    "id": 7,
+    "title": "打破显存墙：AI 推理 KV-Cache 卸载存储引擎现场对比测试",
+    "host": "沈慕白 · 数据存储产品线",
+    "startsAt": "2026-12-07T10:00:00Z",
+    "endsAt": "2026-12-07T11:30:00Z",
+    "state": "REPLAY",
+    "reserved": true,
+    "replayContentId": 366
+  },
+  {
+    "id": 8,
+    "title": "CloudMatrix × GaussDB 金融核心系统百万 TPS 双活切换演练实录",
+    "host": "陶知远 · 华为云核心架构专班",
+    "startsAt": "2026-12-10T10:00:00Z",
+    "endsAt": "2026-12-10T11:30:00Z",
+    "state": "UPCOMING",
+    "reserved": false,
+    "replayContentId": null
+  },
+  {
+    "id": 9,
+    "title": "迈向 L4 高阶自智：通信大模型 NetMaster 3 分钟跨域定界实景演示",
+    "host": "林知行 · ADN 自动驾驶网络专班",
+    "startsAt": "2026-12-10T15:00:00Z",
+    "endsAt": "2026-12-10T16:30:00Z",
+    "state": "UPCOMING",
+    "reserved": false,
+    "replayContentId": null
+  },
+  {
+    "id": 10,
+    "title": "南方工厂黑灯产线云探访：200kW 液冷微流道与 AI 视觉毫秒级质检",
+    "host": "沈知微 · 精密制造工程院",
+    "startsAt": "2026-12-06T14:00:00Z",
+    "endsAt": "2026-12-06T15:30:00Z",
+    "state": "REPLAY",
+    "reserved": false,
+    "replayContentId": 349
+  },
+  {
+    "id": 11,
+    "title": "兆瓦级重卡全液冷超充现场直播：双枪 2,400A 持续稳流热管理揭秘",
+    "host": "谭振华 · 数字能源超充研究院",
+    "startsAt": "2026-12-11T10:00:00Z",
+    "endsAt": "2026-12-11T11:30:00Z",
+    "state": "UPCOMING",
+    "reserved": false,
+    "replayContentId": null
+  },
+  {
+    "id": 12,
+    "title": "诺亚方舟 × 巴黎数学所圆桌：长程推理 Test-Time Compute 缩放边界",
+    "host": "Dr. Henri Moreau · 2012 联合科学家团",
+    "startsAt": "2026-12-11T19:30:00Z",
+    "endsAt": "2026-12-11T21:00:00Z",
+    "state": "UPCOMING",
+    "reserved": true,
+    "replayContentId": null
+  },
+  {
+    "id": 13,
+    "title": "Agentic Coding 研发实战：上下文防污染与仓颉并发微服务重构",
+    "host": "林书瑶 · AI 使能研发部",
+    "startsAt": "2026-12-05T19:00:00Z",
+    "endsAt": "2026-12-05T20:30:00Z",
+    "state": "REPLAY",
+    "reserved": false,
+    "replayContentId": 350
+  },
+  {
+    "id": 14,
+    "title": "千万级用户核心网零感知搬迁割接：4000 步自动化防呆体系揭秘",
+    "host": "马骁勇 · 全球技术服务 GTS",
+    "startsAt": "2026-12-12T14:00:00Z",
+    "endsAt": "2026-12-12T15:30:00Z",
+    "state": "UPCOMING",
+    "reserved": false,
+    "replayContentId": null
+  },
+  {
+    "id": 15,
+    "title": "全球 5G-A 与 AI 系统级高价值专利挖掘公开课：从复盘帖到 SEP",
+    "host": "邵明远 · 知识产权部",
+    "startsAt": "2026-12-13T10:00:00Z",
+    "endsAt": "2026-12-13T11:30:00Z",
+    "state": "UPCOMING",
+    "reserved": false,
+    "replayContentId": null
+  }
+]

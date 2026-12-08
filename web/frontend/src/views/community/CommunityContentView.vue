@@ -178,6 +178,18 @@ function onRoundtableExpertsJoined(replies: RoundtableReply[]) {
   });
 }
 
+const articleBlocks = computed(() => {
+  const raw = post.value?.body || '';
+  return raw
+    .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((text) => ({
+      isHeading: /^[一二三四五六七八九十]+、/.test(text) && text.length <= 42,
+      text,
+    }));
+});
+
 watch(id, (value) => { if (value !== 'undefined') void load(); }, { immediate: true });
 </script>
 
@@ -198,7 +210,15 @@ watch(id, (value) => { if (value !== 'undefined') void load(); }, { immediate: t
       <video v-if="post.mediaUrl" :key="post.id" class="community-reader-image" :src="post.mediaUrl" :poster="post.coverUrl ?? undefined" controls playsinline preload="metadata" @ended="dwell(true)" />
       <img v-else-if="post.coverUrl" class="community-reader-image" :src="post.coverUrl" alt="" />
       <LiveThoughtStudio v-if="route.query.entry === 'live' || post.type === 'VIDEO' || post.id === 346" />
-      <p class="community-article-body">{{ post.body }}</p>
+      <div v-if="post.imageUrls && post.imageUrls.length > 1" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0 18px;">
+        <img v-for="(imgUrl, i) in post.imageUrls" :key="i" :src="imgUrl" alt="" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;" />
+      </div>
+      <div class="community-article-body" style="display:flex;flex-direction:column;gap:14px;line-height:1.85;font-size:15.5px;">
+        <template v-for="(blk, bi) in articleBlocks" :key="bi">
+          <h3 v-if="blk.isHeading" style="margin:12px 0 2px;font-size:18px;font-weight:800;color:#0f172a;letter-spacing:-0.01em;">{{ blk.text }}</h3>
+          <p v-else style="margin:0;white-space:pre-line;color:#1e293b;">{{ blk.text }}</p>
+        </template>
+      </div>
       <span v-if="post.type === 'ARTICLE'" ref="readerEnd" aria-hidden="true"></span>
       <div class="community-reader-actions">
         <button class="community-soft" type="button" :disabled="sending" :aria-pressed="state.liked" @click="react('LIKE')">{{ state.liked ? '已点赞' : '点赞' }} {{ state.likes }}</button>

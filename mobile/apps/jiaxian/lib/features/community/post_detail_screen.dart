@@ -305,6 +305,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 ),
                               ),
                               const SizedBox(height: 16),
+                              if (post.type != PostType.video &&
+                                  post.coverAsset != null &&
+                                  post.coverAsset!.isNotEmpty) ...[
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(18),
+                                  child: AspectRatio(
+                                    aspectRatio: 16 / 9,
+                                    child: Image.asset(
+                                      post.coverAsset!,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                              ],
                               if (post.type == PostType.video) ...[
                                 GestureDetector(
                                   onTap: () {
@@ -323,6 +338,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                               ? '正在播放 · 1080P 60fps'
                                               : '${post.channelLabel} · 高清视频',
                                           accentIndex: post.accentIndex,
+                                          imageAsset: post.coverAsset,
                                           isVideo: !_playingPreview,
                                           durationText: post.formattedDuration,
                                           radius: 20,

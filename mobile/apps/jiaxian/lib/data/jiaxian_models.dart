@@ -60,6 +60,8 @@ class CommunityPost {
     this.accentIndex = 0,
     this.featuredOrder = 0,
     this.isUserCreated = false,
+    this.coverAsset,
+    this.imageAssets = const [],
   });
 
   final int id;
@@ -82,6 +84,8 @@ class CommunityPost {
   final int accentIndex;
   final int featuredOrder;
   final bool isUserCreated;
+  final String? coverAsset;
+  final List<String> imageAssets;
 
   String get formattedDuration {
     final sec = durationSeconds ?? 0;

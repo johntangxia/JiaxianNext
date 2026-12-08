@@ -210,18 +210,10 @@ export function resolveExpertTier(rawName: string): ExpertTierInfo | null {
     points = EXPERT_POINTS[left];
   }
   if (points === undefined) {
-    for (const [k, v] of Object.entries(EXPERT_POINTS)) {
-      if (clean.includes(k)) {
-        points = v;
-        break;
-      }
-    }
-  }
-  if (points === undefined) {
     const h = hashStr(clean) % 100;
-    if (h < 34) return null; // ~1/3 unranked
-    if (h < 50) points = 15200 + (hashStr(clean + 'p') % 4500);
-    else if (h < 76) points = 5400 + (hashStr(clean + 'p') % 8800);
+    if (h < 50) return null; // exact 50% unranked, 50% badged
+    if (h < 62) points = 15200 + (hashStr(clean + 'p') % 4500);
+    else if (h < 80) points = 5400 + (hashStr(clean + 'p') % 8800);
     else points = 1400 + (hashStr(clean + 'p') % 3200);
   }
   if (points < 1000) return null;

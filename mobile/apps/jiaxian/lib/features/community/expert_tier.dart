@@ -200,19 +200,11 @@ class ExpertTierEngine {
       pts = _pointsMap[clean.split('·').first.trim()];
     }
     if (pts == null) {
-      for (final entry in _pointsMap.entries) {
-        if (clean.contains(entry.key)) {
-          pts = entry.value;
-          break;
-        }
-      }
-    }
-    if (pts == null) {
       final h = _hash(clean) % 100;
-      if (h < 34) return null; // ~1/3 unranked
-      if (h < 50) {
+      if (h < 50) return null; // exact 50% unranked, 50% badged
+      if (h < 62) {
         pts = 15200 + (_hash('${clean}p') % 4500);
-      } else if (h < 76) {
+      } else if (h < 80) {
         pts = 5400 + (_hash('${clean}p') % 8800);
       } else {
         pts = 1400 + (_hash('${clean}p') % 3200);

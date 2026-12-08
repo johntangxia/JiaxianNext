@@ -745,8 +745,8 @@
         <div class="ds-theater-bar">
           <button type="button" class="ds-theater-back" data-th-close>← 返回 Keynote 图解</button>
           <div class="dd-vs-seg" role="tablist" aria-label="演示端切换">
-            <button type="button" class="dd-vs-tab is-active" data-vs-mode="web">🖥️ Web 端实景</button>
-            <button type="button" class="dd-vs-tab" data-vs-mode="mobile">📱 移动端实景</button>
+            <button type="button" class="dd-vs-tab is-active" data-vs-mode="web">🖥️ ${esc(vs.webLabel || (vs.mobileSrc ? 'Web 端实景' : '真实客户端录屏'))}</button>
+            ${vs.mobileSrc ? '<button type="button" class="dd-vs-tab" data-vs-mode="mobile">📱 移动端实景</button>' : ''}
           </div>
           <div class="dd-vs-actions">
             <button type="button" class="dd-vs-ctrl" data-vs-replay>↺ 重播</button>
@@ -907,7 +907,7 @@
 
       return `<div class="dd-flow">${steps.map((s, idx) => `
         ${idx > 0 ? '<div class="dd-connector"><i></i></div>' : ''}
-        <div class="dd-step ${s.focus ? 'is-focus' : ''} kv-step-${idx + 1}">
+        <div class="dd-step ${s.focus ? 'is-focus' : ''} kv-step-${idx + 1}" ${s._stepHref ? `data-step-href="${esc(s._stepHref)}" style="cursor:pointer;" title="点击进入真实可操作网页（步骤 ${idx + 1}）"` : s._stepVideoIdx !== undefined ? `data-step-video="${s._stepVideoIdx}" style="cursor:pointer;" title="点击播放真实产品录屏演示视频"` : ''}>
           <div class="dd-step-head">
             <span class="dd-step-num">${esc(s.num || `STEP 0${idx + 1}`)}</span>
             <strong>${esc(s.title)}</strong>
@@ -924,25 +924,34 @@
       /* SINGLE-FOCUS DEEP-DIVE CASE (Default: Original Keynote 3-Step Stage; Optional Header Cinema Video + Live Portal) */
       if (page.layout === 'case_deep_dive') {
         const vs = page.videoStory || null;
+        const directLiveUrl = page.liveUrl || (vs && vs.liveUrl) || '';
+        const directLiveLabel = page.liveLabel || (vs && vs.liveLabel) || '亲自体验 ↗';
         if (this.videoBtn && this.liveLink) {
           if (vs) {
             this.videoBtn.style.display = 'inline-flex';
             this.videoBtn.onclick = () => this.openTheater(vs, page.title);
-            if (vs.liveUrl) {
-              this.liveLink.style.display = 'inline-flex';
-              this.liveLink.href = vs.liveUrl;
-              this.liveLink.textContent = `🚀 ${vs.liveLabel || '亲自体验 ↗'}`;
-            } else {
-              this.liveLink.style.display = 'none';
-            }
           } else {
             this.videoBtn.style.display = 'none';
+          }
+          if (directLiveUrl) {
+            this.liveLink.style.display = 'inline-flex';
+            this.liveLink.href = directLiveUrl;
+            this.liveLink.target = directLiveUrl.startsWith('demos/') ? '_self' : '_blank';
+            this.liveLink.textContent = `🚀 ${directLiveLabel}`;
+          } else {
             this.liveLink.style.display = 'none';
           }
         }
 
         const stageFn = page.stage ? VIGNETTES[page.stage] : null;
-        const stageHtml = stageFn ? stageFn() : this.renderStepsFlow(page.steps);
+        const interactiveSteps = (page.steps || []).map((s, idx) =>
+          page.liveUrl
+            ? { ...s, _stepHref: `${page.liveUrl}?step=${idx + 1}` }
+            : vs
+              ? { ...s, _stepVideoIdx: idx }
+              : s
+        );
+        const stageHtml = stageFn ? stageFn() : this.renderStepsFlow(interactiveSteps);
         const sc = page.scenario || {};
         const cp = page.capability || {};
         const vl = page.value || {};
@@ -975,6 +984,17 @@
             </aside>
           </div>
         `;
+        this.body.querySelectorAll('[data-step-href]').forEach((el) => {
+          el.addEventListener('click', () => {
+            const href = el.getAttribute('data-step-href');
+            if (href) window.location.href = href;
+          });
+        });
+        if (vs) {
+          this.body.querySelectorAll('[data-step-video]').forEach((el) => {
+            el.addEventListener('click', () => this.openTheater(vs, page.title));
+          });
+        }
         return;
       }
 

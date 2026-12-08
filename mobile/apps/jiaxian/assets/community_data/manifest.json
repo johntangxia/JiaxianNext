@@ -1,0 +1,28 @@
+{
+  "channels": [
+    "compute",
+    "devices",
+    "wireless",
+    "cloud-core",
+    "storage",
+    "semiconductor",
+    "datacom",
+    "optical",
+    "cloud",
+    "adn",
+    "ai-research",
+    "smart-car",
+    "energy",
+    "service-software",
+    "delivery",
+    "strategy",
+    "supply-chain",
+    "manufacturing",
+    "ip",
+    "quality",
+    "2012",
+    "overseas"
+  ],
+  "totalPosts": 220,
+  "livesCount": 15
+}

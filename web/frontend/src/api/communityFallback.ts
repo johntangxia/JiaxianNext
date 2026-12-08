@@ -814,38 +814,107 @@ export const FALLBACK_LIVES: CommunityLive[] = [
   },
 ];
 
-export function fallbackGet<T>(path: string, params?: Record<string, string | undefined>): T {
-  if (path === '/live') return FALLBACK_LIVES as unknown as T;
+const PAGE_SIZE = 12;
+const shardCache = new Map<string, CommunityPost[]>();
+let indexCache: CommunityPost[] | null = null;
+let livesCache: CommunityLive[] | null = null;
+
+async function fetchJsonSafe<T>(url: string): Promise<T | null> {
+  if (typeof fetch !== 'function') return null;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function loadChannelShard(channelKey: string): Promise<CommunityPost[]> {
+  if (shardCache.has(channelKey)) return shardCache.get(channelKey)!;
+  const loaded = await fetchJsonSafe<CommunityPost[]>(`/community-data/${encodeURIComponent(channelKey)}.json`);
+  if (loaded && loaded.length) {
+    shardCache.set(channelKey, loaded);
+    return loaded;
+  }
+  const local = FALLBACK_POSTS.filter((p) => p.channelKey === channelKey);
+  return local.length ? local : FALLBACK_POSTS;
+}
+
+async function loadAllIndex(): Promise<CommunityPost[]> {
+  if (indexCache) return indexCache;
+  const loaded = await fetchJsonSafe<CommunityPost[]>('/community-data/index.json');
+  if (loaded && loaded.length) {
+    indexCache = loaded;
+    return loaded;
+  }
+  return FALLBACK_POSTS;
+}
+
+async function loadLives(): Promise<CommunityLive[]> {
+  if (livesCache) return livesCache;
+  const loaded = await fetchJsonSafe<CommunityLive[]>('/community-data/lives.json');
+  if (loaded && loaded.length) {
+    livesCache = loaded;
+    return loaded;
+  }
+  return FALLBACK_LIVES;
+}
+
+function paginate(items: CommunityPost[], cursor?: string): CommunityPage {
+  const offset = Math.max(0, Number.parseInt(cursor || '0', 10) || 0);
+  const slice = items.slice(offset, offset + PAGE_SIZE);
+  const nextOffset = offset + slice.length;
+  return {
+    items: slice,
+    nextCursor: nextOffset < items.length ? String(nextOffset) : null,
+  };
+}
+
+export async function fallbackGet<T>(path: string, params?: Record<string, string | undefined>): Promise<T> {
+  if (path === '/live') {
+    const lives = await loadLives();
+    return lives as unknown as T;
+  }
   if (path === '/feed') {
     const ch = params?.channel || 'recommended';
     let filtered: CommunityPost[];
     if (ch === 'videos') {
-      filtered = FALLBACK_POSTS.filter((p) => p.type === 'VIDEO');
+      const all = await loadAllIndex();
+      filtered = all.filter((p) => p.type === 'VIDEO');
     } else if (ch === 'recommended' || ch === 'following') {
-      filtered = FALLBACK_POSTS;
+      filtered = await loadAllIndex();
+    } else if (ch === 'ai-learning') {
+      filtered = FALLBACK_POSTS.filter((p) => p.channelKey === 'ai-learning');
+      if (!filtered.length) filtered = await loadAllIndex();
     } else {
-      filtered = FALLBACK_POSTS.filter((p) => p.channelKey === ch);
+      filtered = await loadChannelShard(ch);
     }
-    const items = filtered.length ? filtered : FALLBACK_POSTS;
-    return { items, nextCursor: null } as unknown as T;
+    return paginate(filtered, params?.cursor) as unknown as T;
   }
   if (path === '/search') {
     const q = (params?.q || '').toLowerCase();
-    const items = q
-      ? FALLBACK_POSTS.filter((p) => p.title.toLowerCase().includes(q) || p.body.toLowerCase().includes(q))
-      : FALLBACK_POSTS;
-    return { items, nextCursor: null } as unknown as T;
+    const all = await loadAllIndex();
+    const filtered = q
+      ? all.filter(
+          (p) =>
+            p.title.toLowerCase().includes(q) ||
+            p.body.toLowerCase().includes(q) ||
+            p.author.toLowerCase().includes(q) ||
+            p.channelLabel.toLowerCase().includes(q),
+        )
+      : all;
+    return paginate(filtered, params?.cursor) as unknown as T;
   }
   if (path === '/trending/board') {
     const kind = (params?.kind || 'all') as CommunityBoardKind;
-    const pool = kind === 'video'
-      ? FALLBACK_POSTS.filter((p) => p.type === 'VIDEO')
-      : FALLBACK_POSTS;
+    const all = await loadAllIndex();
+    const pool = kind === 'video' ? all.filter((p) => p.type === 'VIDEO') : all;
     const board: CommunityBoard = {
       kind,
       source: 'DEMO_SAMPLE',
       from: '2026-12-01T00:00:00Z',
-      asOf: '2026-12-06T12:00:00Z',
+      asOf: '2026-12-08T12:00:00Z',
       pinned: {
         id: pool[0]?.id ?? 346,
         title: pool[0]?.title ?? FALLBACK_POSTS[0].title,
@@ -866,6 +935,20 @@ export function fallbackGet<T>(path: string, params?: Record<string, string | un
   const contentMatch = path.match(/^\/contents\/(\d+)$/);
   if (contentMatch) {
     const id = Number(contentMatch[1]);
+    // 1. Check already loaded channel shards first for full-length body
+    for (const shard of shardCache.values()) {
+      const hit = shard.find((p) => p.id === id);
+      if (hit) return hit as unknown as T;
+    }
+    // 2. Locate channelKey from global index and hydrate the full 2+ page article shard
+    const all = await loadAllIndex();
+    const summary = all.find((p) => p.id === id);
+    if (summary) {
+      const shard = await loadChannelShard(summary.channelKey);
+      const full = shard.find((p) => p.id === id);
+      if (full) return full as unknown as T;
+      return summary as unknown as T;
+    }
     const post = FALLBACK_POSTS.find((p) => p.id === id) || FALLBACK_POSTS[0];
     return post as unknown as T;
   }

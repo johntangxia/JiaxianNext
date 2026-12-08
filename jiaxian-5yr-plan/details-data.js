@@ -6,189 +6,208 @@
    ===================================================================== */
 window.SINGLE_PAGES = {
   /* ===================================================================
-     P03 · MUSE × WORKBUDDY × JIAXIAN MOAT (3 CARDS)
+     P03 · MUSE × WORKBUDDY × INDUSTRY GAP (3 CARDS · PURE BENCHMARK)
      =================================================================== */
   p03_muse: {
     bg: 'assets/bg/bg_03.webp?v=vivid2',
     kicker: 'P03 · 01 外部标杆深拆',
-    title: 'Meta Muse Spark：创意思想伙伴核心机制',
+    title: 'Meta Muse Spark：个人创意伴随核心机制',
     layout: 'case_deep_dive',
+    videoStory: {
+      webSrc: 'assets/videos/demo_p03_muse.mp4?v=2',
+      acts: [
+        { time: 0, tag: '01', title: '一句话建空间', sub: '提出创作诉求即响应' },
+        { time: 6.5, tag: '02', title: '自动生成空间', sub: '无代码定制专属企划台' },
+        { time: 12.5, tag: '03', title: '伴随边栏联动', sub: '与右侧空间同屏协同' },
+        { time: 19.5, tag: '04', title: '尖锐反向发问', sub: '拒绝附和戳穿盲区' },
+        { time: 27.0, tag: '05', title: '持久个人记忆', sub: '长期记住审美偏好' }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
-        title: '多模态灵感画布 · 自动发现零散素材隐含关联',
+        title: '多模态灵感画布 · 从零散创意素材中提炼叙事主线',
         pill: 'Live Canvas',
         pillTone: 'is-blue',
         type: 'dual',
         boxes: [
-          { tone: 'is-blue', label: '拖入异构输入', text: '架构草图 + 实测日志 + 历史评审纪要同画布汇聚' },
-          { tone: 'is-ok', label: 'AI 实时推演分支', text: '自动生成 3 套演进路线并标出关键权衡因子' }
+          { tone: 'is-blue', label: '拖入多模态灵感', text: '街拍照片 + 手写随笔便签 + 播客语音片段同画布汇聚' },
+          { tone: 'is-ok', label: 'AI 实时派生方向', text: '自动识别视觉情绪与叙事线索，生成 3 套差异化内容选题' }
         ]
       },
       {
         num: 'STEP 02',
-        title: '对抗式反问挑战 · 主动打破资深专家思维定势',
+        title: '建设性反向发问 · 打破内容创作者的表达惯性',
         pill: '拒绝盲目附和',
         pillTone: 'is-warn',
         focus: true,
         type: 'rows',
         rows: [
-          { av: '⚡', bg: '#f59e0b', title: '性能边界反问：极端峰值下的散热冗余是否足够？', sub: '引用 2 组历史极端负载反例，倒逼架构师补全边界条件', badge: '盲区挑战', badgeClass: 'is-med' },
-          { av: '↺', bg: '#6366f1', title: '替代路线提醒：是否忽略全光直连带来的时延收益？', sub: '跳出单部门惯性，提供跨学科替代方案对照', badge: '破壁视角', badgeClass: 'is-high' }
+          { av: '⚡', bg: '#f59e0b', title: '受众共鸣追问：这个切入点对非专业听众是否过于抽象？', sub: '对照近期 2 档高完播率播客叙事节奏，建议先抛具象生活故事', badge: '受众盲区', badgeClass: 'is-med' },
+          { av: '↺', bg: '#6366f1', title: '创意同质化提醒：视觉情绪与当下主流复古露营风高度趋同', sub: '给出反差色彩与叙事结构对照，帮助品牌主理人跳出模板', badge: '反向视角', badgeClass: 'is-high' }
         ]
       },
       {
         num: 'STEP 03',
-        title: '持久个人记忆 × 一键转团队协作评审卡',
-        pill: '无缝转协作 ✓',
+        title: '持久个人记忆 × 跨周续接个人创作脉络',
+        pill: '跨周零重置 ✓',
         pillTone: 'is-good',
         type: 'action_bar',
-        barTitle: '《多轮碰撞结论卡（含正反论据与溯源）》',
-        barSub: '跨周续接上下文 · 一键推送团队发起多人评审',
-        cta: '一键转团队卡 →'
+        barTitle: '《新季播客与视觉脚本大纲（保留历次灵感演变）》',
+        barSub: '记住创作者的表达语调与过往否决分支 · 换设备也能无缝续写',
+        cta: '导出创作大纲 →'
       }
     ],
     scenario: {
-      label: '真实业务场景',
-      title: '传统问答 AI 只会顺从附和，帮不了高手想深想全',
-      desc: '资深研发在做早期架构推演时，缺的不是查资料速度，而是一个敢于唱反调、能记住跨周思考脉络的思想伙伴。'
+      label: '外部真实场景',
+      title: '传统问答 AI 只会顺从夸奖，帮不了创作者把模糊灵感推深',
+      desc: '独立品牌主理人、播客作者或短视频创作者在做选题构思时，缺的不是查资料速度，而是一个敢于提出反面意见、且记住跨周灵感的个人伙伴。'
     },
     capability: {
-      label: '稼先借鉴内核',
-      title: '多模态画布 → 对抗式反问 → 长期记忆接续',
-      desc: '稼先「小稼」吸收 Muse 的灵魂：拒绝被动问答，主动识别专家盲区并引入异构反例，让思想碰撞先于方案定稿。'
+      label: '标杆核心机制',
+      title: '多模态灵感画布 → 建设性反向发问 → 持久个人记忆',
+      desc: '通过打破“一问一答即遗忘”的对话盒模式，在 1v1 私域空间内陪伴创作者持续发散与收敛，把零散火花打磨成完整作品构思。'
     },
     value: {
-      label: '稼先转化价值',
+      label: '对稼先的启示',
       metrics: [
-        { val: '3×', lbl: '早期盲区发现率' },
-        { val: '跨周', lbl: '课题记忆零重置' }
+        { val: '长记忆', lbl: '跨周延续专家课题' },
+        { val: '敢反问', lbl: '打破单向顺从问答' }
       ],
-      desc: '把 AI 从“检索工具”升级为陪伴专家深度思辨的 Creative Thought Partner。'
+      desc: '稼先的智能体不能只做被动检索框，更要记住专家长期课题脉络、敢于反向追问盲区，并把个人思辨延展到群体碰撞。'
     }
   },
 
   p03_workbuddy: {
     bg: 'assets/bg/bg_03.webp?v=vivid2',
     kicker: 'P03 · 02 外部标杆深拆',
-    title: '腾讯 WorkBuddy：Action Intelligence 交付闭环',
+    title: '腾讯 WorkBuddy：桌面职场 Action Intelligence 闭环',
     layout: 'case_deep_dive',
+    videoStory: {
+      webSrc: 'assets/videos/demo_p03_workbuddy.mp4',
+      acts: [
+        { time: 0, tag: '01', title: '一句话交办', sub: '多份报价单与纪要' },
+        { time: 6.8, tag: '02', title: '自主读取执行', sub: '核对预算与交期红线' },
+        { time: 13.8, tag: '03', title: '3 页汇报成品', sub: '主供推荐与节省测算' },
+        { time: 21.3, tag: '04', title: '可编辑比价表', sub: '5 Sheet 溯源核对' }
+      ]
+    },
     steps: [
       {
         num: 'STEP 01',
-        title: '桌面边缘常驻 · 一句话拆解跨应用多步任务',
+        title: '桌面边缘常驻 · 一句话接管跨文件办公杂活',
         pill: '零切换唤起',
         pillTone: 'is-blue',
         type: 'dual',
         boxes: [
-          { tone: 'is-blue', label: '自然语言指令', text: '“汇总本周 3 份评审纪要、拉齐关键指标并建跟进任务”' },
-          { tone: 'is-ok', label: '自动编排链路', text: '读纪要 → 拉指标 → 建任务 → 发通知 4 步串联' }
+          { tone: 'is-blue', label: '自然语言指令', text: '“把桌面 12 份供应商报价单和上周 3 场会议录音整理成比价表 + 周一汇报 PPT”' },
+          { tone: 'is-ok', label: '自动串联交付', text: '读本地 PDF → 提取报价 → 生成 Excel 比价表 → 排版汇报 PPT 初稿' }
         ]
       },
       {
         num: 'STEP 02',
-        title: '团队知识库溯源 + 权限隔离安全校验',
+        title: '本地文件夹 × 在线文档联动溯源，关键数据一键核对',
         pill: 'Action Intelligence',
         pillTone: 'is-blue',
         focus: true,
         type: 'split_sim',
-        leftTitle: '📚 命中 3 份团队内部架构评审纪要',
-        leftSub: '自动附带原文档出处链接与责任人，仅在当前成员可见权限内检索',
+        leftTitle: '📚 已自动解析 12 份报价单与 3 份在线会议纪要',
+        leftSub: '每个价格条目与交付周期均标出原文件页码，点击即可跳回原件核验',
         lines: [
-          { k: '自动建单准确率', v: '98.4%' },
-          { k: '人工确认后执行', v: '安全可回溯 ✓' }
+          { k: '多表字段自动抽取', v: '98.4%' },
+          { k: '原件页码一键溯源', v: '可核对 ✓' }
         ],
-        cta: '确认执行并回执 ✓'
+        cta: '打开生成好的表格与 PPT ✓'
       },
       {
         num: 'STEP 03',
-        title: '可审计执行回执 · 从“聊完即散”变成“交付成品”',
+        title: '人机双写协同 · 从“聊天框回复”真正升级为“直接交作业”',
         pill: '耗时 2.4s ✓',
         pillTone: 'is-good',
         type: 'action_bar',
-        barTitle: '《任务执行回执 · 纪要/表格/日程已全部归档》',
-        barSub: '完整记录每步工具调用与结果，随时可复核或回滚',
-        cta: '查看执行轨迹 →'
+        barTitle: '《Q3 供应商比价.xlsx · 周一市场例会汇报.pptx 已就绪》',
+        barSub: 'AI 写出初稿与图表、员工在文档内直接边改边调版式，无需反复复制粘贴',
+        cta: '进入双写编辑 →'
       }
     ],
     scenario: {
-      label: '真实业务场景',
-      title: '专家想法聊得精彩，但落地成文档、表格和任务耗费大量精力',
-      desc: '大量时间消耗在“复制粘贴、整理纪要、跨工具对齐”等事务性动作上，导致高价值思考难以快速转化为可交付成品。'
+      label: '外部真实场景',
+      title: '职场办公高度碎片化，跨文件夹和文档搬运消耗大量时间',
+      desc: '消费品市场、行政采购与项目运营团队每天面对数十份报价单、会议录音、表格和汇报 PPT，重复整理与排版占用了大量精力。'
     },
     capability: {
-      label: '稼先借鉴内核',
-      title: 'Skills 技能编排 → 统一记忆底座 → 人工审批交付',
-      desc: '稼先吸收 WorkBuddy 的行动闭环能力，将社区发帖润色、多帖对比出表、运营任务起草全部封装为开箱即用的 Skills。'
+      label: '标杆核心机制',
+      title: '桌面常驻唤起 → 本地文件与云文档联动 → 人机双写交付成品',
+      desc: '将高频职场动作封装为开箱即用的工具链，让“桌面 AI 同事”直接读写表格、文档与演示稿，把一句话需求变成可直接提交的办公成品。'
     },
     value: {
-      label: '稼先转化价值',
+      label: '对稼先的启示',
       metrics: [
-        { val: '80%', lbl: '事务整理提效' },
-        { val: '100%', lbl: '写操作留痕可审' }
+        { val: '重交付', lbl: '从聊天走向出成品' },
+        { val: '强编排', lbl: '高频动作封装复用' }
       ],
-      desc: '让「小稼」不仅能陪专家想清楚，更能帮专家一键落成可评审、可立项的工程成品。'
+      desc: '稼先需吸收“行动闭环”思路，让社区讨论不止步于跟帖聊天，而是能顺手串联成对比表、专题稿与落地任务。'
     }
   },
 
   p03_jiaxian_moat: {
     bg: 'assets/bg/bg_03.webp?v=vivid2',
-    kicker: 'P03 · 03 独有壁垒深拆',
-    title: '稼先不可替代壁垒：20 万硬核专家 × 23 产业碰撞场',
+    kicker: 'P03 · 03 行业空白深拆',
+    title: '行业共同空白：个人 Agent 与办公 Agent 之外的“第三象限”',
     layout: 'case_deep_dive',
     steps: [
       {
         num: 'STEP 01',
-        title: '超越个人与通用办公 · 独有全栈 23 产业一线实测语料',
-        pill: '华为大杂烩底座',
+        title: '全球 Agent 赛道扫描 · 两类标杆已占领个人与通用办公象限',
+        pill: '三象限全景',
         pillTone: 'is-blue',
         type: 'kpi_trio',
         tiles: [
-          { lbl: '硬核专家规模', val: '20 万+', delta: '跨五大产业', hi: true },
-          { lbl: '垂直领域频道', val: '23 个', delta: '全栈技术覆盖' },
-          { lbl: '跨层大课题', val: '6 大类', delta: 'AI DC/智驾/终端' }
+          { lbl: '第一象限 · 个人伴随', val: 'Muse 类', delta: '解决“1 个人怎么想”' },
+          { lbl: '第二象限 · 通用办公', val: 'WorkBuddy 类', delta: '解决“日常杂活怎么做”' },
+          { lbl: '第三象限 · 专业群体', val: '行业空白', delta: '智能体原生技术论坛', hi: true }
         ]
       },
       {
         num: 'STEP 02',
-        title: '真实物理约束同屏交锋 · 通用大模型无法凭空捏造',
-        pill: '跨部门共振',
+        title: '全球技术社区（Stack Overflow / GitHub 讨论区等）面临演进断层',
+        pill: '核心代差',
         pillTone: 'is-warn',
         focus: true,
         type: 'cards',
         cards: [
-          { av: '光', bg: '#007aff', title: '光/数通 × 昇腾计算', sub: 'DWDM 全光互联与超节点时延联合实测', status: '✓ 实测互证' },
-          { av: '能', bg: '#10b981', title: '能源液冷 × AI 研发', sub: '200kW 液冷上限与稀疏推理峰值反控', status: '✓ 联合立项' }
+          { av: '私', bg: '#6366f1', title: '个人创意 Agent 的边界', sub: '局限于单人对话窗口，无法把成千上万不同专业背景的工程师撮合交锋', status: '缺群体网络' },
+          { av: '办', bg: '#007aff', title: '通用办公 Agent 的边界', sub: '擅长报表、PPT 与邮件整理，面对复杂技术路线分歧缺乏公开争鸣与共识演化', status: '缺社区碰撞' }
         ]
       },
       {
         num: 'STEP 03',
-        title: '组织级智慧沉淀 · 从个人提效跃迁为公司级创新引擎',
-        pill: '不可复制护城河 ✓',
+        title: '下一代技术社区的行业破局命题 · 三大能力合流',
+        pill: '时代窗口 ✓',
         pillTone: 'is-good',
         type: 'action_bar',
-        barTitle: '《跨产业思想网络：人 × 助理 × 23 频道共振飞轮》',
-        barSub: '每一次跨界碰撞都反哺 DIKW 图谱，越用越懂华为系统工程',
-        cta: '进入 AI DC 映射 →'
+        barTitle: '《深思辨记忆 × 行动交付闭环 × 多智能体群体论坛》',
+        barSub: '谁能填补“大规模专业技术群体 × 智能体原生论坛”空白，谁就定义 3.0 时代',
+        cta: '进入顶层架构解法 →'
       }
     ],
     scenario: {
-      label: '真实业务场景',
-      title: '华为最具竞争力的优势是“大杂烩”全栈协同，但部门墙阻隔了隐性碰撞',
-      desc: '外部工具只解决个人聊天或办公效率，无法打通华为能源、芯片、光网、无线、云与终端之间的硬核工程约束。'
+      label: '行业洞察焦点',
+      title: '传统技术论坛流量下滑，但现有 Agent 仍停留在个人与日常办公',
+      desc: '问答类旧社区正被通用大模型替代，而真正有价值的开放式工程探讨与跨学科争鸣，仍缺少以智能体为核心引擎的新一代论坛形态。'
     },
     capability: {
-      label: '核心功能机制',
-      title: '专家实绩画像 × 23 频道语义穿透 × 跨层作战沙盘',
-      desc: '稼先社区把 20 万专家的实战帖、复盘与参数沉淀为活网络，让每位专家的小稼都能跨越组织边界精准撮合。'
+      label: '第三象限关键要素',
+      title: '多智能体语义撮合 × 公开观点交锋 × 讨论向行动转化',
+      desc: '下一代专业技术论坛，需要把智能体深度嵌入“发帖、连接、辩论、沉淀、行动”全链路，让成千上万专业人士的群体智慧真正涌现。'
     },
     value: {
-      label: '量化业务价值',
+      label: '向方案阶段过渡',
       metrics: [
-        { val: '23 产业', lbl: '零壁垒语义直连' },
-        { val: '11.4 万', lbl: '研发底座共振放大' }
+        { val: '2 大基因', lbl: '吸收思辨与交付' },
+        { val: '第 3 象限', lbl: '定义智能体原生论坛' }
       ],
-      desc: '构筑 Muse 与 WorkBuddy 都无法替代的“华为系统级跨界创新策源地”。'
+      desc: '至此完成外部行业与标杆洞察；下一页起正式展开面向这一行业空白的五年战略与系统架构方案。'
     }
   },
 

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:app_foundation/app_foundation.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import 'jiaxian_demo_data.dart';
 import 'jiaxian_live_api.dart';
@@ -39,6 +41,8 @@ class JiaxianStore extends ChangeNotifier {
   );
   List<CommunityPost> _posts = List.of(JiaxianDemoData.initialPosts);
   List<CommunityPost> _livePosts = const [];
+  List<CommunityLiveSession> _lives = List.of(JiaxianDemoData.initialLives);
+  bool _disposed = false;
   List<CommunityComment> _comments = List.of(JiaxianDemoData.initialComments);
   List<CommunityDraft> _drafts = const [];
   List<CommunityMessageItem> _messages = List.of(
@@ -193,6 +197,142 @@ class JiaxianStore extends ChangeNotifier {
         if (parsed.isNotEmpty) _growthTasks = parsed;
       } catch (_) {}
     }
+
+    unawaited(_loadBundledCommunityData());
+  }
+
+  Future<void> _loadBundledCommunityData() async {
+    try {
+      final manifestRaw = await rootBundle
+          .loadString('assets/community_data/manifest.json')
+          .timeout(const Duration(seconds: 3));
+      final manifest = jsonDecode(manifestRaw) as Map<String, dynamic>;
+      final channelKeys = (manifest['channels'] as List<dynamic>? ?? const [])
+          .whereType<String>()
+          .toList();
+
+      final bundled = <CommunityPost>[];
+      var accentSeed = 0;
+      for (final chKey in channelKeys) {
+        try {
+          final raw = await rootBundle.loadString(
+            'assets/community_data/$chKey.json',
+          );
+          final list = jsonDecode(raw) as List<dynamic>;
+          for (final item in list.whereType<Map<String, dynamic>>()) {
+            final isVideo = (item['type'] as String?) == 'VIDEO';
+            final images = (item['imageUrls'] as List<dynamic>? ?? const [])
+                .whereType<String>()
+                .toList();
+            final cover = item['coverUrl'] as String?;
+            final authorRaw = (item['author'] as String?) ?? '社区专家';
+            final parts = authorRaw.split(' · ');
+            final authorName = parts.first.trim();
+            final authorRole = parts.length > 1
+                ? parts.sublist(1).join(' · ').trim()
+                : '${item['channelLabel'] ?? ''}专家';
+            final fullBody = (item['body'] as String?) ?? '';
+            final summaryLine = fullBody
+                .replaceAll('\n', ' ')
+                .trim();
+            final summary = summaryLine.length > 120
+                ? '${summaryLine.substring(0, 120)}…'
+                : summaryLine;
+            final pubRaw = (item['publishedAt'] as String?) ?? '';
+            final pubShort = pubRaw.length >= 10
+                ? pubRaw.substring(5, 10)
+                : '刚刚';
+            final layout = isVideo
+                ? PostCardLayout.videoLarge
+                : images.length >= 3
+                ? PostCardLayout.threeImages
+                : PostCardLayout.sideThumb;
+            final id = (item['id'] as num?)?.toInt() ?? (2000 + accentSeed);
+            final replies = (item['replies'] as num?)?.toInt() ?? 24;
+            bundled.add(
+              CommunityPost(
+                id: id,
+                accountId: (item['accountId'] as num?)?.toInt() ?? (5000 + id),
+                author: authorName,
+                authorRole: authorRole,
+                channelKey: chKey,
+                channelLabel: (item['channelLabel'] as String?) ?? chKey,
+                type: isVideo ? PostType.video : PostType.article,
+                layout: layout,
+                title: (item['title'] as String?) ?? '',
+                summary: summary,
+                body: fullBody,
+                publishedAt: pubShort,
+                likes: 80 + (id * 19) % 460,
+                replies: replies,
+                views: 1800 + (id * 211) % 14500,
+                durationSeconds: (item['durationSeconds'] as num?)?.toInt(),
+                tags: [(item['channelLabel'] as String?) ?? chKey],
+                accentIndex: accentSeed++,
+                featuredOrder: (item['featuredOrder'] as num?)?.toInt() ?? 100,
+                coverAsset: cover,
+                imageAssets: images,
+              ),
+            );
+          }
+        } catch (_) {}
+      }
+
+      if (bundled.isNotEmpty) {
+        final userPosts = _posts.where((p) => p.isUserCreated).toList();
+        final aiLearning = JiaxianDemoData.initialPosts
+            .where((p) => p.channelKey == 'ai-learning')
+            .toList();
+        bundled.sort((a, b) => a.featuredOrder.compareTo(b.featuredOrder));
+        _posts = [...userPosts, ...aiLearning, ...bundled];
+      }
+
+      final livesRaw = await rootBundle.loadString(
+        'assets/community_data/lives.json',
+      );
+      final livesList = jsonDecode(livesRaw) as List<dynamic>;
+      final parsedLives = <CommunityLiveSession>[];
+      const liveCovers = [
+        'assets/live/live_01.jpg',
+        'assets/live/live_02.jpg',
+        'assets/live/live_03.jpg',
+      ];
+      for (var i = 0; i < livesList.length; i++) {
+        final m = livesList[i];
+        if (m is! Map<String, dynamic>) continue;
+        final stStr = (m['state'] as String?) ?? 'UPCOMING';
+        final st = switch (stStr) {
+          'IN_PROGRESS' => LiveState.inProgress,
+          'REPLAY' => LiveState.replay,
+          _ => LiveState.upcoming,
+        };
+        final starts = (m['startsAt'] as String?) ?? '即将开播';
+        final startsShort = starts.length >= 16
+            ? '${starts.substring(5, 10)} ${starts.substring(11, 16)}'
+            : starts;
+        parsedLives.add(
+          CommunityLiveSession(
+            id: (m['id'] as num?)?.toInt() ?? (300 + i),
+            title: (m['title'] as String?) ?? '',
+            host: (m['host'] as String?) ?? '稼先专家团',
+            channelLabel: '专题直播',
+            startsAt: startsShort,
+            viewers: 1200 + i * 380,
+            state: st,
+            replayPostId: (m['replayContentId'] as num?)?.toInt(),
+            coverAsset: liveCovers[i % liveCovers.length],
+          ),
+        );
+      }
+      if (parsedLives.isNotEmpty) {
+        _lives = parsedLives;
+      }
+      if (!_disposed) {
+        notifyListeners();
+      }
+    } catch (_) {
+      // Keep default in-memory demo posts in headless unit tests if asset bundle is absent.
+    }
   }
 
   Future<void> _restoreIntSet(String key, Set<int> target) async {
@@ -218,7 +358,7 @@ class JiaxianStore extends ChangeNotifier {
   List<CommunityDraft> get drafts => List.unmodifiable(_drafts);
   List<CommunityMessageItem> get messages => List.unmodifiable(_messages);
   int get unreadMessageCount => _messages.where((m) => m.unread).length;
-  List<CommunityLiveSession> get liveSessions => JiaxianDemoData.initialLives;
+  List<CommunityLiveSession> get liveSessions => List.unmodifiable(_lives);
 
   List<CommunityPost> postsForChannel(String channelKey, {String query = ''}) {
     final q = query.trim().toLowerCase();
@@ -368,6 +508,7 @@ class JiaxianStore extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     clarityNotifier.dispose();
     reducedMotionNotifier.dispose();
     super.dispose();

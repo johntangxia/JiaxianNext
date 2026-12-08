@@ -28,6 +28,29 @@ flutter:
     - assets/live/
     - assets/avatars/
     - assets/badges/
+    - assets/community_data/
+    - assets/community_media/channels/2012/
+    - assets/community_media/channels/adn/
+    - assets/community_media/channels/ai-research/
+    - assets/community_media/channels/cloud/
+    - assets/community_media/channels/cloud-core/
+    - assets/community_media/channels/compute/
+    - assets/community_media/channels/datacom/
+    - assets/community_media/channels/delivery/
+    - assets/community_media/channels/devices/
+    - assets/community_media/channels/energy/
+    - assets/community_media/channels/ip/
+    - assets/community_media/channels/manufacturing/
+    - assets/community_media/channels/optical/
+    - assets/community_media/channels/overseas/
+    - assets/community_media/channels/quality/
+    - assets/community_media/channels/semiconductor/
+    - assets/community_media/channels/service-software/
+    - assets/community_media/channels/smart-car/
+    - assets/community_media/channels/storage/
+    - assets/community_media/channels/strategy/
+    - assets/community_media/channels/supply-chain/
+    - assets/community_media/channels/wireless/
     - assets/xiaojia/
     - assets/xiaojia/sprites/corgi/
     - assets/xiaojia/sprites/panda/

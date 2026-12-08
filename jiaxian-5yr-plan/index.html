@@ -996,15 +996,268 @@
     .era-limit { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--hairline); font-size: 19px; font-weight: 700; color: var(--ink-muted); }
     .era-card.is-future .era-limit { border-top-color: rgba(255, 255, 255, 0.24); color: #ffffff; }
 
-    /* P03: MUSE x WORKBUDDY */
+    /* P03: MUSE x WORKBUDDY (LIVE2D ARTICULATED 3D MASCOTS) */
     .bench-top { display: grid; grid-template-columns: 1fr 1fr; gap: 34px; margin-bottom: 28px; }
-    .bench-card { padding: 38px 40px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; min-height: 360px; }
-    .bench-head { display: flex; align-items: center; justify-content: space-between; }
-    .bench-brand { font-family: var(--font-display); font-size: 36px; font-weight: 800; }
+    .bench-card { padding: 38px 256px 38px 40px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; min-height: 360px; }
+    .bench-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .bench-brand { font-family: var(--font-display); font-size: 36px; font-weight: 800; display: inline-flex; align-items: center; gap: 10px; }
     .bench-lead { font-size: 23px; font-weight: 700; line-height: 1.45; }
     .bench-tags { display: flex; flex-wrap: wrap; gap: 10px; }
     .bench-pill { padding: 9px 16px; border-radius: 13px; background: rgba(29, 29, 31, 0.05); font-size: 19px; font-weight: 600; color: var(--ink-secondary); }
     .bench-moat { padding: 32px 42px; display: flex; align-items: center; justify-content: space-between; gap: 36px; }
+
+    /* Living Mascot Stage (Right side of each P03 benchmark card) */
+    .mascot-stage {
+      position: absolute;
+      right: 22px;
+      top: 50%;
+      transform: translateY(-48%);
+      width: 226px;
+      height: 248px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .mascot-aura {
+      position: absolute;
+      width: 196px;
+      height: 196px;
+      border-radius: 50%;
+      filter: blur(22px);
+      opacity: 0.62;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .mascot-aura.is-muse {
+      background: radial-gradient(circle, rgba(165, 148, 255, 0.42) 0%, rgba(251, 211, 165, 0.34) 55%, transparent 74%);
+      animation: auraBreath 4.6s ease-in-out infinite;
+    }
+    .mascot-aura.is-wb {
+      background: radial-gradient(circle, rgba(0, 168, 112, 0.32) 0%, rgba(0, 122, 255, 0.28) 55%, transparent 74%);
+      animation: auraBreath 3.8s ease-in-out infinite;
+    }
+    .mascot-shadow {
+      position: absolute;
+      bottom: 8px;
+      width: 116px;
+      height: 18px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.22) 0%, transparent 72%);
+      animation: shadowPulse 4.6s ease-in-out infinite;
+    }
+
+    /* ---- META MUSE ARTICULATED PUPPET ---- */
+    .muse-rig {
+      position: relative;
+      width: 218px;
+      height: 218px;
+      transform-origin: 50% 82%;
+      animation: museActionLoop 5.6s cubic-bezier(0.42, 0, 0.3, 1) infinite;
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      filter: drop-shadow(0 12px 18px rgba(79, 70, 229, 0.14));
+    }
+    .muse-rig img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .muse-blink-layer {
+      opacity: 0;
+      animation: museBlinkLoop 5.6s steps(1, end) infinite;
+    }
+    .muse-spark {
+      position: absolute;
+      right: 12px;
+      top: 14px;
+      font-size: 28px;
+      line-height: 1;
+      color: #f59e0b;
+      text-shadow: 0 0 14px rgba(245, 158, 11, 0.72);
+      opacity: 0;
+      transform: scale(0.4) rotate(-20deg);
+      animation: museSparkPop 5.6s ease-in-out infinite;
+    }
+    .muse-thought-dot {
+      position: absolute;
+      left: 16px;
+      top: 34px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(99, 102, 241, 0.24);
+      font-size: 13px;
+      font-weight: 800;
+      color: #4f46e5;
+      box-shadow: 0 6px 14px rgba(79, 70, 229, 0.14);
+      opacity: 0;
+      transform: translateY(8px) scale(0.85);
+      animation: museCuePop 5.6s ease-in-out infinite;
+    }
+    .bench-card:hover .muse-rig {
+      animation: museHappyBounce 0.85s ease-in-out infinite;
+    }
+    .bench-card:hover .muse-blink-layer {
+      animation: none;
+      opacity: 1;
+    }
+    .bench-card:hover .muse-spark {
+      animation: museSparkHover 1.1s ease-in-out infinite;
+    }
+    .bench-card:hover .mascot-aura {
+      opacity: 0.92;
+      transform: scale(1.1);
+    }
+
+    @keyframes museActionLoop {
+      0%, 100% { transform: translateY(0) rotate(0deg) scale(1, 1); }
+      18% { transform: translateY(-6px) rotate(-3deg) scale(0.985, 1.02); }
+      38% { transform: translateY(2px) rotate(11deg) scale(1.03, 0.97); }
+      56% { transform: translateY(-3px) rotate(10deg) scale(1.01, 0.99); }
+      72% { transform: translateY(-9px) rotate(-5deg) scale(0.97, 1.04); }
+      84% { transform: translateY(1px) rotate(2deg) scale(1.025, 0.975); }
+    }
+    @keyframes museHappyBounce {
+      0%, 100% { transform: translateY(0) rotate(-4deg) scale(1.06, 1.02); }
+      50% { transform: translateY(-13px) rotate(5deg) scale(1.03, 1.09); }
+    }
+    @keyframes museBlinkLoop {
+      0%, 14%, 18%, 68%, 73%, 100% { opacity: 0; }
+      15%, 17%, 69%, 72% { opacity: 1; }
+    }
+    @keyframes museSparkPop {
+      0%, 34%, 66%, 100% { opacity: 0; transform: scale(0.4) translateY(8px) rotate(-25deg); }
+      44%, 58% { opacity: 1; transform: scale(1.15) translateY(-4px) rotate(12deg); }
+    }
+    @keyframes museSparkHover {
+      0%, 100% { opacity: 1; transform: scale(1) rotate(0deg); }
+      50% { opacity: 1; transform: scale(1.32) rotate(20deg); }
+    }
+    @keyframes museCuePop {
+      0%, 36%, 64%, 100% { opacity: 0; transform: translateY(8px) scale(0.85); }
+      44%, 58% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* ---- TENCENT WORKBUDDY MULTI-BONE ARTICULATED PUPPET ---- */
+    .wb-rig {
+      position: relative;
+      width: 218px;
+      height: 220px;
+      filter: drop-shadow(0 14px 20px rgba(15, 23, 42, 0.16));
+      animation: wbBodyBreath 4.8s ease-in-out infinite;
+    }
+    .wb-rig img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .wb-torso-layer { z-index: 1; }
+    .wb-arm-layer {
+      z-index: 2;
+      transform-origin: 36% 73%;
+      animation: wbArmWaveLoop 4.8s ease-in-out infinite;
+    }
+    .wb-head-group {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      transform-origin: 50% 66%;
+      animation: wbHeadActionLoop 4.8s cubic-bezier(0.4, 0, 0.25, 1) infinite;
+    }
+    .wb-eye-blink { opacity: 0; animation: wbBlinkCycle 4.8s steps(1, end) infinite; }
+    .wb-eye-wink  { opacity: 0; animation: wbWinkCycle 4.8s steps(1, end) infinite; }
+    .wb-eye-star  { opacity: 0; animation: wbStarCycle 4.8s steps(1, end) infinite; }
+
+    .wb-action-pill {
+      position: absolute;
+      right: 4px;
+      top: 8px;
+      z-index: 5;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.86);
+      color: #fde08d;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.18);
+      opacity: 0;
+      transform: translateY(6px) scale(0.85);
+      animation: wbPillPop 4.8s ease-in-out infinite;
+    }
+
+    .bench-card:hover .wb-arm-layer {
+      animation: wbArmWaveFast 0.52s ease-in-out infinite;
+    }
+    .bench-card:hover .wb-head-group {
+      animation: wbHeadNodFast 0.9s ease-in-out infinite;
+    }
+    .bench-card:hover .wb-eye-blink,
+    .bench-card:hover .wb-eye-wink {
+      animation: none;
+      opacity: 0;
+    }
+    .bench-card:hover .wb-eye-star {
+      animation: none;
+      opacity: 1;
+    }
+
+    @keyframes wbBodyBreath {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+    @keyframes wbHeadActionLoop {
+      0%, 100% { transform: rotate(0deg) translateY(0); }
+      14% { transform: rotate(-7deg) translateY(2px); }
+      28% { transform: rotate(8deg) translateY(-2px); }
+      44% { transform: rotate(0deg) translateY(4px); }
+      54% { transform: rotate(0deg) translateY(-3px); }
+      68% { transform: rotate(-9deg) translateY(0); }
+      84% { transform: rotate(4deg) translateY(-1px); }
+    }
+    @keyframes wbHeadNodFast {
+      0%, 100% { transform: rotate(-6deg) translateY(0) scale(1.04); }
+      50% { transform: rotate(7deg) translateY(-4px) scale(1.04); }
+    }
+    @keyframes wbArmWaveLoop {
+      0%, 56%, 100% { transform: rotate(0deg) translate(0, 0); }
+      64% { transform: rotate(34deg) translate(-4px, -6px); }
+      72% { transform: rotate(12deg) translate(-2px, -2px); }
+      80% { transform: rotate(36deg) translate(-4px, -6px); }
+      90% { transform: rotate(8deg) translate(-1px, -1px); }
+    }
+    @keyframes wbArmWaveFast {
+      0%, 100% { transform: rotate(16deg) translate(-2px, -3px); }
+      50% { transform: rotate(42deg) translate(-5px, -8px); }
+    }
+    @keyframes wbBlinkCycle {
+      0%, 10%, 14%, 100% { opacity: 0; }
+      11%, 13% { opacity: 1; }
+    }
+    @keyframes wbWinkCycle {
+      0%, 24%, 38%, 100% { opacity: 0; }
+      25%, 37% { opacity: 1; }
+    }
+    @keyframes wbStarCycle {
+      0%, 62%, 86%, 100% { opacity: 0; }
+      63%, 85% { opacity: 1; }
+    }
+    @keyframes wbPillPop {
+      0%, 60%, 88%, 100% { opacity: 0; transform: translateY(6px) scale(0.85); }
+      66%, 82% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes auraBreath {
+      0%, 100% { opacity: 0.52; transform: scale(0.96); }
+      50% { opacity: 0.82; transform: scale(1.06); }
+    }
+    @keyframes shadowPulse {
+      0%, 100% { transform: scale(1); opacity: 0.85; }
+      50% { transform: scale(0.86); opacity: 0.55; }
+    }
 
     /* P04: AI DC 5-LAYER x 23 CHANNELS */
     .aidc-stack {
@@ -1574,12 +1827,12 @@
       <!-- =====================================================
            P02 · INDUSTRY INSIGHT
            ===================================================== -->
-      <section class="slide is-unified-pilot" data-title="02 行业洞察 · 专家社区三次范式跃迁">
+      <section class="slide is-unified-pilot" data-title="02 行业洞察 · 技术社区三次范式跃迁">
         <div class="slide-canvas">
           <header class="slide-header">
             <div class="unified-head-row reveal d1">
               <span class="eyebrow-pill">行业洞察 · 01</span>
-              <h2 class="slide-title">专家平台大势：<span class="accent-text">从信息容器走向 Agentic 思想网络</span></h2>
+              <h2 class="slide-title">技术社区大势：<span class="accent-text">从信息容器走向智能体驱动的新一代论坛</span></h2>
             </div>
           </header>
 
@@ -1589,45 +1842,45 @@
                 <img class="card-media" src="assets/img/p02_era1.webp" alt="" loading="lazy" />
                 <div>
                   <div class="era-num">ERA 1.0 · 2015–2022</div>
-                  <h3 class="era-title">论坛与文档库</h3>
+                  <h3 class="era-title">传统论坛与文档库</h3>
                   <div class="era-tagline">「人找信息」</div>
                   <ul class="era-points">
-                    <li>• 帖子按部门频道孤立沉淀</li>
-                    <li>• 靠关键词检索，跨部门墙难穿透</li>
-                    <li>• 优质实战复盘很快沉底流失</li>
+                    <li>• 帖子按板块频道孤立沉淀，形成信息孤岛</li>
+                    <li>• 依赖关键词检索，跨领域经验难以穿透</li>
+                    <li>• 优质实战复盘很快沉底，难以持续复用</li>
                   </ul>
                 </div>
-                <div class="era-limit">困境：内容越多，跨部门找到对的人越难</div>
+                <div class="era-limit">困境：内容越积越多，找到对的人与真经验越难</div>
               </article>
 
               <article class="glass-card era-card reveal d3">
                 <img class="card-media" src="assets/img/p02_era2.webp" alt="" loading="lazy" />
                 <div>
                   <div class="era-num">ERA 2.0 · 2023–2025</div>
-                  <h3 class="era-title">Copilot 问答工具</h3>
+                  <h3 class="era-title">Copilot 问答社区</h3>
                   <div class="era-tagline">「AI 替人搜信息」</div>
                   <ul class="era-points">
-                    <li>• RAG 检索提效，3 秒给标准答案</li>
-                    <li>• 本质仍是被动搜索框，不问不动</li>
-                    <li>• 无观点争鸣，无法催生跨层大创新</li>
+                    <li>• RAG 检索提效，3 秒输出标准汇总答案</li>
+                    <li>• 本质仍是被动搜索框，不问不动、阅后即走</li>
+                    <li>• 缺少多视角观点交锋，难催生突破性创新</li>
                   </ul>
                 </div>
-                <div class="era-limit">困境：Stack Overflow 式静态问答失去代差</div>
+                <div class="era-limit">困境：Stack Overflow 式静态问答已失去代差</div>
               </article>
 
               <article class="glass-card-blue era-card is-future reveal d4">
                 <img class="card-media" src="assets/img/p02_era3.webp" alt="" loading="lazy" />
                 <div>
                   <div class="era-num">ERA 3.0 · 2026–2030</div>
-                  <h3 class="era-title">Agentic 专家思想平台</h3>
-                  <div class="era-tagline">「AI 替人连接 · 碰撞 · 创造」</div>
+                  <h3 class="era-title">Agentic 智能体原生论坛</h3>
+                  <div class="era-tagline">「智能体成为社区核心引擎」</div>
                   <ul class="era-points">
-                    <li>• 每位专家拥有懂自己的思想助理</li>
-                    <li>• 助理主动跨部门破壁撮合观点交锋</li>
-                    <li>• 从碎片火花陪伴共创，直至方案落地</li>
+                    <li>• 从“静态帖子容器”演进为“多智能体协同引擎”</li>
+                    <li>• 智能体主动理解语境，跨圈层路由议题与高价值观点</li>
+                    <li>• 自动提炼争鸣与共识，推动讨论从“看过”走向“行动”</li>
                   </ul>
                 </div>
-                <div class="era-limit">跃迁：20 万专家 + 20 万助理共生共创</div>
+                <div class="era-limit">跃迁：从被动内容检索，迈向智能体主动编排与价值涌现</div>
               </article>
             </div>
           </div>
@@ -1642,60 +1895,83 @@
       <!-- =====================================================
            P03 · MUSE x WORKBUDDY BENCHMARK
            ===================================================== -->
-      <section class="slide is-unified-pilot" data-title="03 标杆洞察 · Muse 与 WorkBuddy 深度对标">
+      <section class="slide is-unified-pilot" data-title="03 标杆洞察 · Muse 与 WorkBuddy 范式拆解">
         <div class="slide-canvas">
           <header class="slide-header">
             <div class="unified-head-row reveal d1">
               <span class="eyebrow-pill">标杆洞察 · 02</span>
-              <h2 class="slide-title">汲取 <span class="accent-text">Muse 与 WorkBuddy</span> 精髓，构筑稼先独有壁垒</h2>
+              <h2 class="slide-title">前沿标杆拆解：<span class="accent-text">从 Muse 与 WorkBuddy 看 Agent 演进方向</span></h2>
             </div>
           </header>
 
           <div class="slide-body">
             <div class="bench-top">
-              <article class="glass-card bench-card is-expandable reveal d2" data-detail="p03_muse" title="点击展开：Meta Muse 深度拆解">
-                <img class="bench-side" src="assets/img/p03_muse.webp" alt="" loading="lazy" />
+              <article class="glass-card bench-card is-expandable reveal d2" data-detail="p03_muse" title="点击展开：Meta Muse 范式拆解与真实客户端录屏">
+                <div class="mascot-stage" aria-hidden="true">
+                  <div class="mascot-aura is-muse"></div>
+                  <div class="mascot-shadow"></div>
+                  <div class="muse-rig">
+                    <img src="assets/mascots/muse_body.png?v=2" alt="Meta Muse" />
+                    <img class="muse-blink-layer" src="assets/mascots/muse_blink.png?v=2" alt="" />
+                    <span class="muse-spark">✦</span>
+                    <span class="muse-thought-dot">灵感反问</span>
+                  </div>
+                </div>
                 <div>
                   <div class="bench-head">
                     <span class="bench-brand"><span class="logo-chip"><img src="assets/logos/meta.svg" alt="Meta"/></span> Muse</span>
-                    <span class="scene-chip is-indigo">学其「思想伙伴灵魂」</span>
+                    <span class="scene-chip is-indigo">代表范式：个人创意伴随</span>
                   </div>
-                  <p class="bench-lead">从问答预言机跃迁为 Creative Thought Partner</p>
+                  <p class="bench-lead">从一次性问答工具跃迁为持续陪伴的个人灵感伙伴</p>
                 </div>
                 <div class="bench-tags">
                   <span class="bench-pill">持久个人记忆</span>
-                  <span class="bench-pill">反向发问破思维盲区</span>
-                  <span class="bench-pill">随身伴随与自主代办</span>
+                  <span class="bench-pill">反向发问破盲区</span>
+                  <span class="bench-pill">多模态灵感画布</span>
                 </div>
                 <span class="card-expand-badge" aria-hidden="true">↗</span>
               </article>
 
-              <article class="glass-card bench-card is-expandable reveal d3" data-detail="p03_workbuddy" title="点击展开：腾讯 WorkBuddy 深度拆解">
-                <img class="bench-side" src="assets/img/p03_workbuddy.webp" alt="" loading="lazy" />
+              <article class="glass-card bench-card is-expandable reveal d3" data-detail="p03_workbuddy" title="点击展开：腾讯 WorkBuddy 范式拆解与真实客户端录屏">
+                <div class="mascot-stage" aria-hidden="true">
+                  <div class="mascot-aura is-wb"></div>
+                  <div class="mascot-shadow"></div>
+                  <div class="wb-rig">
+                    <img class="wb-torso-layer" src="assets/mascots/wb_torso.png?v=2" alt="" />
+                    <img class="wb-arm-layer" src="assets/mascots/wb_arm.png?v=2" alt="" />
+                    <div class="wb-head-group">
+                      <img src="assets/mascots/wb_head.png?v=2" alt="WorkBuddy" />
+                      <img class="wb-eye-blink" src="assets/mascots/wb_eyes_blink.png?v=2" alt="" />
+                      <img class="wb-eye-wink" src="assets/mascots/wb_eyes_wink.png?v=2" alt="" />
+                      <img class="wb-eye-star" src="assets/mascots/wb_eyes_star.png?v=2" alt="" />
+                    </div>
+                    <span class="wb-action-pill">✦ 交付完成</span>
+                  </div>
+                </div>
                 <div>
                   <div class="bench-head">
                     <span class="bench-brand"><span class="logo-chip"><img src="assets/logos/tencent.svg" alt="Tencent"/></span> WorkBuddy</span>
-                    <span class="scene-chip">学其「行动与交付闭环」</span>
+                    <span class="scene-chip">代表范式：通用办公行动</span>
                   </div>
-                  <p class="bench-lead">以 Action Intelligence 让「AI 同事」把想法做成成品</p>
+                  <p class="bench-lead">以 Action Intelligence 让「AI 同事」把指令落成成品</p>
                 </div>
                 <div class="bench-tags">
-                  <span class="bench-pill">一句话多任务交付</span>
-                  <span class="bench-pill">人机双写协同创作</span>
-                  <span class="bench-pill">Skills + 统一记忆底座</span>
+                  <span class="bench-pill">一句话多步编排</span>
+                  <span class="bench-pill">人机双写协同</span>
+                  <span class="bench-pill">本地文件 + 文档联动</span>
                 </div>
                 <span class="card-expand-badge" aria-hidden="true">↗</span>
               </article>
             </div>
 
-            <div class="glass-card-blue bench-moat is-expandable reveal d4" data-detail="p03_jiaxian_moat" title="点击展开：稼先跨产业独有壁垒深拆">
+            <div class="glass-card-blue bench-moat is-expandable reveal d4" data-detail="p03_jiaxian_moat" title="点击展开：行业共同空白与第三象限拆解">
               <div style="max-width: 1480px;">
                 <div style="font-size:18px; font-weight:750; letter-spacing:0.06em; opacity:0.86; margin-bottom:10px;">
-                  稼先的不可替代壁垒 · BEYOND PERSONAL &amp; OFFICE AGENTS
+                  行业洞察结论 · THE UNSOLVED INDUSTRY GAP
                 </div>
                 <div style="font-size:33px; font-weight:800; line-height:1.4;">
-                  Muse 偏个人伴随，WorkBuddy 偏通用办公；<br />
-                  稼先独有「华为 20 万硬核专家 × 23 产业跨领域实战碰撞场」
+                  Muse 深耕个人创意伴随，WorkBuddy 深耕通用办公交付；<br />
+                  面向大规模专业技术群体的“智能体原生论坛”，行业仍是空白
                 </div>
               </div>
               <span class="card-expand-badge" aria-hidden="true">↗</span>
@@ -1754,18 +2030,6 @@
                     <filter id="hShadow" x="-10%" y="-10%" width="120%" height="130%">
                       <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#0F2454" flood-opacity="0.14" />
                     </filter>
-                    <linearGradient id="pyrSweep" x1="0" y1="0" x2="1" y2="0.4">
-                      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
-                      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0" />
-                      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.58" />
-                      <stop offset="54%" stop-color="#CBE7FF" stop-opacity="0.24" />
-                      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0" />
-                      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
-                      <animateTransform attributeName="gradientTransform" type="translate" from="-1.1 0" to="1.2 0" dur="5.2s" repeatCount="indefinite" />
-                    </linearGradient>
-                    <clipPath id="pyrClip">
-                      <polygon points="410,10 790,554 30,554" />
-                    </clipPath>
                   </defs>
 
                   <g class="pyr-layer pyr-l5" filter="url(#hShadow)" data-goto-slide="8">
@@ -1793,7 +2057,6 @@
                     <text x="410" y="92" text-anchor="middle" fill="#FFFFFF" font-size="22" font-weight="900" font-family="Noto Sans SC, sans-serif">思想助理</text>
                     <text x="410" y="117" text-anchor="middle" fill="#CBE4FF" font-size="13" font-weight="700" font-family="Plus Jakarta Sans, sans-serif">01 · THOUGHT PARTNER</text>
                   </g>
-                  <rect x="0" y="0" width="820" height="570" fill="url(#pyrSweep)" clip-path="url(#pyrClip)" pointer-events="none" />
                 </svg>
               </div>
 
@@ -2818,10 +3081,10 @@
     </div>
   </nav>
 
-  <script src="details-data.js?v=7"></script>
+  <script src="details-data.js?v=12"></script>
   <script src="assets/img/manifest.js?v=1"></script>
   <script src="detail-mockups.js?v=2"></script>
-  <script src="detail-stage.js?v=7"></script>
+  <script src="detail-stage.js?v=10"></script>
   <script src="ocean-fluid.js?v=1"></script>
   <script>
     /* ===========================================

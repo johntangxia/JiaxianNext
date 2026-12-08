@@ -23,6 +23,7 @@ class EditorialVisualThumb extends StatelessWidget {
     this.height,
     this.width,
     this.variant = 0,
+    this.imageAsset,
   });
 
   final String label;
@@ -33,6 +34,7 @@ class EditorialVisualThumb extends StatelessWidget {
   final double? height;
   final double? width;
   final int variant;
+  final String? imageAsset;
 
   static const _palettes = [
     [Color(0xFFEAF2FF), Color(0xFFD6E6FF), Color(0xFF007AFF)],
@@ -63,12 +65,24 @@ class EditorialVisualThumb extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              CustomPaint(
-                painter: _EditorialGlassGridPainter(
-                  accent: p[2],
-                  seed: accentIndex * 7 + variant * 3,
+              if (imageAsset != null && imageAsset!.isNotEmpty)
+                Image.asset(
+                  imageAsset!,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => CustomPaint(
+                    painter: _EditorialGlassGridPainter(
+                      accent: p[2],
+                      seed: accentIndex * 7 + variant * 3,
+                    ),
+                  ),
+                )
+              else
+                CustomPaint(
+                  painter: _EditorialGlassGridPainter(
+                    accent: p[2],
+                    seed: accentIndex * 7 + variant * 3,
+                  ),
                 ),
-              ),
               if (isVideo) ...[
                 Center(
                   child: Container(
@@ -371,6 +385,7 @@ class CommunityPostCard extends StatelessWidget {
         EditorialVisualThumb(
           label: post.tags.isNotEmpty ? post.tags.first : post.channelLabel,
           accentIndex: post.accentIndex,
+          imageAsset: post.coverAsset,
           width: 108,
           height: 82,
           radius: 14,
@@ -404,6 +419,9 @@ class CommunityPostCard extends StatelessWidget {
                 child: EditorialVisualThumb(
                   label: i < post.tags.length ? post.tags[i] : '图 ${i + 1}',
                   accentIndex: post.accentIndex,
+                  imageAsset: i < post.imageAssets.length
+                      ? post.imageAssets[i]
+                      : (i == 0 ? post.coverAsset : null),
                   variant: i,
                   height: 78,
                   radius: 12,
@@ -438,6 +456,7 @@ class CommunityPostCard extends StatelessWidget {
           child: EditorialVisualThumb(
             label: '${post.channelLabel} · 视频',
             accentIndex: post.accentIndex,
+            imageAsset: post.coverAsset,
             isVideo: true,
             durationText: post.formattedDuration,
             radius: 16,
