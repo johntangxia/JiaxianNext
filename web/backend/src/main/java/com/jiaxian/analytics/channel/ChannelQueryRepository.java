@@ -33,7 +33,11 @@ public class ChannelQueryRepository {
     }
 
     public record TopContent(long contentId, String type, String accountName, LocalDateTime publishTime, long pv,
-                             long interactions) {
+                             long interactions, String title) {
+        public TopContent(long contentId, String type, String accountName, LocalDateTime publishTime, long pv,
+                          long interactions) {
+            this(contentId, type, accountName, publishTime, pv, interactions, null);
+        }
     }
 
     private final JdbcTemplate jdbc;
@@ -202,12 +206,14 @@ public class ChannelQueryRepository {
             : " AND c.channel_id = ?";
         return jdbc.query("SELECT c.id, c.type, a.name, c.publish_time, COUNT(p.id),"
             + " (SELECT COUNT(*) FROM engagement_log g WHERE g.content_id = c.id AND g.occur_time >= ? AND g.occur_time < ?)"
-            + " + (SELECT COUNT(*) FROM comment m WHERE m.content_id = c.id AND m.create_time >= ? AND m.create_time < ?)"
+            + " + (SELECT COUNT(*) FROM comment m WHERE m.content_id = c.id AND m.create_time >= ? AND m.create_time < ?),"
+            + " s.title"
             + " FROM content c JOIN account a ON a.id = c.account_id JOIN pv_log p ON p.content_id = c.id"
+            + " LEFT JOIN community_story s ON s.content_id = c.id"
             + " WHERE p.view_time >= ? AND p.view_time < ?" + filter
-            + " GROUP BY c.id, c.type, a.name, c.publish_time ORDER BY COUNT(p.id) DESC, c.id LIMIT " + limit,
+            + " GROUP BY c.id, c.type, a.name, c.publish_time, s.title ORDER BY COUNT(p.id) DESC, c.id LIMIT " + limit,
             (rs, i) -> new TopContent(rs.getLong(1), rs.getString(2), rs.getString(3),
-                rs.getTimestamp(4).toLocalDateTime(), rs.getLong(5), rs.getLong(6)),
+                rs.getTimestamp(4).toLocalDateTime(), rs.getLong(5), rs.getLong(6), rs.getString(7)),
             start(from), end(to), start(from), end(to), start(from), end(to), channelId);
     }
 }

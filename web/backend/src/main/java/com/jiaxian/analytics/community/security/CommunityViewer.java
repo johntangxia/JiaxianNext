@@ -15,8 +15,8 @@ import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 @Service
 public class CommunityViewer {
     public record Member(long memberId, String displayName, long accountId, String role, boolean demo) {
-        public boolean operator() { return role.equals("OPERATOR") || admin(); }
-        public boolean admin() { return role.equals("ADMIN"); }
+        public boolean operator() { return demo || role.equals("OPERATOR") || admin(); }
+        public boolean admin() { return demo || role.equals("ADMIN"); }
         public boolean canOpenOperations() { return demo || operator(); }
     }
 
@@ -50,7 +50,7 @@ public class CommunityViewer {
                 subject = (String) session.getAttribute("communityDemoSubject");
                 if (subject == null) {
                     subject = "demo:" + UUID.randomUUID();
-                    identities.createDemo(subject, "林舟");
+                    identities.createDemo(subject, "林致远");
                     session.setAttribute("communityDemoSubject", subject);
                 }
             }

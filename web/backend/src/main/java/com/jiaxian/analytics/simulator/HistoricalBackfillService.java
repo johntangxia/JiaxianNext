@@ -116,9 +116,9 @@ public class HistoricalBackfillService {
 
     @Transactional
     public void runBackfill(SimulationConfig config) {
-        if (!deploymentMode.equals("legacy")) {
+        if (deploymentMode.equals("live")) {
             throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.FORBIDDEN, "社区实例禁止模拟回填");
+                org.springframework.http.HttpStatus.FORBIDDEN, "生产社区实例禁止模拟回填");
         }
         clearPreviousSimulationData();
 

@@ -386,6 +386,7 @@ export interface TopContent {
   publishTime: string;
   pv: number;
   interactions: number;
+  title?: string | null;
 }
 
 export interface ChannelDetail {
@@ -514,6 +515,7 @@ export interface DrillContentInfo {
   accountId: number;
   accountName: string;
   publishTime: string;
+  title?: string | null;
 }
 
 export interface EntryExposure {
@@ -708,6 +710,7 @@ export interface GrowthHotRow {
   accountId: number;
   accountName: string;
   publishTime: string;
+  title?: string | null;
   pv: number;
   previousPv: number | null;
   hotMultiple: number | null;

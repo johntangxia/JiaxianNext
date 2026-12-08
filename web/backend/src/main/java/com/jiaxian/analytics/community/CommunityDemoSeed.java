@@ -21,7 +21,7 @@ import java.util.Random;
 import java.util.stream.Collectors;
 
 @Component
-@ConditionalOnProperty(name="community.mode", havingValue="demo")
+@ConditionalOnProperty(name="community.legacy-seed", havingValue="true")
 public class CommunityDemoSeed implements ApplicationRunner {
     private static final String SERVER = "/community-media/server.jpg", CHIP = "/community-media/chip.jpg";
     private static final String SAMPLE_CLIP = "/community-media/inference.mp4";

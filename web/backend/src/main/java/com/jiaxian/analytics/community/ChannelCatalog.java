@@ -53,8 +53,23 @@ public class ChannelCatalog {
         }).toList();
     }
 
+    private static final Map<String, String> KEY_ALIASES = Map.of(
+        "videos", "video",
+        "terminal", "devices",
+        "core-net", "cloud-core",
+        "automotive", "smart-car",
+        "ai-rd", "ai-research",
+        "lab-2012", "2012"
+    );
+
+    public static String normalizeKey(String key) {
+        if (key == null) return "";
+        return KEY_ALIASES.getOrDefault(key, key);
+    }
+
     public Item require(String key) {
-        return list().stream().filter(channel -> channel.key().equals(key)).findFirst()
+        String normalized = normalizeKey(key);
+        return list().stream().filter(channel -> channel.key().equals(normalized)).findFirst()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "频道不存在"));
     }
 

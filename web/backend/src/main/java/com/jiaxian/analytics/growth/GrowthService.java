@@ -172,7 +172,7 @@ public class GrowthService {
                                                   Double quality, Double interactionRate, Double completionRate) {
         return subjects.content(contentId).map((ContentInfo c) -> new HotContentRow(c.id(), c.type(), c.channelId(), c.channelName(),
             c.accountId(), c.accountName(), c.publishTime(), pv, previousPv, hotMultiple, growth, quality, interactionRate,
-            completionRate));
+            completionRate, c.title()));
     }
 
     // ---- 告警 ----

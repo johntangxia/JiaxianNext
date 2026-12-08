@@ -35,7 +35,7 @@ function view(row: GrowthHotRow): void {
       <div class="panel">
         <h3 class="panel-title">热点内容 <span class="muted">（近 3 天 PV ≥ 10 且 ≥ 同频道基线的 3 倍；截至 {{ data.asOf }}）</span></h3>
         <el-table :data="data.hot" size="small" empty-text="近 3 天没有达到热点标准的内容">
-          <el-table-column label="内容" min-width="90"><template #default="{ row }">#{{ r(row).contentId }}（{{ r(row).type === "VIDEO" ? "视频" : "文章" }}）</template></el-table-column>
+          <el-table-column label="内容" min-width="220" show-overflow-tooltip><template #default="{ row }">{{ r(row).title || `#${r(row).contentId}` }}（{{ r(row).type === "VIDEO" ? "视频" : "文章" }}）</template></el-table-column>
           <el-table-column label="频道" prop="channelName" min-width="100" />
           <el-table-column label="账号" prop="accountName" min-width="120" />
           <el-table-column label="近 3 天 PV" prop="pv" min-width="90" />
@@ -56,7 +56,7 @@ function view(row: GrowthHotRow): void {
       <div class="panel">
         <h3 class="panel-title">潜力内容 <span class="muted">（近 30 天 PV 不高，但互动率或读完率达到同频道中位数的 1.5 倍以上，适合再推一把）</span></h3>
         <el-table :data="data.potential" size="small" empty-text="没有符合条件的潜力内容">
-          <el-table-column label="内容" min-width="90"><template #default="{ row }">#{{ r(row).contentId }}（{{ r(row).type === "VIDEO" ? "视频" : "文章" }}）</template></el-table-column>
+          <el-table-column label="内容" min-width="220" show-overflow-tooltip><template #default="{ row }">{{ r(row).title || `#${r(row).contentId}` }}（{{ r(row).type === "VIDEO" ? "视频" : "文章" }}）</template></el-table-column>
           <el-table-column label="频道" prop="channelName" min-width="100" />
           <el-table-column label="账号" prop="accountName" min-width="120" />
           <el-table-column label="近 30 天 PV" prop="pv" min-width="100" />

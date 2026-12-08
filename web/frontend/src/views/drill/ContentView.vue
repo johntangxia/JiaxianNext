@@ -39,7 +39,7 @@ const crumbs = computed(() => {
     { label: "频道驾驶舱", to: { name: "channels" } },
     { label: content.channelName, to: channelLink(content.channelId, r) },
     { label: content.accountName, to: accountLink(content.accountId, r) },
-    { label: `内容 #${content.id}` },
+    { label: content.title || `内容 #${content.id}` },
   ];
 });
 
@@ -54,8 +54,9 @@ function formatTime(time: string): string {
     <template v-else-if="range">
       <DrillBreadcrumb :items="crumbs" />
       <div v-if="data" class="lg-surface ios-filter-bar head">
-        <h2 class="name">内容 #{{ data.content.id }}</h2>
+        <h2 class="name">{{ data.content.title || `内容 #${data.content.id}` }}</h2>
         <el-tag effect="plain">{{ data.content.type === "VIDEO" ? "视频" : "文章" }}</el-tag>
+        <el-button v-if="data.content.title" size="small" type="primary" plain @click="router.push(`/community/contents/${data.content.id}`)">在社区阅读原文</el-button>
         <span class="muted">发布于 {{ formatTime(data.content.publishTime) }}</span>
         <el-tag v-for="tag in data.tags" :key="tag" size="small" type="info">{{ tag }}</el-tag>
         <el-radio-group v-model="granularity" size="small" class="gran">

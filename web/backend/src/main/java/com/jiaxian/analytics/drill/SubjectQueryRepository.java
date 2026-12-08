@@ -38,7 +38,11 @@ public class SubjectQueryRepository {
     }
 
     public record ContentInfo(long id, String type, long channelId, String channelName, long accountId,
-                              String accountName, LocalDateTime publishTime) {
+                              String accountName, LocalDateTime publishTime, String title) {
+        public ContentInfo(long id, String type, long channelId, String channelName, long accountId,
+                           String accountName, LocalDateTime publishTime) {
+            this(id, type, channelId, channelName, accountId, accountName, publishTime, null);
+        }
     }
 
     public record ChannelInfo(long id, String name, String category) {
@@ -312,11 +316,12 @@ public class SubjectQueryRepository {
         params.addAll(q.params());
         return jdbc.query("SELECT c.id, c.type, a.name, c.publish_time, COUNT(p.id),"
             + " (SELECT COUNT(*) FROM engagement_log g WHERE g.content_id = c.id AND g.occur_time >= ? AND g.occur_time < ?)"
-            + " + (SELECT COUNT(*) FROM comment m WHERE m.content_id = c.id AND m.create_time >= ? AND m.create_time < ?)"
-            + " FROM " + q.from() + " JOIN account a ON a.id = c.account_id" + q.where()
-            + " GROUP BY c.id, c.type, a.name, c.publish_time ORDER BY COUNT(p.id) DESC, c.id LIMIT " + limit,
+            + " + (SELECT COUNT(*) FROM comment m WHERE m.content_id = c.id AND m.create_time >= ? AND m.create_time < ?),"
+            + " s.title"
+            + " FROM " + q.from() + " JOIN account a ON a.id = c.account_id LEFT JOIN community_story s ON s.content_id = c.id" + q.where()
+            + " GROUP BY c.id, c.type, a.name, c.publish_time, s.title ORDER BY COUNT(p.id) DESC, c.id LIMIT " + limit,
             (rs, i) -> new TopContent(rs.getLong(1), rs.getString(2), rs.getString(3),
-                rs.getTimestamp(4).toLocalDateTime(), rs.getLong(5), rs.getLong(6)),
+                rs.getTimestamp(4).toLocalDateTime(), rs.getLong(5), rs.getLong(6), rs.getString(7)),
             params.toArray());
     }
 
@@ -348,11 +353,12 @@ public class SubjectQueryRepository {
     }
 
     public Optional<ContentInfo> content(long id) {
-        return jdbc.query("SELECT c.id, c.type, c.channel_id, ch.name, c.account_id, a.name, c.publish_time"
+        return jdbc.query("SELECT c.id, c.type, c.channel_id, ch.name, c.account_id, a.name, c.publish_time, s.title"
             + " FROM content c JOIN channel ch ON ch.id = c.channel_id JOIN account a ON a.id = c.account_id"
+            + " LEFT JOIN community_story s ON s.content_id = c.id"
             + " WHERE c.id = ?",
             (rs, i) -> new ContentInfo(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getString(4), rs.getLong(5),
-                rs.getString(6), rs.getTimestamp(7).toLocalDateTime()), id).stream().findFirst();
+                rs.getString(6), rs.getTimestamp(7).toLocalDateTime(), rs.getString(8)), id).stream().findFirst();
     }
 
     public Optional<ChannelInfo> channel(long id) {

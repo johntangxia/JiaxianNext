@@ -60,6 +60,32 @@ public class EntityGenerator {
         this.contentAuthorRepository = contentAuthorRepository;
     }
 
+    private static final String[] SURNAMES = {
+        "张", "王", "李", "刘", "陈", "杨", "黄", "赵", "吴", "周",
+        "徐", "孙", "马", "朱", "胡", "郭", "何", "高", "林", "罗",
+        "郑", "梁", "谢", "宋", "唐", "许", "韩", "冯", "邓", "曹",
+        "彭", "曾", "肖", "田", "董", "袁", "潘", "于", "蒋", "蔡",
+        "余", "杜", "叶", "程", "苏", "魏", "吕", "丁", "任", "沈",
+        "姚", "卢", "姜", "崔", "钟", "谭", "陆", "汪", "范", "金"
+    };
+    private static final String[] GIVEN_NAMES = {
+        "伟", "芳", "娜", "敏", "静", "强", "磊", "洋", "艳", "勇",
+        "军", "杰", "娟", "涛", "明", "超", "霞", "平", "刚", "桂英",
+        "文博", "思远", "浩宇", "欣怡", "宇航", "梓涵", "俊杰", "佳宁", "子墨", "语桐",
+        "泽宇", "诗涵", "一鸣", "若琳", "嘉豪", "雨晨", "志远", "晓彤", "柏然", "晨曦",
+        "天佑", "舒雅", "景浩", "清韵", "铭泽", "安然", "承泽", "知微", "博宇", "星辰"
+    };
+    private static final String[] TEAM_SUFFIXES = {
+        "研发小组", "技术实践组", "架构专班", "工程协作组", "交付突击队", "质量攻关组"
+    };
+
+    private static String realisticEmployeeName(int index) {
+        String s = SURNAMES[index % SURNAMES.length];
+        String g = GIVEN_NAMES[(index / SURNAMES.length) % GIVEN_NAMES.length];
+        int cycle = index / (SURNAMES.length * GIVEN_NAMES.length);
+        return cycle == 0 ? s + g : s + g + (cycle + 1);
+    }
+
     public GeneratedEntities generate(SimulationConfig config) {
         Random random = new Random(config.getRandomSeed());
         String batchId = config.getBatchId();
@@ -84,7 +110,7 @@ public class EntityGenerator {
             BloggerPersona persona = personas.get(i);
             LocalDate communityJoin = communityJoinDate(persona, config, random);
             Employee employee = employeeRepository.save(Employee.builder()
-                .name("员工-" + i)
+                .name(realisticEmployeeName(i))
                 .dept(pickDept(deptOrder, random))
                 .joinDate(LocalDate.of(2018 + random.nextInt(8), 1 + random.nextInt(12), 1 + random.nextInt(28)))
                 .communityJoinDate(communityJoin)
@@ -113,16 +139,23 @@ public class EntityGenerator {
         int teamAccountCount = (int) Math.round(config.getAccountCount() * config.getTeamAccountRatio());
         for (int i = 0; i < config.getAccountCount(); i++) {
             boolean isTeam = i < teamAccountCount;
+            int memberCount = isTeam ? 2 + random.nextInt(3) : 1;
+            List<Employee> picked = new ArrayList<>();
+            for (int m = 0; m < memberCount; m++) {
+                picked.add(employees.get((i * 7 + m * 13 + random.nextInt(Math.max(1, employees.size() / 5))) % employees.size()));
+            }
+            Employee lead = picked.get(0);
+            String accName = isTeam
+                ? (lead.getDept() != null ? lead.getDept() : "社区") + TEAM_SUFFIXES[i % TEAM_SUFFIXES.length] + "-" + (i + 1)
+                : lead.getName() + " · " + (lead.getDept() != null ? lead.getDept() : "研发") + "工程师";
             Account account = accountRepository.save(Account.builder()
-                .name((isTeam ? "团队账号-" : "个人账号-") + i)
+                .name(accName)
                 .type(isTeam ? AccountType.TEAM : AccountType.PERSONAL)
                 .simulationBatchId(batchId)
                 .build());
             accounts.add(account);
 
-            int memberCount = isTeam ? 2 + random.nextInt(3) : 1;
-            for (int m = 0; m < memberCount; m++) {
-                Employee member = employees.get(random.nextInt(employees.size()));
+            for (Employee member : picked) {
                 accountMemberRepository.save(AccountMember.builder()
                     .accountId(account.getId())
                     .employeeId(member.getId())

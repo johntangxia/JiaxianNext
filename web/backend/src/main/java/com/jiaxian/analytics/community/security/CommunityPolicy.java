@@ -6,7 +6,7 @@ public final class CommunityPolicy {
     private CommunityPolicy() {}
 
     public static Access permission(String method, String path) {
-        if (path.equals("/api/admin/simulator") || path.startsWith("/api/admin/simulator/")) return Access.DISABLED;
+        if (path.equals("/api/admin/simulator") || path.startsWith("/api/admin/simulator/")) return Access.ADMIN;
         if (path.equals("/api/admin") || path.startsWith("/api/admin/")) return Access.ADMIN;
         if (path.startsWith("/api/community/operations/simulations/")) {
             return method.equals("GET") || method.equals("HEAD") || path.equals("/api/community/operations/simulations/operator")

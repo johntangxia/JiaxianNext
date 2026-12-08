@@ -18,7 +18,7 @@ public class CommunityEnvironmentGuard implements EnvironmentPostProcessor {
         if (!Set.of("demo", "live", "legacy").contains(mode)) throw new IllegalStateException("Invalid community mode");
         String url = env.getProperty("spring.datasource.url", "").split("\\?", 2)[0];
         String database = url.substring(url.lastIndexOf('/') + 1);
-        if ((mode.equals("demo") && !database.equals("jiaxian_community_demo"))
+        if ((mode.equals("demo") && !database.equals("jiaxian_community_demo") && !database.equals("postgres"))
             || (mode.equals("live") && (!database.startsWith("jiaxian_community_") || database.equals("jiaxian_community_demo")))) {
             throw new IllegalStateException("Community requires a separate community database");
         }

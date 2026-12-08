@@ -14,7 +14,7 @@ import { useAsync } from "../../composables/useAsync";
 import { formatPercent, formatSeconds, severityTagType } from "../../utils/channelMetrics";
 import { parseIsoDate } from "../../utils/dateRange";
 import { formatNumber } from "../../utils/format";
-import { accountLink, channelLink } from "../../utils/drill";
+import { accountLink, channelLink, contentLink } from "../../utils/drill";
 import BreakdownTable from "../drill/BreakdownTable.vue";
 import DeltaText from "./DeltaText.vue";
 
@@ -104,6 +104,11 @@ function onPieClick(params: { name: string }): void {
   }
 }
 
+function openContent(item: unknown): void {
+  const row = item as TopContent;
+  void router.push(contentLink(row.contentId, { from: from.value, to: to.value }));
+}
+
 function back(): void {
   void router.push({ name: "channels" });
 }
@@ -177,8 +182,8 @@ function back(): void {
 
           <div class="panel">
             <h3 class="panel-title">{{ composite ? "点击最多的内容" : "PV 最高的内容" }} Top {{ topContents.length }}</h3>
-            <el-table :data="topContents" size="small">
-              <el-table-column label="内容" min-width="100"><template #default="{ row: item }">内容 #{{ (item as TopContent).contentId }}</template></el-table-column>
+            <el-table :data="topContents" size="small" row-class-name="clickable-row" @row-click="openContent">
+              <el-table-column label="内容" min-width="240" show-overflow-tooltip><template #default="{ row: item }">{{ (item as TopContent).title || `内容 #${(item as TopContent).contentId}` }}</template></el-table-column>
               <el-table-column label="类型" min-width="80"><template #default="{ row: item }">{{ (item as TopContent).type === "VIDEO" ? "视频" : "文章" }}</template></el-table-column>
               <el-table-column label="账号" min-width="140"><template #default="{ row: item }">{{ (item as TopContent).accountName }}</template></el-table-column>
               <el-table-column label="发布时间" min-width="140"><template #default="{ row: item }">{{ formatTime((item as TopContent).publishTime) }}</template></el-table-column>

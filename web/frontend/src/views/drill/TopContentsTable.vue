@@ -18,7 +18,9 @@ function open(row: unknown): void {
 
 <template>
   <el-table :data="contents" size="small" row-class-name="clickable-row" @row-click="open">
-    <el-table-column label="内容" min-width="100"><template #default="{ row }">内容 #{{ r(row).contentId }}</template></el-table-column>
+    <el-table-column label="内容" min-width="240" show-overflow-tooltip>
+      <template #default="{ row }">{{ r(row).title || `内容 #${r(row).contentId}` }}</template>
+    </el-table-column>
     <el-table-column label="类型" min-width="70"><template #default="{ row }">{{ r(row).type === "VIDEO" ? "视频" : "文章" }}</template></el-table-column>
     <el-table-column label="账号" min-width="140"><template #default="{ row }">{{ r(row).accountName }}</template></el-table-column>
     <el-table-column label="发布时间" min-width="140"><template #default="{ row }">{{ formatTime(r(row).publishTime) }}</template></el-table-column>

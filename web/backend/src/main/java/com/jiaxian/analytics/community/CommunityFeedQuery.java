@@ -57,9 +57,10 @@ public class CommunityFeedQuery {
     public CommunityFeedQuery(JdbcTemplate jdbc, ChannelCatalog catalog) { this.jdbc = jdbc; this.catalog = catalog; }
 
     public Page feed(Member member, String key, String cursor) {
-        var channel = catalog.require(key);
+        String normalized = ChannelCatalog.normalizeKey(key);
+        var channel = catalog.require(normalized);
         if (channel.type().equals("DOMAIN")) return page(" AND c.channel_id=?", List.of(channel.id()), false, cursor);
-        return switch (key) {
+        return switch (normalized) {
             case "following" -> page("""
                 AND EXISTS(SELECT 1 FROM follow_relation f WHERE f.account_id=c.account_id
                 AND f.follower_employee_id=? AND f.unfollow_time IS NULL)
@@ -108,10 +109,10 @@ public class CommunityFeedQuery {
             parameters.add(cursor.time());
             parameters.add(cursor.id());
         }
-        var items = query(filter, parameters, " ORDER BY " + (featured ? "s.featured_order DESC," : "") + "c.publish_time DESC,c.id DESC LIMIT 21");
-        if (items.size() <= 20) return new Page(items, null);
-        Post last = items.get(19);
-        return new Page(items.subList(0, 20), new Cursor(rank.isEmpty() ? 0 : last.featuredOrder(), last.publishedAt(), last.id()).encode());
+        var items = query(filter, parameters, " ORDER BY " + (featured ? "s.featured_order DESC," : "") + "c.publish_time DESC,c.id DESC LIMIT 13");
+        if (items.size() <= 12) return new Page(items, null);
+        Post last = items.get(11);
+        return new Page(items.subList(0, 12), new Cursor(rank.isEmpty() ? 0 : last.featuredOrder(), last.publishedAt(), last.id()).encode());
     }
 
     private List<Post> query(String filter, List<Object> args, String order) {
