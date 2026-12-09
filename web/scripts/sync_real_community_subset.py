@@ -454,7 +454,7 @@ def main():
         ("voice", ["content", "followAccount", "expert", "content", "like"]),
         ("public", ["content", "comment", "favorite"]),
         ("otherSite", ["domain", "content", "like", "share"]),
-        ("pending", ["channel", "follow", "content"]),
+        ("otherSite", ["channel", "follow", "content"]),
     ]
     visit_vals: list[str] = []
     visit_step_vals: list[str] = []

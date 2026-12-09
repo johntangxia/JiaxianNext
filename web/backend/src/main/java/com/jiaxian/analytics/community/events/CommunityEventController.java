@@ -63,10 +63,10 @@ public class CommunityEventController {
         if (viewers.demo() && input.source != null) return input.source;
         String host = host(input.referrer);
         if (host.isEmpty()) {
-            if (input.referrer != null && !input.referrer.isBlank()) return "pending";
-            return "share".equals(input.source) ? "pending" : "direct";
+            if (input.referrer != null && !input.referrer.isBlank()) return "otherSite";
+            return "share".equals(input.source) ? "otherSite" : "direct";
         }
-        if (host.equals(request.getServerName().toLowerCase(Locale.ROOT))) return "pending";
+        if (host.equals(request.getServerName().toLowerCase(Locale.ROOT))) return "direct";
         return configuredHosts.entrySet().stream()
             .filter(entry -> host.equals(entry.getKey()) || host.endsWith("." + entry.getKey()))
             .max(java.util.Comparator.comparingInt(entry -> entry.getKey().length()))
