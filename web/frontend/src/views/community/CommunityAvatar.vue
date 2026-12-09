@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { isOrgAccountName, resolveExpertTier } from '../../community/expertTier';
+import OrgVectorLogo from './OrgVectorLogo.vue';
 
 const props = withDefaults(defineProps<{
   name: string;
@@ -176,7 +177,8 @@ const fallbackChar = computed(() => (props.name || '稼').trim().charAt(0));
     :style="{ width: `${size}px`, height: `${size}px` }"
     :title="tierInfo ? `${name} · ${tierInfo.label} (${tierInfo.points.toLocaleString()} 积分)` : name"
   >
-    <span class="community-rich-avatar-crop">
+    <OrgVectorLogo v-if="isOrgAccount" :name="name" :size="size" />
+    <span v-else class="community-rich-avatar-crop">
       <img
         v-if="!imgFailed"
         :src="avatarSrc"
@@ -235,14 +237,18 @@ const fallbackChar = computed(() => (props.name || '稼').trim().charAt(0));
 .community-rich-avatar.is-large.tier-diamond { padding: 3.5px; }
 
 .community-rich-avatar.is-org {
-  border-radius: 26%;
-  padding: 1.5px;
-  background: linear-gradient(135deg, #dbeafe 0%, #93c5fd 50%, #3b82f6 100%);
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.16);
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
 }
 
 .community-rich-avatar.is-org .community-rich-avatar-crop {
-  border-radius: 22%;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
 }
 
 .community-rich-avatar-crop {

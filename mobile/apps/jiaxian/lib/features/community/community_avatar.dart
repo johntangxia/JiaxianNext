@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'expert_tier.dart';
+import 'org_vector_logo.dart';
 
 /// Photorealistic studio avatar for Jiaxian Community:
 /// - 56 bespoke photorealistic studio headshots (1-to-1 per expert, zero duplicates).
@@ -176,6 +177,9 @@ class CommunityAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final org = isOrg(name);
+    if (org) {
+      return OrgVectorLogo(name: name, size: size);
+    }
     final id = _resolveAvatarId(name, channelKey);
     final initial = name.trim().isNotEmpty ? name.trim().characters.first : '稼';
 
