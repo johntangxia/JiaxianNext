@@ -28,7 +28,9 @@ export function rankFlowPaths(
   steps = 3,
 ): FlowRanking {
   const ranked = new Map<string, PathCount>();
-  const length = Math.max(1, prefix.length) + steps;
+  const length = steps <= 0 || !Number.isFinite(steps)
+    ? Number.MAX_SAFE_INTEGER
+    : Math.max(1, prefix.length) + steps;
   let total = 0;
   for (const visit of visits) {
     if (visit.count <= 0 || !visit.path.length) continue;

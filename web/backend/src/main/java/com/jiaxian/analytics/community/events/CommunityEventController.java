@@ -54,8 +54,9 @@ public class CommunityEventController {
     public CommunityVisitFlow.Result flow(
         @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from,
         @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate to,
-        @RequestParam(required=false) String prefix) {
-        return flows.read(from, to, prefix);
+        @RequestParam(required=false) String prefix,
+        @RequestParam(defaultValue="false") boolean full) {
+        return flows.read(from, to, prefix, full);
     }
 
     private String source(HttpServletRequest request, Start input) {

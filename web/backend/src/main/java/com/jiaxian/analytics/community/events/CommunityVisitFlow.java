@@ -23,10 +23,14 @@ public class CommunityVisitFlow {
     public CommunityVisitFlow(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     public Result read(LocalDate from, LocalDate to, String prefix) {
+        return read(from, to, prefix, false);
+    }
+
+    public Result read(LocalDate from, LocalDate to, String prefix, boolean full) {
         if (from.isAfter(to) || to.isAfter(from.plusYears(1))) throw new ResponseStatusException(BAD_REQUEST, "日期范围无效（最长一年）");
         if (prefix != null && (prefix.length() > 3200 || !prefix.matches("[a-zA-Z0-9,]*"))) throw new ResponseStatusException(BAD_REQUEST);
         List<String> filter = prefix == null || prefix.isBlank() ? List.of() : List.of(prefix.split(","));
-        int limit = Math.max(1, filter.size()) + 3;
+        int limit = full ? 1000 : Math.max(1, filter.size()) + 3;
         var expiration = CommunityTime.now().minusMinutes(CommunityTelemetry.TIMEOUT_MINUTES);
         Map<String, Visit> sessions = new LinkedHashMap<>();
         jdbc.query("""
@@ -48,7 +52,7 @@ public class CommunityVisitFlow {
             boolean ended = !visit.touched.isAfter(expiration);
             if (ended && visit.steps + 1 == visit.path.size() && visit.path.size() < limit) visit.path.add("end");
             if (visit.path.size() < filter.size() || !visit.path.subList(0, filter.size()).equals(filter)) continue;
-            boolean more = visit.steps + (ended ? 2 : 1) > limit;
+            boolean more = !full && (visit.steps + (ended ? 2 : 1) > limit);
             counts.merge(List.copyOf(visit.path), new Count(1, more),
                 (a, b) -> new Count(a.visits + b.visits, a.hasMore || b.hasMore));
             total++;

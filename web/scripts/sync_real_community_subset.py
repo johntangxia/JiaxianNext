@@ -158,21 +158,22 @@ def main():
     lines.append(f"DELETE FROM community_live WHERE stable_key LIKE 'real-live-%';")
     lines.append(f"DELETE FROM community_reaction WHERE content_id IN ({real_post_id_csv});")
     lines.append(f"DELETE FROM community_comment_body WHERE comment_id IN (SELECT id FROM comment WHERE content_id IN ({real_post_id_csv}) OR simulation_batch_id = '{BATCH_ID}');")
-    lines.append(f"DELETE FROM engagement_log WHERE simulation_batch_id = '{BATCH_ID}' OR content_id IN ({real_post_id_csv}) OR comment_id IN (SELECT id FROM comment WHERE content_id IN ({real_post_id_csv}) OR simulation_batch_id = '{BATCH_ID}');")
-    lines.append(f"DELETE FROM comment WHERE simulation_batch_id = '{BATCH_ID}' OR content_id IN ({real_post_id_csv});")
-    lines.append(f"DELETE FROM pv_log WHERE simulation_batch_id = '{BATCH_ID}' OR content_id IN ({real_post_id_csv});")
-    lines.append(f"DELETE FROM impression WHERE simulation_batch_id = '{BATCH_ID}' OR content_id IN ({real_post_id_csv});")
+    real_emp_sub = f"(SELECT id FROM employee WHERE simulation_batch_id = '{BATCH_ID}')"
+    lines.append(f"DELETE FROM engagement_log WHERE simulation_batch_id = '{BATCH_ID}' OR content_id IN ({real_post_id_csv}) OR actor_employee_id IN {real_emp_sub} OR comment_id IN (SELECT id FROM comment WHERE content_id IN ({real_post_id_csv}) OR simulation_batch_id = '{BATCH_ID}' OR employee_id IN {real_emp_sub});")
+    lines.append(f"DELETE FROM comment WHERE simulation_batch_id = '{BATCH_ID}' OR content_id IN ({real_post_id_csv}) OR employee_id IN {real_emp_sub};")
+    lines.append(f"DELETE FROM pv_log WHERE simulation_batch_id = '{BATCH_ID}' OR content_id IN ({real_post_id_csv}) OR viewer_employee_id IN {real_emp_sub};")
+    lines.append(f"DELETE FROM impression WHERE simulation_batch_id = '{BATCH_ID}' OR content_id IN ({real_post_id_csv}) OR viewer_employee_id IN {real_emp_sub};")
     lines.append(f"DELETE FROM pv_summary_daily WHERE content_id IN ({real_post_id_csv});")
     lines.append(f"DELETE FROM editorial_pick_log WHERE simulation_batch_id = '{BATCH_ID}' OR content_id IN ({real_post_id_csv});")
     lines.append(f"DELETE FROM content_tag WHERE simulation_batch_id = '{BATCH_ID}' OR content_id IN ({real_post_id_csv});")
-    lines.append(f"DELETE FROM content_author WHERE simulation_batch_id = '{BATCH_ID}' OR content_id IN ({real_post_id_csv});")
+    lines.append(f"DELETE FROM content_author WHERE simulation_batch_id = '{BATCH_ID}' OR content_id IN ({real_post_id_csv}) OR employee_id IN {real_emp_sub};")
     lines.append(f"DELETE FROM community_story_image WHERE content_id IN ({real_post_id_csv});")
     lines.append(f"DELETE FROM community_story WHERE content_id IN ({real_post_id_csv});")
-    lines.append(f"DELETE FROM search_log WHERE clicked_content_id IN ({real_post_id_csv});")
+    lines.append(f"DELETE FROM search_log WHERE clicked_content_id IN ({real_post_id_csv}) OR employee_id IN {real_emp_sub};")
     lines.append(f"DELETE FROM content WHERE simulation_batch_id = '{BATCH_ID}' OR id IN ({real_post_id_csv});")
-    lines.append(f"DELETE FROM active_action_log WHERE simulation_batch_id = '{BATCH_ID}';")
-    lines.append(f"DELETE FROM points_ledger WHERE simulation_batch_id = '{BATCH_ID}';")
-    lines.append(f"DELETE FROM follow_relation WHERE simulation_batch_id = '{BATCH_ID}';")
+    lines.append(f"DELETE FROM active_action_log WHERE simulation_batch_id = '{BATCH_ID}' OR employee_id IN {real_emp_sub};")
+    lines.append(f"DELETE FROM points_ledger WHERE simulation_batch_id = '{BATCH_ID}' OR employee_id IN {real_emp_sub};")
+    lines.append(f"DELETE FROM follow_relation WHERE simulation_batch_id = '{BATCH_ID}' OR follower_employee_id IN {real_emp_sub};")
     lines.append(f"DELETE FROM account_member WHERE simulation_batch_id = '{BATCH_ID}';")
     lines.append(f"DELETE FROM account WHERE simulation_batch_id = '{BATCH_ID}';")
     lines.append(f"DELETE FROM employee WHERE simulation_batch_id = '{BATCH_ID}';")
@@ -435,6 +436,44 @@ def main():
     lines.append(f"INSERT INTO community_demo_hot_snapshot (sample_key, as_of, pinned_id) VALUES ('real-660', '2026-12-08 18:00:00', {pinned_id});")
     emit_batch("INSERT INTO community_demo_hot_story (sample_key, content_id, participants) VALUES", hot_story_vals)
 
+    # 6.5 Generate multi-source full-step visit-flow sessions for the 660 real subset (idempotent prefix 00000660-)
+    lines.append("DELETE FROM community_visit WHERE id LIKE '00000660-%';")
+    visit_templates = [
+        ("welink", ["content", "detailRecommend", "content", "like"]),
+        ("welink", ["content", "domain", "content", "comment", "favorite"]),
+        ("welink", ["channel", "recommended", "content", "share"]),
+        ("w3", ["channel", "recommended", "content", "like", "personal"]),
+        ("w3", ["domain", "content", "comment", "domain", "content"]),
+        ("app", ["domain", "content", "favorite", "expert", "content"]),
+        ("app", ["recommended", "content", "like", "followAccount"]),
+        ("w3search", ["search", "content", "like", "detailRecommend", "content"]),
+        ("w3search", ["search", "content", "comment", "share"]),
+        ("direct", ["recommended", "content", "like", "domain", "content", "comment"]),
+        ("direct", ["channel", "follow", "content", "personal"]),
+        ("direct", ["domain", "content", "reserve"]),
+        ("voice", ["content", "followAccount", "expert", "content", "like"]),
+        ("public", ["content", "comment", "favorite"]),
+        ("otherSite", ["domain", "content", "like", "share"]),
+        ("pending", ["channel", "follow", "content"]),
+    ]
+    visit_vals: list[str] = []
+    visit_step_vals: list[str] = []
+    for v_idx in range(320):
+        src, steps_tpl = visit_templates[(v_idx * 7 + 3) % len(visit_templates)]
+        vid = f"00000660-0000-4000-8000-{v_idx + 1:012d}"
+        member_id = actor_pool[(v_idx * 19 + 5) % len(actor_pool)]
+        start_dt = anchor_dt - timedelta(days=v_idx % 6, hours=1 + (v_idx * 3) % 14, minutes=(v_idx * 13) % 59)
+        touch_dt = start_dt + timedelta(minutes=2 + len(steps_tpl) * 2)
+        last_pos = len(steps_tpl) - 1
+        visit_vals.append(
+            f"('{vid}', {member_id}, '{src}', '{start_dt.strftime('%Y-%m-%d %H:%M:%S')}', '{touch_dt.strftime('%Y-%m-%d %H:%M:%S')}', {last_pos})"
+        )
+        for pos, lbl in enumerate(steps_tpl):
+            visit_step_vals.append(f"('{vid}', {pos}, '{lbl}')")
+
+    emit_batch("INSERT INTO community_visit (id, member_id, source, started_at, touched_at, last_step) VALUES", visit_vals, chunk_size=500)
+    emit_batch("INSERT INTO community_visit_step (visit_id, position, label_key) VALUES", visit_step_vals, chunk_size=1000)
+
     # 7. Advance sequences safely past MAX(id) so live browser writes never hit PK collisions
     for tbl, seq in [
         ("employee", "employee_id_seq"),
@@ -468,7 +507,7 @@ def main():
     print(
         f"SYNC_OK: real_posts={len(posts)}, real_experts={len(real_emp_ids)}, "
         f"real_orgs={len(posts) - len(real_emp_ids)}, likes={len(reaction_vals)}, "
-        f"comments={len(comment_rows)}, pvs={len(pv_vals)}, lives={len(lives)}"
+        f"comments={len(comment_rows)}, pvs={len(pv_vals)}, lives={len(lives)}, visits={len(visit_vals)}"
     )
 
 

@@ -24,6 +24,7 @@ const problem = ref('');
 const day = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', dateStyle: 'short' }).format(date);
 const from = ref(simulationDates()?.from ?? day(new Date(Date.now() - 6 * 86400000)));
 const to = ref(simulationDates()?.to ?? day(new Date()));
+const showAllSteps = ref(true);
 let request = 0;
 async function loadPaths() {
   const key = ++request;
@@ -33,7 +34,8 @@ async function loadPaths() {
   sourcedVisits.value = [];
   try {
     const response = await communityGet<{ visits: Visit[] }>('/operations/visit-flow', { from: from.value, to: to.value,
-      prefix: navigation.value.prefix.length ? navigation.value.prefix.join(',') : undefined });
+      prefix: navigation.value.prefix.length ? navigation.value.prefix.join(',') : undefined,
+      full: showAllSteps.value ? 'true' : undefined });
     if (key === request) sourcedVisits.value = response.visits;
   } catch (error) {
     if (key === request) problem.value = error instanceof Error ? error.message : '访问流向加载失败';
@@ -46,7 +48,8 @@ watch([usingCommunity, from, to], () => {
   if (from.value && to.value) void loadPaths();
 }, { immediate: true });
 const visits = computed(() => usingCommunity.value ? sourcedVisits.value : demoVisits);
-const ranking = computed(() => rankFlowPaths(visits.value, navigation.value.prefix));
+const ranking = computed(() => rankFlowPaths(visits.value, navigation.value.prefix, showAllSteps.value ? 0 : 3));
+const maxStepCount = computed(() => Math.max(0, ...ranking.value.paths.map(p => p.path.length - Math.max(1, navigation.value.prefix.length))));
 const mainKey = computed(() => ranking.value.paths[0]?.key);
 const selected = computed(() =>
   ranking.value.paths.find(row => row.key === navigation.value.selectedKey) ?? ranking.value.paths[0],
@@ -159,10 +162,16 @@ function reset() {
         <div class="scope-stats" aria-live="polite">
           <strong>{{ count.format(ranking.total) }} 次访问</strong>
           <span v-if="navigation.detailOpen">局部放大 · {{ visiblePaths.length }} 条路径（全图 {{ ranking.paths.length }} 条）</span>
-          <span v-else>{{ isDrilled ? '' : `${sourceCount} 个入口 · ` }}{{ ranking.paths.length }} 条路径 · {{ isDrilled ? '后续最多 3 步' : '站内最多 3 步' }}</span>
+          <span v-else>{{ isDrilled ? '' : `${sourceCount} 个入口 · ` }}{{ ranking.paths.length }} 条路径 · {{ showAllSteps ? `全量 ${maxStepCount} 步` : (isDrilled ? '后续最多 3 步' : '站内最多 3 步') }}</span>
         </div>
       </template>
       <template #actions>
+        <button
+          class="detail-toggle"
+          type="button"
+          :aria-pressed="showAllSteps"
+          @click="showAllSteps = !showAllSteps; void loadPaths()"
+        >{{ showAllSteps ? '仅看前 3 步' : '展开全部步骤' }}</button>
         <button
           v-if="selected"
           class="detail-toggle"
