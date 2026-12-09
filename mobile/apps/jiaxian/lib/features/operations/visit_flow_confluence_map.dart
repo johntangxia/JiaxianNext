@@ -758,7 +758,7 @@ class _ConfluencePainter extends CustomPainter {
     final period = dash + gap;
     final phase = offset % period;
     for (final metric in path.computeMetrics()) {
-      var dist = -phase;
+      var dist = phase - period;
       while (dist < metric.length) {
         final start = math.max(0.0, dist);
         final end = math.min(metric.length, dist + dash);
