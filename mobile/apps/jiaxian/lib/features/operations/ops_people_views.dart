@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/jiaxian_demo_data.dart';
 import '../../data/jiaxian_models.dart';
+import '../../data/jiaxian_store.dart';
 import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
@@ -11,7 +12,9 @@ import '../../design/optical_water_ripple.dart';
 /// Uses Apple Blue opacity scale with frozen-first-column horizontal scroll so wide
 /// heatmaps stay ultra legible on phones.
 class OpsPeopleView extends StatefulWidget {
-  const OpsPeopleView({super.key});
+  const OpsPeopleView({super.key, this.store});
+
+  final JiaxianStore? store;
 
   @override
   State<OpsPeopleView> createState() => _OpsPeopleViewState();
@@ -476,7 +479,31 @@ class _OpsPeopleViewState extends State<OpsPeopleView> {
           ],
         ),
         const SizedBox(height: 8),
-        for (final u in JiaxianDemoData.sampleUsers360)
+        for (final u in ((widget.store?.opsUsersTop ?? const []).isNotEmpty
+            ? widget.store!.opsUsersTop.map((m) {
+                final pts = (m['points'] as num?)?.toInt() ?? 0;
+                final active = (pts * 0.42).round();
+                final dept = (m['dept'] as String?) ?? '研发';
+                final role = (m['role'] as String?) ?? '社区成员';
+                return OpsUser360(
+                  userId: (m['id'] as num?)?.toInt() ?? 0,
+                  name: (m['name'] as String?) ?? '',
+                  department: dept,
+                  tier: pts >= 10000 ? '明星创作者' : '活跃成员',
+                  roleLabel: '$dept · $role',
+                  totalPoints: pts,
+                  activePoints: active,
+                  passivePoints: pts - active,
+                  reads90d: 90 + (pts % 180),
+                  posts90d: 4 + (pts % 16),
+                  comments90d: 18 + (pts % 75),
+                  weeklyActivity: const [
+                    12, 16, 14, 19, 22, 18, 24, 21, 26, 23, 28, 31,
+                  ],
+                  favoriteChannels: [dept, '华为云', 'AI研发'],
+                );
+              }).toList()
+            : JiaxianDemoData.sampleUsers360))
           OpticalWaterRipple(
             borderRadius: BorderRadius.circular(18),
             onTap: () => _openUser360(u),

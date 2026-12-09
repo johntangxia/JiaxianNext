@@ -40,9 +40,12 @@ class JiaxianStore extends ChangeNotifier {
     JiaxianDemoData.channels,
   );
   List<CommunityPost> _posts = List.of(JiaxianDemoData.initialPosts);
-  List<CommunityPost> _livePosts = const [];
+  final List<CommunityPost> _livePosts = const [];
   List<CommunityLiveSession> _lives = List.of(JiaxianDemoData.initialLives);
   bool _disposed = false;
+  JiaxianLiveApi? _liveApi;
+  final Map<int, int> _liveLikeCountOverrides = {};
+  Map<String, dynamic>? _opsSnapshot;
   List<CommunityComment> _comments = List.of(JiaxianDemoData.initialComments);
   List<CommunityDraft> _drafts = const [];
   List<CommunityMessageItem> _messages = List.of(
@@ -199,6 +202,69 @@ class JiaxianStore extends ChangeNotifier {
     }
 
     unawaited(_loadBundledCommunityData());
+    unawaited(_autoProbeUnifiedBackend());
+  }
+
+  Future<void> _autoProbeUnifiedBackend() async {
+    try {
+      final api = _ensureLiveApi();
+      final probe = await api.probeHealth();
+      if (_disposed) return;
+      if (probe.communityOk || probe.opsOk) {
+        dataMode = DataSourceMode.live;
+        liveStatusMessage = probe.summary;
+        await _pullLiveSnapshots(api, probe);
+        if (!_disposed) notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  JiaxianLiveApi _ensureLiveApi() {
+    if (_liveApi != null && _liveApi!.host == liveHost) return _liveApi!;
+    _liveApi = JiaxianLiveApi(host: liveHost);
+    return _liveApi!;
+  }
+
+  Future<void> _pullLiveSnapshots(
+    JiaxianLiveApi api,
+    ({bool communityOk, bool opsOk, String summary}) probe,
+  ) async {
+    if (probe.communityOk) {
+      try {
+        final vf = await api.fetchVisitFlowFull(
+          from: '2026-12-03',
+          to: '2026-12-09',
+        );
+        if (vf != null && (vf['visits'] is List)) {
+          _opsSnapshot = {
+            ...(_opsSnapshot ?? {}),
+            'visitFlow': vf,
+          };
+        }
+      } catch (_) {}
+    }
+    if (probe.opsOk) {
+      try {
+        final kols = await api.fetchKolTop(limit: 30);
+        if (kols.isNotEmpty) {
+          _opsSnapshot = {
+            ...(_opsSnapshot ?? {}),
+            'kolTop': kols
+                .map(
+                  (k) => {
+                    'rank': k['rankNo'] ?? k['rank'] ?? 0,
+                    'name': k['name'] ?? '',
+                    'dept': k['dept'] ?? '研发',
+                    'segment': k['segmentLabel'] ?? k['segment'] ?? 'STEADY',
+                    'points': k['rollingPoints12m'] ?? k['points'] ?? 0,
+                    'churnAlert': k['churnAlert'] == true,
+                  },
+                )
+                .toList(),
+          };
+        }
+      } catch (_) {}
+    }
   }
 
   Future<void> _loadBundledCommunityData() async {
@@ -212,6 +278,7 @@ class JiaxianStore extends ChangeNotifier {
           .toList();
 
       final bundled = <CommunityPost>[];
+      final bundledComments = <CommunityComment>[];
       var accentSeed = 0;
       for (final chKey in channelKeys) {
         try {
@@ -249,6 +316,14 @@ class JiaxianStore extends ChangeNotifier {
                 : PostCardLayout.sideThumb;
             final id = (item['id'] as num?)?.toInt() ?? (2000 + accentSeed);
             final replies = (item['replies'] as num?)?.toInt() ?? 24;
+            final likes = (item['likes'] as num?)?.toInt() ?? (24 + (id * 13) % 49);
+            final views = (item['views'] as num?)?.toInt() ?? (1800 + (id * 211) % 14500);
+            final rawCmts = item['sampleComments'];
+            if (rawCmts is List) {
+              for (final cm in rawCmts.whereType<Map<String, dynamic>>()) {
+                bundledComments.add(CommunityComment.fromJson(cm));
+              }
+            }
             bundled.add(
               CommunityPost(
                 id: id,
@@ -263,9 +338,9 @@ class JiaxianStore extends ChangeNotifier {
                 summary: summary,
                 body: fullBody,
                 publishedAt: pubShort,
-                likes: 80 + (id * 19) % 460,
+                likes: likes,
                 replies: replies,
-                views: 1800 + (id * 211) % 14500,
+                views: views,
                 durationSeconds: (item['durationSeconds'] as num?)?.toInt(),
                 tags: [(item['channelLabel'] as String?) ?? chKey],
                 accentIndex: accentSeed++,
@@ -327,6 +402,19 @@ class JiaxianStore extends ChangeNotifier {
       if (parsedLives.isNotEmpty) {
         _lives = parsedLives;
       }
+      if (bundledComments.isNotEmpty) {
+        final userCmts = _comments.where((c) => c.author == '陈稼先（我）' || c.author == '林致远').toList();
+        _comments = [...userCmts, ...bundledComments, ...JiaxianDemoData.initialComments];
+      }
+      try {
+        final opsRaw = await rootBundle.loadString(
+          'assets/community_data/ops_snapshot.json',
+        );
+        final decodedOps = jsonDecode(opsRaw);
+        if (decodedOps is Map<String, dynamic>) {
+          _opsSnapshot = decodedOps;
+        }
+      } catch (_) {}
       if (!_disposed) {
         notifyListeners();
       }
@@ -432,11 +520,32 @@ class JiaxianStore extends ChangeNotifier {
   bool isLiveReserved(int liveId) => _reservedLiveIds.contains(liveId);
 
   int displayLikes(CommunityPost post) {
-    final initiallyLiked = post.id == 1001 || post.id == 1003;
+    if (_liveLikeCountOverrides.containsKey(post.id)) {
+      return _liveLikeCountOverrides[post.id]!;
+    }
     final likedNow = _likedPostIds.contains(post.id);
-    if (likedNow && !initiallyLiked) return post.likes + 1;
-    if (!likedNow && initiallyLiked) return (post.likes - 1).clamp(0, 999999);
+    if (likedNow) return post.likes + 1;
     return post.likes;
+  }
+
+  Map<String, dynamic>? get opsVisitFlowSnapshot =>
+      _opsSnapshot?['visitFlow'] as Map<String, dynamic>?;
+
+  List<Map<String, dynamic>> get opsKolTop {
+    final list = _opsSnapshot?['kolTop'];
+    if (list is List) return list.whereType<Map<String, dynamic>>().toList();
+    return const [];
+  }
+
+  List<Map<String, dynamic>> get opsUsersTop {
+    final list = _opsSnapshot?['usersTop'];
+    if (list is List) return list.whereType<Map<String, dynamic>>().toList();
+    return const [];
+  }
+
+  Map<String, dynamic> get opsTotals {
+    final m = _opsSnapshot?['totals'];
+    return m is Map<String, dynamic> ? m : const {};
   }
 
   List<CommunityComment> commentsForPost(int postId) =>
@@ -531,45 +640,108 @@ class JiaxianStore extends ChangeNotifier {
 
   Future<void> syncFromLiveBackend() async {
     syncingLive = true;
-    liveStatusMessage = '正在探测 $liveHost:8082 / 8081…';
+    liveStatusMessage = '正在探测 $liveHost:8081…';
     notifyListeners();
-    final api = JiaxianLiveApi(host: liveHost);
+    final api = _ensureLiveApi();
     final probe = await api.probeHealth();
     liveStatusMessage = probe.summary;
-    if (probe.communityOk) {
-      try {
-        final fetched = await api.fetchFeed();
-        if (fetched.isNotEmpty) {
-          _livePosts = fetched;
-        }
-      } catch (_) {}
-    }
+    await _pullLiveSnapshots(api, probe);
     syncingLive = false;
     notifyListeners();
   }
 
+  Future<void> refreshPostFromLive(int postId) async {
+    if (dataMode != DataSourceMode.live) return;
+    final api = _ensureLiveApi();
+    try {
+      final inter = await api.fetchInteraction(postId);
+      if (inter != null) {
+        if (inter.liked) {
+          _likedPostIds.add(postId);
+        } else {
+          _likedPostIds.remove(postId);
+        }
+        if (inter.saved) {
+          _savedPostIds.add(postId);
+        } else {
+          _savedPostIds.remove(postId);
+        }
+        _liveLikeCountOverrides[postId] = inter.likes;
+      }
+      final liveCmts = await api.fetchComments(postId);
+      if (liveCmts.isNotEmpty) {
+        _comments = [
+          ...liveCmts,
+          ..._comments.where((c) => c.postId != postId),
+        ];
+      }
+      if (!_disposed) notifyListeners();
+    } catch (_) {}
+  }
+
   Future<void> toggleLike(int postId) async {
-    if (!_likedPostIds.remove(postId)) {
+    final nowActive = !_likedPostIds.contains(postId);
+    if (nowActive) {
       _likedPostIds.add(postId);
+    } else {
+      _likedPostIds.remove(postId);
+    }
+    if (_liveLikeCountOverrides.containsKey(postId)) {
+      _liveLikeCountOverrides[postId] =
+          (_liveLikeCountOverrides[postId]! + (nowActive ? 1 : -1))
+              .clamp(0, 999999);
     }
     notifyListeners();
     await _saveIntSet('liked_posts', _likedPostIds);
+    if (dataMode == DataSourceMode.live) {
+      try {
+        final state = await _ensureLiveApi().sendReaction(
+          postId,
+          kind: 'LIKE',
+          active: nowActive,
+        );
+        if (state != null) {
+          _liveLikeCountOverrides[postId] = state.likes;
+          if (!_disposed) notifyListeners();
+        }
+      } catch (_) {}
+    }
   }
 
   Future<void> toggleSave(int postId) async {
-    if (!_savedPostIds.remove(postId)) {
+    final nowActive = !_savedPostIds.contains(postId);
+    if (nowActive) {
       _savedPostIds.add(postId);
+    } else {
+      _savedPostIds.remove(postId);
     }
     notifyListeners();
     await _saveIntSet('saved_posts', _savedPostIds);
+    if (dataMode == DataSourceMode.live) {
+      try {
+        await _ensureLiveApi().sendReaction(
+          postId,
+          kind: 'FAVORITE',
+          active: nowActive,
+        );
+      } catch (_) {}
+    }
   }
 
   Future<void> toggleFollow(int accountId) async {
-    if (!_followedAccountIds.remove(accountId)) {
+    final nowActive = !_followedAccountIds.contains(accountId);
+    if (nowActive) {
       _followedAccountIds.add(accountId);
+    } else {
+      _followedAccountIds.remove(accountId);
     }
     notifyListeners();
     await _saveIntSet('followed_accounts', _followedAccountIds);
+    if (dataMode == DataSourceMode.live) {
+      try {
+        await _ensureLiveApi().setFollow(accountId, nowActive);
+      } catch (_) {}
+    }
   }
 
   Future<void> toggleReserveLive(int liveId) async {
@@ -583,10 +755,11 @@ class JiaxianStore extends ChangeNotifier {
   Future<void> addComment(int postId, String body) async {
     final trimmed = body.trim();
     if (trimmed.isEmpty) return;
-    final comment = CommunityComment(
+    final opKey = 'mob-${DateTime.now().millisecondsSinceEpoch}';
+    var comment = CommunityComment(
       id: DateTime.now().millisecondsSinceEpoch % 10000000,
       postId: postId,
-      author: '陈稼先（我）',
+      author: dataMode == DataSourceMode.live ? '林致远' : '陈稼先（我）',
       authorRole: '社区核心成员',
       body: trimmed,
       createdAt: '刚刚',
@@ -595,10 +768,19 @@ class JiaxianStore extends ChangeNotifier {
     _comments = [comment, ..._comments];
     notifyListeners();
     final userComments = _comments
-        .where((c) => c.author == '陈稼先（我）')
+        .where((c) => c.author == '陈稼先（我）' || c.author == '林致远')
         .map((c) => c.toJson())
         .toList();
     await _store.write('user_comments_json', jsonEncode(userComments));
+    if (dataMode == DataSourceMode.live) {
+      try {
+        final saved = await _ensureLiveApi().postComment(postId, trimmed, opKey);
+        if (saved != null) {
+          _comments = [saved, ..._comments.where((c) => c.id != comment.id)];
+          if (!_disposed) notifyListeners();
+        }
+      } catch (_) {}
+    }
   }
 
   Future<CommunityPost> publishPost({

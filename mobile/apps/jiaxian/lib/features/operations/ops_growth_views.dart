@@ -550,11 +550,35 @@ class _OpsGrowthAndKolViewState extends State<OpsGrowthAndKolView> {
   }
 
   Widget _buildKolSection() {
+    final syncedKols = widget.store.opsKolTop;
+    final allKols = syncedKols.isNotEmpty
+        ? syncedKols.map((k) {
+            final seg = (k['segment'] as String?) ?? 'STEADY';
+            final alert = k['churnAlert'] == true;
+            final tier = alert
+                ? '预警'
+                : (seg == 'STAR_KOL' || seg == 'STAR' ? '明星' : '稳定');
+            final pts = (k['points'] as num?)?.toInt() ?? 0;
+            final active = (pts * 0.42).round();
+            final passive = pts - active;
+            final dept = (k['dept'] as String?) ?? '研发';
+            return OpsKolEntry(
+              rank: (k['rank'] as num?)?.toInt() ?? 1,
+              name: (k['name'] as String?) ?? '',
+              department: dept,
+              tier: tier,
+              channelLabel: dept,
+              activePoints: active,
+              passivePoints: passive,
+              monthlyPv: 380 + (pts % 1600),
+              trendDelta: alert ? -0.18 : 0.14,
+            );
+          }).toList()
+        : JiaxianDemoData.kolLeaderboard;
+
     final list = _kolTier == '全部'
-        ? JiaxianDemoData.kolLeaderboard
-        : JiaxianDemoData.kolLeaderboard
-              .where((k) => k.tier == _kolTier)
-              .toList();
+        ? allKols
+        : allKols.where((k) => k.tier == _kolTier).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -191,7 +191,7 @@ class _OperationsCockpitScreenState extends State<OperationsCockpitScreen> {
                                 'channels' => OpsChannelContestView(
                                   store: widget.store,
                                 ),
-                                'people' => const OpsPeopleView(),
+                                'people' => OpsPeopleView(store: widget.store),
                                 'growth' => OpsGrowthAndKolView(
                                   store: widget.store,
                                 ),

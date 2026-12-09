@@ -35,6 +35,12 @@ class PostDetailScreen extends StatefulWidget {
 class _PostDetailScreenState extends State<PostDetailScreen> {
   bool _playingPreview = false;
 
+  @override
+  void initState() {
+    super.initState();
+    widget.store.refreshPostFromLive(widget.post.id);
+  }
+
   void _openCommentSheet() {
     final controller = TextEditingController();
     showModalBottomSheet<void>(

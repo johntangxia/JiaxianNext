@@ -24,69 +24,211 @@ class OpsVisitFlowView extends StatefulWidget {
 class _OpsVisitFlowViewState extends State<OpsVisitFlowView> {
   String? _selectedEntry;
 
-  Future<void> _openLandscapePanorama() async {
+  static const Map<String, String> _flowLabels = {
+    'welink': 'WeLink 群',
+    'w3': 'W3 网站',
+    'app': '稼先应用号',
+    'w3search': 'W3 搜索',
+    'otherSite': '其他网站',
+    'direct': '主动打开',
+    'voice': '心声社区',
+    'public': '稼先公众号',
+    'content': '内容详情',
+    'channel': '综合频道',
+    'domain': '领域频道',
+    'personal': '个人中心',
+    'expert': '专家主页',
+    'detailRecommend': '详情页推荐',
+    'recommended': '推荐',
+    'follow': '关注',
+    'search': '一站式搜索',
+    'followAccount': '关注账号',
+    'reserve': '预约直播',
+    'like': '点赞',
+    'comment': '评论',
+    'favorite': '收藏',
+    'share': '转发',
+    'end': '结束访问',
+  };
+
+  ({
+    int totalVisits,
+    int maxSteps,
+    List<OpsVisitFlowEdge> edges,
+    List<({String entry, String pathText, int steps, int count, double share})> fullPaths,
+  }) _resolveFlowData() {
+    final snap = widget.store.opsVisitFlowSnapshot;
+    final rawVisits = snap?['visits'];
+    if (snap != null && rawVisits is List && rawVisits.isNotEmpty) {
+      final entryTotals = <String, int>{};
+      final pairCounts = <String, ({String entry, String target, int count})>{};
+      final parsedPaths = <({String entry, String pathText, int steps, int count})>[];
+      var maxSteps = 0;
+      var total = 0;
+
+      for (final item in rawVisits.whereType<Map<String, dynamic>>()) {
+        final rawPath = (item['path'] as List<dynamic>? ?? const [])
+            .whereType<String>()
+            .toList();
+        final cnt = (item['count'] as num?)?.toInt() ?? 0;
+        if (rawPath.isEmpty || cnt <= 0) continue;
+        total += cnt;
+        final entryLabel = _flowLabels[rawPath.first] ?? rawPath.first;
+        entryTotals[entryLabel] = (entryTotals[entryLabel] ?? 0) + cnt;
+        final stepsCount = (rawPath.length - 1).clamp(0, 99);
+        if (stepsCount > maxSteps) maxSteps = stepsCount;
+
+        // First meaningful in-site destination for pipe diagram aggregation
+        final targetKey = rawPath.length > 1 ? rawPath[1] : rawPath.first;
+        final targetLabel = _flowLabels[targetKey] ?? targetKey;
+        final pairKey = '$entryLabel|$targetLabel';
+        final existing = pairCounts[pairKey];
+        pairCounts[pairKey] = (
+          entry: entryLabel,
+          target: targetLabel,
+          count: (existing?.count ?? 0) + cnt,
+        );
+
+        final pathText = rawPath.map((k) => _flowLabels[k] ?? k).join(' → ');
+        parsedPaths.add((
+          entry: entryLabel,
+          pathText: pathText,
+          steps: stepsCount,
+          count: cnt,
+        ));
+      }
+
+      final edges = pairCounts.values
+          .map(
+            (p) => OpsVisitFlowEdge(
+              entryLabel: p.entry,
+              targetLabel: p.target,
+              visits: p.count,
+              shareOfEntry: (p.count / (entryTotals[p.entry] ?? 1)).clamp(0.0, 1.0),
+            ),
+          )
+          .toList()
+        ..sort((a, b) => b.visits.compareTo(a.visits));
+
+      final fullPaths = parsedPaths
+          .map(
+            (p) => (
+              entry: p.entry,
+              pathText: p.pathText,
+              steps: p.steps,
+              count: p.count,
+              share: total > 0 ? p.count / total : 0.0,
+            ),
+          )
+          .toList()
+        ..sort((a, b) => b.count.compareTo(a.count));
+
+      return (
+        totalVisits: (snap['total'] as num?)?.toInt() ?? total,
+        maxSteps: maxSteps,
+        edges: edges,
+        fullPaths: fullPaths,
+      );
+    }
+
+    // Fallback to static edges only in headless unit tests without asset bundle
+    final fallbackEdges = JiaxianDemoData.visitFlowEdges;
+    final total = fallbackEdges.fold<int>(0, (s, e) => s + e.visits);
+    return (
+      totalVisits: total,
+      maxSteps: 3,
+      edges: fallbackEdges,
+      fullPaths: fallbackEdges
+          .map(
+            (e) => (
+              entry: e.entryLabel,
+              pathText: '${e.entryLabel} → ${e.targetLabel}',
+              steps: 2,
+              count: e.visits,
+              share: e.shareOfEntry,
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  Future<void> _openLandscapePanorama(List<OpsVisitFlowEdge> edges) async {
     await SystemChrome.setPreferredOrientations([
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
     ]);
     if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (ctx) => Scaffold(
-          backgroundColor: JiaxianColors.canvas,
-          appBar: AppBar(
-            title: const Text('访问流向全景管道图（可双指缩放拖拽）'),
-            leading: IconButton(
-              icon: const Icon(CupertinoIcons.xmark),
-              onPressed: () => Navigator.of(ctx).pop(),
+    try {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (ctx) => Scaffold(
+            backgroundColor: JiaxianColors.canvas,
+            appBar: AppBar(
+              title: const Text('访问流向全景管道图（可双指缩放拖拽）'),
+              leading: IconButton(
+                icon: const Icon(CupertinoIcons.xmark),
+                onPressed: () => Navigator.of(ctx).pop(),
+              ),
             ),
-          ),
-          body: SafeArea(
-            child: InteractiveViewer(
-              minScale: 0.85,
-              maxScale: 2.6,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: JiaxianCard(
+            body: SafeArea(
+              child: InteractiveViewer(
+                minScale: 0.85,
+                maxScale: 2.6,
+                child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: VisitFlowPipeCanvas(
-                    edges: JiaxianDemoData.visitFlowEdges,
-                    selectedEntry: _selectedEntry,
-                    height: 320,
+                  child: JiaxianCard(
+                    padding: const EdgeInsets.all(16),
+                    child: VisitFlowPipeCanvas(
+                      edges: edges,
+                      selectedEntry: _selectedEntry,
+                      height: 320,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+      );
+    } finally {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final edges = JiaxianDemoData.visitFlowEdges;
-    final entries = <String>{for (final e in edges) e.entryLabel}.toList();
-    final totalVisits = edges.fold<int>(0, (s, e) => s + e.visits);
-    final filtered = _selectedEntry == null
-        ? edges
-        : edges.where((e) => e.entryLabel == _selectedEntry).toList();
+    final flow = _resolveFlowData();
+    final edges = flow.edges;
+    final entries = <String>{for (final p in flow.fullPaths) p.entry}.toList();
+    final totalVisits = flow.totalVisits;
+    final filteredPaths = _selectedEntry == null
+        ? flow.fullPaths
+        : flow.fullPaths.where((p) => p.entry == _selectedEntry).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Top Summary Strip
+        // Top Summary Strip (synced with PC Visit Flow)
         Row(
           children: [
             _FlowStatPill(
-              label: '总流转访问',
-              value: '${(totalVisits / 10000).toStringAsFixed(1)}万',
+              label: '总访问次数',
+              value: totalVisits >= 10000
+                  ? '${(totalVisits / 10000).toStringAsFixed(1)}万'
+                  : '$totalVisits 次',
             ),
             const SizedBox(width: 8),
             _FlowStatPill(label: '核心入口', value: '${entries.length} 个'),
             const SizedBox(width: 8),
-            _FlowStatPill(label: '主要路径', value: '${edges.length} 条'),
+            _FlowStatPill(
+              label: '全量路径',
+              value: '${flow.fullPaths.length} 条 · ${flow.maxSteps} 步',
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -106,7 +248,7 @@ class _OpsVisitFlowViewState extends State<OpsVisitFlowView> {
                   const Spacer(),
                   OpticalWaterRipple(
                     borderRadius: BorderRadius.circular(999),
-                    onTap: _openLandscapePanorama,
+                    onTap: () => _openLandscapePanorama(edges),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -175,8 +317,8 @@ class _OpsVisitFlowViewState extends State<OpsVisitFlowView> {
         ),
         const SizedBox(height: 10),
 
-        // Top Path Progress Cards
-        for (final edge in filtered)
+        // Full-Step Path Cards (matching PC Visit Flow paths)
+        for (final path in filteredPaths)
           JiaxianCard(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(13),
@@ -184,17 +326,21 @@ class _OpsVisitFlowViewState extends State<OpsVisitFlowView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '${edge.entryLabel}  →  ${edge.targetLabel}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: Text(
+                        path.pathText,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          height: 1.35,
+                        ),
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     Text(
-                      '${(edge.visits / 1000).toStringAsFixed(1)}K',
+                      '${path.count} 次',
                       style: const TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w800,
@@ -208,7 +354,7 @@ class _OpsVisitFlowViewState extends State<OpsVisitFlowView> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
-                    value: edge.shareOfEntry,
+                    value: (path.share * 6).clamp(0.05, 1.0),
                     minHeight: 5,
                     color: JiaxianColors.primary,
                     backgroundColor: JiaxianColors.surfaceGrouped,
@@ -216,7 +362,7 @@ class _OpsVisitFlowViewState extends State<OpsVisitFlowView> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '占该入口去向 ${(edge.shareOfEntry * 100).toStringAsFixed(0)}%',
+                  '${path.steps} 步完整链路 · 占全站访问 ${(path.share * 100).toStringAsFixed(1)}%',
                   style: const TextStyle(
                     fontSize: 11.5,
                     color: JiaxianColors.inkMuted,
