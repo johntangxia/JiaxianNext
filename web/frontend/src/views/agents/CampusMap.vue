@@ -286,7 +286,7 @@ function anchorOf(id: string): Point {
   return pos ? [pos.x, pos.y - 18] : [PLAZA.x, PLAZA.y];
 }
 
-/** 绘制单节练秋湖 2.5D 写实风格鲜红有轨电车（4 节编组中的单节，无卡通白边，具立体车顶与连续熏黑全景窗带） */
+/** 绘制单节练秋湖 2.5D 写实鲜红有轨电车（4 节编组，大幅减少黑色，鲜红车体占绝对视觉主导） */
 function drawTramCar(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -301,95 +301,89 @@ function drawTramCar(
   ctx.rotate(angle);
 
   const w = 23.5;
-  const h = 11.6;
+  const h = 11.4;
   const hw = w / 2;
   const hh = h / 2;
 
-  // 1. 贴轨 2.5D 接地柔影（偏向右下，融入等距光照）
+  // 1. 轻盈贴轨接地柔影（低透明度，不发黑）
   ctx.save();
-  ctx.fillStyle = isDusk ? 'rgba(2, 6, 23, 0.58)' : 'rgba(15, 23, 42, 0.36)';
-  ctx.shadowColor = 'rgba(15, 23, 42, 0.32)';
-  ctx.shadowBlur = 4;
+  ctx.fillStyle = isDusk ? 'rgba(15, 23, 42, 0.42)' : 'rgba(15, 23, 42, 0.22)';
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.2)';
+  ctx.shadowBlur = 3.5;
   ctx.beginPath();
-  ctx.roundRect(-hw + 1, -hh + 3.2, w, h, 3.5);
+  ctx.roundRect(-hw + 0.8, -hh + 2.6, w, h, 3.5);
   ctx.fill();
   ctx.restore();
 
-  // 2. 车厢间黑色橡胶风琴铰接囊（紧贴衔接，带微弱褶皱感）
+  // 2. 车厢间暗红/银灰细窄铰接件（去掉大片黑色）
   if (role !== 'tail') {
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(-hw - 3.6, -hh + 1.4, 4.4, h - 2.8);
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(-hw - 2.2, -hh + 1.6, 1.1, h - 3.2);
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(-hw - 3.2, -hh + 2.2, 3.8, h - 4.4);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-hw - 2.0, -hh + 2.6, 1.0, h - 5.2);
   }
 
-  // 3. 深色底盘裙边（压实车体贴地感）
-  ctx.fillStyle = '#1e293b';
-  ctx.beginPath();
-  ctx.roundRect(-hw + 0.4, -hh + 1.2, w - 0.8, h - 0.4, 3);
-  ctx.fill();
-
-  // 4. 高饱和华为鲜红流线车身（去除假白边，用顶部高光与底部暗面塑造 2.5D 漆面质感）
+  // 3. 高饱和明艳华为鲜红车身（全红主色调，顶部明红高光 + 底部正红收边）
   const bodyGrad = ctx.createLinearGradient(0, -hh, 0, hh);
-  bodyGrad.addColorStop(0, highlight ? '#ff333d' : '#ff1e27');
-  bodyGrad.addColorStop(0.32, '#e60012');
-  bodyGrad.addColorStop(0.78, '#cc0010');
-  bodyGrad.addColorStop(1, '#8f000b');
+  bodyGrad.addColorStop(0, highlight ? '#ff424c' : '#ff2e38');
+  bodyGrad.addColorStop(0.35, '#f00014');
+  bodyGrad.addColorStop(0.82, '#dc0012');
+  bodyGrad.addColorStop(1, '#b9000f');
   ctx.fillStyle = bodyGrad;
   const radii: [number, number, number, number] =
     role === 'head' ? [2, 6.2, 6.2, 2] : role === 'tail' ? [6.2, 2, 2, 6.2] : [1.8, 1.8, 1.8, 1.8];
   ctx.beginPath();
-  ctx.roundRect(-hw, -hh, w, h - 0.8, radii);
+  ctx.roundRect(-hw, -hh, w, h, radii);
   ctx.fill();
 
-  // 极细深红轮廓压边（比白边真实得多）
-  ctx.strokeStyle = 'rgba(105, 0, 8, 0.72)';
-  ctx.lineWidth = 0.75;
+  // 极细正红轮廓压边
+  ctx.strokeStyle = 'rgba(153, 27, 27, 0.55)';
+  ctx.lineWidth = 0.65;
   ctx.stroke();
 
-  // 5. 连续熏黑全景玻璃窗带（真实现代有轨电车的标志性黑窗带 + 细微玻璃反光）
-  const winX = role === 'tail' ? -hw + 3.2 : -hw + 1.2;
-  const winW = role === 'head' || role === 'tail' ? w - 4.6 : w - 2.4;
-  ctx.fillStyle = isDusk ? '#1e293b' : '#0f172a';
+  // 4. 纤细通透玻璃窗带（改用浅蓝灰透明玻璃，不再发黑）
+  const winX = role === 'tail' ? -hw + 3.4 : -hw + 1.4;
+  const winW = role === 'head' || role === 'tail' ? w - 4.8 : w - 2.8;
+  ctx.fillStyle = isDusk ? 'rgba(51, 65, 85, 0.72)' : 'rgba(51, 85, 128, 0.62)';
   ctx.beginPath();
-  ctx.roundRect(winX, -hh + 4.4, winW, 3.8, 1.2);
+  ctx.roundRect(winX, -hh + 4.8, winW, 3.0, 1.1);
   ctx.fill();
 
-  // 车窗内景：白天为细微天空斜反光，黄昏为温暖车厢内灯光
+  // 车窗高光/灯光：白天透出清亮天空反光，黄昏透出暖黄灯光
   if (isDusk) {
-    ctx.fillStyle = '#fde047';
-    for (let sx = winX + 1.2; sx < winX + winW - 3; sx += 5.4) {
-      ctx.fillRect(sx, -hh + 5.1, 3.8, 2.3);
+    ctx.fillStyle = '#fef08a';
+    for (let sx = winX + 1.1; sx < winX + winW - 2.8; sx += 5.2) {
+      ctx.fillRect(sx, -hh + 5.2, 3.8, 2.1);
     }
   } else {
-    ctx.fillStyle = 'rgba(186, 230, 253, 0.34)';
-    for (let sx = winX + 1.5; sx < winX + winW - 2.5; sx += 6) {
-      ctx.fillRect(sx, -hh + 4.8, 2.4, 1.3);
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
+    for (let sx = winX + 1.2; sx < winX + winW - 2.6; sx += 5.4) {
+      ctx.fillRect(sx, -hh + 5.2, 3.4, 1.8);
     }
   }
 
-  // 6. 鲜红弧面车顶 + 细微高光脊 + 中间车厢深灰空调机组/受电弓细节
-  ctx.fillStyle = 'rgba(255, 130, 135, 0.55)';
-  ctx.fillRect(-hw + 2.5, -hh + 1.1, w - 5, 1.1);
+  // 5. 鲜红车顶高光脊 + 极细珍珠银饰条（保持整车通透鲜红）
+  ctx.fillStyle = 'rgba(255, 196, 198, 0.62)';
+  ctx.fillRect(-hw + 2.4, -hh + 1.2, w - 4.8, 1.2);
   if (role === 'mid1' || role === 'mid2') {
-    ctx.fillStyle = '#334155';
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.78)';
     ctx.beginPath();
-    ctx.roundRect(-5.5, -hh + 1.3, 11, 2.5, 1);
+    ctx.roundRect(-4.8, -hh + 1.6, 9.6, 1.8, 0.9);
     ctx.fill();
-    ctx.fillStyle = '#64748b';
-    ctx.fillRect(-4, -hh + 1.7, 8, 0.9);
   }
 
-  // 7. 车头流线黑色前挡风玻璃 + 双 LED 车灯；车尾红色尾灯
+  // 6. 车头清透蓝灰挡风玻璃 + 双 LED 车灯；车尾鲜红尾灯
   if (role === 'head') {
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = isDusk ? 'rgba(71, 85, 105, 0.78)' : 'rgba(71, 118, 168, 0.72)';
     ctx.beginPath();
-    ctx.roundRect(hw - 4.2, -hh + 1.6, 3.1, h - 4, [1, 3.2, 3.2, 1]);
+    ctx.roundRect(hw - 3.9, -hh + 2.0, 2.7, h - 4.2, [1, 3, 3, 1]);
     ctx.fill();
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.65)';
+    ctx.fillRect(hw - 3.2, -hh + 2.6, 1.1, h - 5.4);
     // 车头双白 LED 灯珠
     ctx.fillStyle = '#fef9c3';
-    ctx.fillRect(hw - 1.2, -hh + 2.2, 1.3, 1.7);
-    ctx.fillRect(hw - 1.2, hh - 4.6, 1.3, 1.7);
+    ctx.fillRect(hw - 1.2, -hh + 2.2, 1.2, 1.7);
+    ctx.fillRect(hw - 1.2, hh - 4.0, 1.2, 1.7);
     if (isDusk || highlight) {
       const beam = ctx.createLinearGradient(hw, 0, hw + 28, 0);
       beam.addColorStop(0, 'rgba(254, 249, 195, 0.62)');
@@ -404,14 +398,13 @@ function drawTramCar(
       ctx.fill();
     }
   } else if (role === 'tail') {
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = 'rgba(71, 118, 168, 0.62)';
     ctx.beginPath();
-    ctx.roundRect(-hw + 1.1, -hh + 1.8, 2.6, h - 4.4, [2.8, 1, 1, 2.8]);
+    ctx.roundRect(-hw + 1.2, -hh + 2.2, 2.2, h - 4.4, [2.6, 1, 1, 2.6]);
     ctx.fill();
-    // 微弱红尾灯
-    ctx.fillStyle = '#ff4d4f';
-    ctx.fillRect(-hw + 0.1, -hh + 2.3, 1.1, 1.6);
-    ctx.fillRect(-hw + 0.1, hh - 4.7, 1.1, 1.6);
+    ctx.fillStyle = '#ff6b6b';
+    ctx.fillRect(-hw + 0.1, -hh + 2.4, 1.1, 1.6);
+    ctx.fillRect(-hw + 0.1, hh - 4.2, 1.1, 1.6);
   }
 
   ctx.restore();
