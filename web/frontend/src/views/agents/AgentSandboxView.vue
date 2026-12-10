@@ -33,6 +33,7 @@ const playing = ref(false);
 const busy = ref(false);
 const speed = ref<'slow' | 'normal' | 'fast'>('normal');
 const mapTheme = ref<'day' | 'dusk'>('day');
+const spotlightOn = ref(true);
 const selected = ref<AgentId | null>(XIAOJIA_ID);
 const follow = ref(false);
 const tab = ref<'scene' | 'agent' | 'evidence'>('scene');
@@ -71,6 +72,7 @@ function newRun() {
   stop();
   if (!data.value) return;
   run = startRun(scenario.value, data.value);
+  selected.value = XIAOJIA_ID;
   userPaused.value = false;
   replayIndex.value = null;
   detailEventId.value = null;
@@ -392,12 +394,21 @@ function kindTone(event: AgentEvent): string {
             <button
               type="button"
               class="sb-theme-btn"
+              :class="{ active: spotlightOn }"
+              data-testid="sb-spotlight-toggle"
+              :aria-pressed="spotlightOn"
+              title="聚焦有效协作区域，柔化非活跃背景"
+              @click="spotlightOn = !spotlightOn"
+            >{{ spotlightOn ? '🔦 聚光灯' : '🗺️ 全景' }}</button>
+            <button
+              type="button"
+              class="sb-theme-btn"
               data-testid="sb-theme-toggle"
               @click="mapTheme = mapTheme === 'day' ? 'dusk' : 'day'"
             >{{ mapTheme === 'day' ? '🌆 黄昏' : '☀️ 白天' }}</button>
             <button type="button" aria-label="缩小" @click="mapRef?.zoomBy(-1)">−</button>
             <button type="button" aria-label="放大" @click="mapRef?.zoomBy(1)">＋</button>
-            <button type="button" @click="follow = false; mapRef?.resetView()">总览</button>
+            <button type="button" @click="follow = false; selected = XIAOJIA_ID; mapRef?.resetView()">总览</button>
           </div>
         </div>
         <div class="sb-map">
@@ -407,6 +418,7 @@ function kindTone(event: AgentEvent): string {
             :snapshot="snapshot"
             :selected="selected"
             :theme="mapTheme"
+            :spotlight="spotlightOn"
             :follow="follow"
             :paused="userPaused"
             :animate="mapAnimate"
@@ -673,6 +685,7 @@ function kindTone(event: AgentEvent): string {
   padding: 7px 12px; font-size: 12.5px; font-weight: 650; cursor: pointer;
 }
 .sandbox-page button.primary { background: #0a6cff; color: #fff; border-color: #0a6cff; }
+.sandbox-page button.sb-theme-btn.active { background: #fff7ed; color: #c2410c; border-color: rgba(234, 88, 12, 0.42); }
 .sandbox-page button:disabled { opacity: 0.45; cursor: default; }
 .sb-speed { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #475569; }
 .sb-speed select { border: 1px solid rgba(15, 23, 42, 0.12); border-radius: 8px; padding: 4px 6px; font-size: 12px; }

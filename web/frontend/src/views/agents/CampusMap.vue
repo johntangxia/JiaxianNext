@@ -40,11 +40,12 @@ const props = withDefaults(
     snapshot: SandboxSnapshot;
     selected: AgentId | null;
     theme?: 'day' | 'dusk';
+    spotlight?: boolean;
     follow?: boolean;
     paused?: boolean;
     animate?: boolean;
   }>(),
-  { theme: 'day', follow: false, paused: false, animate: true },
+  { theme: 'day', spotlight: true, follow: false, paused: false, animate: true },
 );
 
 const emit = defineEmits<{
@@ -61,7 +62,9 @@ const LINK_COLORS: Record<LinkStyle, string> = {
 };
 
 const viewport = ref<HTMLDivElement>();
+const spotlightCanvas = ref<HTMLCanvasElement>();
 const tracesCanvas = ref<HTMLCanvasElement>();
+const hoveredId = ref<AgentId | null>(null);
 
 const camera = reactive({ zoom: 1, cx: WORLD.width / 2, cy: WORLD.height / 2, manual: false });
 const view = reactive({ width: 0, height: 0, fit: 1, scale: 1, x: 0, y: 0 });
@@ -324,6 +327,76 @@ function drawTramCoach(ctx: CanvasRenderingContext2D, x: number, y: number, angl
   ctx.restore();
 }
 
+function drawSpotlight(now: number) {
+  const canvas = spotlightCanvas.value;
+  const ctx = canvas?.getContext('2d');
+  if (!canvas || !ctx) return;
+  const ratio = canvas.width / WORLD.width;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, WORLD.width, WORLD.height);
+
+  if (!spotlightVisible.value) return;
+
+  const isDusk = props.theme === 'dusk';
+  // 1. 全图柔雾蒙层：压暗并柔化非活跃建筑，保留练秋湖整体轮廓感
+  ctx.save();
+  ctx.fillStyle = isDusk ? 'rgba(8, 13, 28, 0.58)' : 'rgba(15, 23, 42, 0.44)';
+  ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+
+  // 2. 径向柔边聚光灯挖空（destination-out）：无硬框，边缘自然羽化过渡
+  ctx.globalCompositeOperation = 'destination-out';
+  const punchLight = (cx: number, cy: number, innerR: number, outerR: number, strength = 1) => {
+    const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
+    grad.addColorStop(0, `rgba(0, 0, 0, ${strength})`);
+    grad.addColorStop(0.58, `rgba(0, 0, 0, ${(strength * 0.82).toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    ctx.fill();
+  };
+
+  // 小稼蛋形穹顶中枢：常驻清晰聚光灯
+  const domePulse = props.paused ? 0 : Math.sin(now / 700) * 6;
+  punchLight(PLAZA.x, PLAZA.y - 6, 48, 152 + domePulse, 1);
+
+  // 所有已参与或被选中的频道楼宇 + 当前移动位置
+  for (const actor of actors.value) {
+    if (actor.id === XIAOJIA_ID) continue;
+    const isFocused = actor.engaged || actor.acting || props.selected === actor.id;
+    if (!isFocused) continue;
+    const b = buildingOf(actor.id);
+    if (b) {
+      const bx = b.x + b.width / 2;
+      const by = b.y + b.height / 2;
+      const baseR = Math.max(b.width, b.height) * 0.72;
+      punchLight(bx, by, baseR * 0.45, baseR + (actor.acting ? 68 : 48), actor.acting ? 1 : 0.92);
+    }
+    // 跟随动物当前位置打一束移动追光（乘小火车或走动时保持高亮清晰）
+    punchLight(actor.pos.x, actor.pos.y - 18, 28, actor.acting ? 102 : 76, actor.acting ? 1 : 0.9);
+  }
+
+  // 业务地标按需照亮：告警水镇 / VIP 审批岛
+  if (hasSystemEvent.value) {
+    punchLight(ALERT_CENTER[0], ALERT_CENTER[1], 36, 118, 0.96);
+  }
+  if (hasHumanEvent.value) {
+    punchLight(VIP_ISLAND[0], VIP_ISLAND[1], 42, 128, 0.98);
+  }
+
+  // 3. 在小稼穹顶外缘叠一层极柔和的暖金环境晕光，强化总控中枢视觉重心
+  ctx.globalCompositeOperation = 'source-over';
+  const warmHalo = ctx.createRadialGradient(PLAZA.x, PLAZA.y - 4, 24, PLAZA.x, PLAZA.y - 4, 132);
+  warmHalo.addColorStop(0, isDusk ? 'rgba(251, 146, 60, 0.22)' : 'rgba(251, 146, 60, 0.14)');
+  warmHalo.addColorStop(0.6, 'rgba(251, 146, 60, 0.04)');
+  warmHalo.addColorStop(1, 'rgba(251, 146, 60, 0)');
+  ctx.fillStyle = warmHalo;
+  ctx.beginPath();
+  ctx.arc(PLAZA.x, PLAZA.y - 4, 132, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawTraces(now: number) {
   const canvas = tracesCanvas.value;
   const ctx = canvas?.getContext('2d');
@@ -456,6 +529,7 @@ function tick(now: number) {
     const pos = positions[props.selected]!;
     centerOn([pos.x, pos.y], 1.65);
   }
+  drawSpotlight(now);
   drawTraces(now);
 }
 
@@ -489,6 +563,10 @@ watch(
 let resizeObserver: ResizeObserver | null = null;
 
 onMounted(() => {
+  if (spotlightCanvas.value) {
+    spotlightCanvas.value.width = WORLD.width;
+    spotlightCanvas.value.height = WORLD.height;
+  }
   if (tracesCanvas.value) {
     tracesCanvas.value.width = WORLD.width * 1.5;
     tracesCanvas.value.height = WORLD.height * 1.5;
@@ -514,7 +592,28 @@ const worldStyle = computed(() => ({
 
 const isZoomedIn = computed(() => camera.zoom >= 1.45);
 
-const hasEngaged = computed(() => Object.values(props.snapshot.agents).some(state => state.engaged));
+const hasEngaged = computed(() =>
+  Object.values(props.snapshot.agents).some(state => state.engaged && state.id !== XIAOJIA_ID),
+);
+
+const hasSelectedChannel = computed(() => Boolean(props.selected && props.selected !== XIAOJIA_ID));
+
+const hasSystemEvent = computed(() => beatEvents.value.some(e => e.from === 'system' || e.to.includes('system')));
+const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'human' || e.to.includes('human')) || !!props.snapshot.pending);
+
+/** 第 0 拍无参与者且未选中频道时全景 100% 清晰；演练启动或选中某频道后平滑拉起聚光灯蒙层 */
+const hasActiveFocus = computed(() => hasEngaged.value || hasSelectedChannel.value || hasSystemEvent.value || hasHumanEvent.value);
+const spotlightVisible = computed(() => props.spotlight && hasActiveFocus.value);
+
+/** 本拍正在发消息或收消息的 Agent ID 集合（严格控制仅在交互瞬间播放 4 姿势动作） */
+const beatParticipantIds = computed(() => {
+  const ids = new Set<string>();
+  for (const event of beatEvents.value) {
+    ids.add(String(event.from));
+    for (const to of event.to) ids.add(String(to));
+  }
+  return ids;
+});
 
 function displayStatus(id: AgentId): AgentStatus {
   const mode = movingMode[id];
@@ -527,17 +626,24 @@ const actors = computed(() =>
     const state = props.snapshot.agents[agent.id];
     const mode = movingMode[agent.id] ?? 'idle';
     const status = displayStatus(agent.id);
-    const engaged = agent.id === XIAOJIA_ID ? hasEngaged.value : Boolean(state?.engaged);
+    const engaged = agent.id === XIAOJIA_ID ? hasActiveFocus.value : Boolean(state?.engaged);
+    const isSelected = props.selected === agent.id;
+    const isHovered = hoveredId.value === agent.id;
+    const isMoving = mode !== 'idle';
+    const inBeat = beatParticipantIds.value.has(agent.id);
+    // 严格交互动作纪律：仅当本拍发/收消息、在途移动、被悬停或被选中时才播放动作姿势
+    const acting = inBeat || isMoving || isHovered || (isSelected && agent.id !== XIAOJIA_ID);
     return {
       id: agent.id,
       name: agent.name,
       color: agent.color,
       status,
       engaged,
+      acting,
       ridingTram: mode === 'tram',
       label: `${agent.name} · ${mode === 'tram' ? '乘小火车中' : AGENT_STATUS_LABELS[status]}`,
-      dormant: hasEngaged.value && !engaged,
-      away: mode !== 'idle' || state?.location.kind !== 'home',
+      dormant: hasActiveFocus.value && !engaged && !isSelected && agent.id !== XIAOJIA_ID,
+      away: isMoving || state?.location.kind !== 'home',
       pos: positions[agent.id]!,
     };
   }),
@@ -578,9 +684,6 @@ const SHORT_ZONE_LABELS: Record<string, string> = {
   service: 'C区 · 服务交付',
   'cloud-ai': 'D区 · 云与AI',
 };
-
-const hasSystemEvent = computed(() => beatEvents.value.some(e => e.from === 'system' || e.to.includes('system')));
-const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'human' || e.to.includes('human')) || !!props.snapshot.pending);
 </script>
 
 <template>
@@ -609,9 +712,15 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
         :class="{ active: theme === 'dusk' }"
         draggable="false"
       />
+      <canvas
+        ref="spotlightCanvas"
+        class="campus-spotlight"
+        :class="{ active: spotlightVisible }"
+        data-testid="campus-spotlight"
+      />
       <canvas ref="tracesCanvas" class="campus-layer" />
 
-      <div class="campus-labels">
+      <div class="campus-labels" :class="{ 'is-dimmed': spotlightVisible }">
         <span
           v-for="zone in ZONES"
           :key="zone.id"
@@ -627,7 +736,6 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
           :title="station.label"
         />
 
-        <span class="plaza-pill" :style="{ left: `${PLAZA.x}px`, top: `${PLAZA.y + 38}px` }">小稼中枢</span>
         <span
           class="anchor-chip alert"
           :class="{ active: hasSystemEvent }"
@@ -645,7 +753,7 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
         :key="building.id"
         type="button"
         class="campus-building"
-        :class="{ 'is-dormant': hasEngaged && !snapshot.agents[building.id]?.engaged }"
+        :class="{ 'is-dormant': hasActiveFocus && !snapshot.agents[building.id]?.engaged && selected !== building.id }"
         :style="{ left: `${building.x}px`, top: `${building.y}px`, width: `${building.width}px`, height: `${building.height}px` }"
         :aria-label="`${agentName(building.id)} 频道楼`"
         :title="`${agentName(building.id)} 频道楼`"
@@ -661,6 +769,7 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
         :class="{
           'is-xiaojia': actor.id === XIAOJIA_ID,
           'is-engaged': actor.engaged,
+          'is-acting': actor.acting,
           'is-dormant': actor.dormant,
           'is-selected': selected === actor.id,
           'is-away': actor.away,
@@ -673,19 +782,26 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
         :aria-label="actor.label"
         :title="actor.label"
         :aria-pressed="selected === actor.id"
+        @mouseenter="hoveredId = actor.id"
+        @mouseleave="hoveredId = hoveredId === actor.id ? null : hoveredId"
         @click="emit('select', actor.id)"
       >
-        <span v-if="actor.engaged && actor.id !== XIAOJIA_ID" class="engaged-aura" aria-hidden="true" />
-        <span v-if="actor.id === XIAOJIA_ID" class="xiaojia-pin">
-          <XiaoJiaAvatar :size="48" :animated="actor.engaged && !paused" />
-        </span>
+        <span v-if="actor.acting && actor.id !== XIAOJIA_ID" class="engaged-aura" aria-hidden="true" />
+        <template v-if="actor.id === XIAOJIA_ID">
+          <span v-if="actor.acting" class="xiaojia-sonar" aria-hidden="true" />
+          <span class="xiaojia-command-ring" aria-hidden="true" />
+          <span class="xiaojia-pin">
+            <XiaoJiaAvatar :size="62" :animated="actor.acting && !paused" />
+          </span>
+          <span class="xiaojia-hub-badge">★ 小稼 · 总控中枢</span>
+        </template>
         <AgentBadge
           v-else
           :agent-id="actor.id"
           :size="36"
           pin
           :theme="theme"
-          :animated="actor.engaged && !paused"
+          :animated="actor.acting && !paused"
         />
         <span v-if="actor.id !== XIAOJIA_ID" class="actor-label">
           <template v-if="actor.ridingTram">🚃 </template>{{ actor.name }}
@@ -746,14 +862,36 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
   transition: opacity 0.65s ease;
 }
 .campus-bg-dusk.active { opacity: 1; }
+.campus-spotlight {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.42s ease;
+}
+.campus-spotlight.active {
+  opacity: 1;
+}
 .campus-layer {
   position: absolute;
   inset: 0;
+  z-index: 4;
   width: 100%;
   height: 100%;
   pointer-events: none;
 }
-.campus-labels { position: absolute; inset: 0; pointer-events: none; }
+.campus-labels { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.campus-labels.is-dimmed .zone-pill,
+.campus-labels.is-dimmed .station-dot {
+  opacity: 0.46;
+  transition: opacity 0.4s ease;
+}
+.campus-labels.is-dimmed .anchor-chip:not(.active) {
+  opacity: 0.42;
+}
 .zone-pill {
   position: absolute;
   padding: 2px 7px;
@@ -825,6 +963,7 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
 .campus button { font: inherit; }
 .campus-building {
   position: absolute;
+  z-index: 2;
   padding: 0;
   border: 0;
   background: transparent;
@@ -832,33 +971,18 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
   border-radius: 10px;
   transition: opacity 0.35s ease;
 }
-.campus-building.is-dormant { opacity: 0.55; }
+.campus-building.is-dormant { opacity: 0.45; }
 .campus-building:hover,
 .campus-building[aria-pressed='true'] {
+  z-index: 5;
   opacity: 1;
-  background: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.85), 0 0 14px rgba(37, 99, 235, 0.45);
-}
-.building-sign {
-  position: absolute;
-  left: 50%;
-  top: -10px;
-  transform: translateX(-50%);
-  padding: 1px 7px;
-  border-radius: 6px;
-  font-size: calc(var(--label-size) * 0.9);
-  line-height: 1.35;
-  font-weight: 750;
-  color: #fff;
-  background: var(--sign-color, #334155);
-  border: 1px solid rgba(255, 255, 255, 0.78);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
-  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 14px rgba(37, 99, 235, 0.45);
 }
 
 .campus-actor {
   position: absolute;
-  z-index: 3;
+  z-index: 2;
   display: grid;
   justify-items: center;
   padding: 0;
@@ -869,50 +993,139 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
   transition: opacity 0.35s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
 }
 
-/* 方案 3（LOD）：未参与演练的频道棋子保持精巧退后且完全静止 */
+/* 三态纪律 · 态 3（休眠）：沉于聚光灯蒙层之下，半透明微缩且完全静止 */
 .campus-actor.is-dormant {
-  opacity: 0.48;
-  filter: saturate(0.45);
-  transform: translate(-50%, -94%) scale(0.84);
   z-index: 2;
+  opacity: 0.44;
+  filter: saturate(0.35);
+  transform: translate(-50%, -94%) scale(0.84);
 }
 
-/* 方案 3（LOD）：参与当前演练的主角频道放大至约 65px 弹出，并播放专属 4 姿势动作 */
+/* 三态纪律 · 态 2（已入场静候）：浮于蒙层之上、清晰放大，但本拍不发言时定格静止 */
 .campus-actor.is-engaged:not(.is-xiaojia) {
   z-index: 6;
   opacity: 1;
-  transform: translate(-50%, -96%) scale(1.78);
+  filter: none;
+  transform: translate(-50%, -96%) scale(1.42);
 }
-.campus-actor.is-selected,
-.campus-actor:hover {
+
+/* 三态纪律 · 态 1（正在交互）：放大弹出至约 57px（严格低于小稼 74px），播放专属 4 姿势动画 */
+.campus-actor.is-acting:not(.is-xiaojia) {
+  z-index: 7;
+  opacity: 1;
+  filter: none;
+  transform: translate(-50%, -98%) scale(1.58);
+}
+
+.campus-actor.is-selected:not(.is-xiaojia),
+.campus-actor:hover:not(.is-xiaojia) {
   z-index: 9;
   opacity: 1;
   filter: none;
-  transform: translate(-50%, -98%) scale(1.85);
+  transform: translate(-50%, -98%) scale(1.62);
 }
 .campus-actor.is-tram {
   z-index: 8;
-  transform: translate(-50%, -120%) scale(1.68);
+  transform: translate(-50%, -120%) scale(1.52);
 }
+
+/* 小稼总控中枢：全图最大体量（74px+）、双环鎏金指挥底座、常驻视觉第一锚点 */
 .campus-actor.is-xiaojia {
-  z-index: 5;
-  transform: translate(-50%, -88%);
+  z-index: 8;
+  opacity: 1;
+  filter: none;
+  transform: translate(-50%, -86%);
 }
-.campus-actor.is-xiaojia.is-engaged {
-  transform: translate(-50%, -92%) scale(1.16);
+.campus-actor.is-xiaojia.is-acting {
+  transform: translate(-50%, -90%) scale(1.06);
+}
+.campus-actor.is-xiaojia:hover,
+.campus-actor.is-xiaojia.is-selected {
+  z-index: 9;
+  transform: translate(-50%, -90%) scale(1.08);
 }
 
 .xiaojia-pin {
+  position: relative;
+  z-index: 2;
   display: inline-grid;
   place-items: center;
-  width: 54px;
-  height: 54px;
+  width: 74px;
+  height: 74px;
   border-radius: 999px;
-  background: radial-gradient(circle at 38% 30%, #fffaf2 45%, #ffedd5 100%);
-  border: 2.5px solid #f97316;
+  background: radial-gradient(circle at 38% 28%, #fffdf8 42%, #ffedd5 82%, #fed7aa 100%);
+  border: 3px solid #f59e0b;
   box-shadow:
-    0 0 0 2px rgba(255, 255, 255, 0.94),
-    0 6px 14px rgba(234, 88, 12, 0.38);
+    0 0 0 3px rgba(255, 255, 255, 0.96),
+    0 0 0 6px rgba(249, 115, 22, 0.34),
+    0 12px 26px rgba(234, 88, 12, 0.42);
+}
+
+.xiaojia-command-ring {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: 96px;
+  height: 96px;
+  border-radius: 999px;
+  border: 2px dashed rgba(251, 191, 36, 0.9);
+  box-shadow: 0 0 18px rgba(249, 115, 22, 0.35);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: hub-spin 18s linear infinite;
+}
+.campus-actor.is-paused .xiaojia-command-ring {
+  animation-play-state: paused;
+}
+
+.xiaojia-sonar {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: 50%;
+  width: 82px;
+  height: 82px;
+  border-radius: 999px;
+  border: 2.5px solid rgba(251, 146, 60, 0.92);
+  background: radial-gradient(circle, rgba(251, 146, 60, 0.24) 0%, rgba(251, 146, 60, 0) 70%);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: hub-sonar 1.85s ease-out infinite;
+}
+.campus-actor.is-paused .xiaojia-sonar {
+  animation: none;
+}
+
+.xiaojia-hub-badge {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+  padding: 2.5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #fef3c7;
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  border: 1.5px solid #f59e0b;
+  box-shadow:
+    0 0 0 1.5px rgba(255, 255, 255, 0.78),
+    0 4px 12px rgba(15, 23, 42, 0.42);
+  white-space: nowrap;
+}
+
+@keyframes hub-spin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+@keyframes hub-sonar {
+  0% { transform: translate(-50%, -50%) scale(0.95); opacity: 0.92; }
+  100% { transform: translate(-50%, -50%) scale(1.95); opacity: 0; }
 }
 
 .engaged-aura {
