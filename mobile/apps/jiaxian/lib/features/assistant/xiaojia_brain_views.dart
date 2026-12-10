@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import '../agent_terminal/agent_hub_service.dart';
 import 'xiaojia_avatar.dart';
 import 'xiaojia_models.dart';
 import 'xiaojia_store.dart';
@@ -510,263 +511,136 @@ class _XiaoJiaBrainViewState extends State<XiaoJiaBrainView> {
     );
   }
 
-  void _openCustomMediaDialog() {
-    final imgCtrl = TextEditingController(
-      text: widget.store.customImagePath ?? '',
-    );
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          12,
-          0,
-          12,
-          MediaQuery.viewInsetsOf(ctx).bottom + 14,
-        ),
-        child: LiquidGlassSurface(
-          radius: 26,
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                '自定义小稼图片 / 视频路径',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                '填入本机图片路径（PNG/JPG）即可替换小稼形象；Web 端支持直接拖拽本地图片与 MP4 视频。',
-                style: TextStyle(fontSize: 12, color: JiaxianColors.inkMuted),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: imgCtrl,
-                decoration: InputDecoration(
-                  hintText: '/path/to/custom_avatar.png',
-                  filled: true,
-                  fillColor: JiaxianColors.surface,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    child: const Text('取消'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: JiaxianColors.primary,
-                      shape: const StadiumBorder(),
-                    ),
-                    onPressed: () async {
-                      await widget.store.setCustomAvatarMedia(
-                        imagePath: imgCtrl.text.trim(),
-                      );
-                      if (ctx.mounted) Navigator.of(ctx).pop();
-                    },
-                    child: const Text('应用自定义形象'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final spec = LlmProviderSpec.byId(_editingProvider);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 1. Avatar Studio (8 3D Companions + Liquid Crystal Orb + Peek Switch)
-        JiaxianCard(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    return ListenableBuilder(
+      listenable: AgentHubController.instance,
+      builder: (context, _) {
+        final hub = AgentHubController.instance;
+        final domainSpec = hub.mySpec;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 1. 领域子 Agent 唯一官方身份与 1+1 权限治理卡（无多皮肤切换，锁定沙盘同款形象）
+            JiaxianCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  GestureDetector(
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      setState(() {
-                        _previewAction = _previewAction == XiaoJiaAction.happy
-                            ? XiaoJiaAction.run
-                            : _previewAction == XiaoJiaAction.run
-                            ? XiaoJiaAction.idle
-                            : XiaoJiaAction.happy;
-                      });
-                    },
-                    child: XiaoJiaAvatar(
-                      store: widget.store,
-                      size: 72,
-                      actionOverride: _previewAction,
-                      showGroundShadow: true,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${widget.store.nickname} · ${widget.store.currentAvatar.name}',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
+                  Row(
+                    children: [
+                      GestureDetector(
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          setState(() {
+                            _previewAction = _previewAction == XiaoJiaAction.happy
+                                ? XiaoJiaAction.run
+                                : _previewAction == XiaoJiaAction.run
+                                ? XiaoJiaAction.idle
+                                : XiaoJiaAction.happy;
+                          });
+                        },
+                        child: XiaoJiaAvatar(
+                          store: widget.store,
+                          size: 72,
+                          actionOverride: _previewAction,
+                          showGroundShadow: true,
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          widget.store.currentAvatar.personaTag,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: JiaxianColors.inkSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 5,
-                          runSpacing: 4,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            for (final entry in const [
-                              (XiaoJiaAction.idle, '待机'),
-                              (XiaoJiaAction.run, '跑动'),
-                              (XiaoJiaAction.happy, '欢跃'),
-                              (XiaoJiaAction.peek, '探头'),
-                              (XiaoJiaAction.think, '思考'),
-                            ])
-                              GestureDetector(
-                                onTap: () =>
-                                    setState(() => _previewAction = entry.$1),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
+                            Text(
+                              '${domainSpec.name} Agent · ${domainSpec.mascotTitle}',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              '直属总控：小稼 · 1+1 搭档：${hub.accountDisplayName}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: JiaxianColors.inkSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 5,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
-                                    color: _previewAction == entry.$1
-                                        ? JiaxianColors.primarySoft
-                                        : JiaxianColors.surfaceGrouped,
+                                    color: domainSpec.color.withValues(alpha: 0.12),
                                     borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: _previewAction == entry.$1
-                                          ? JiaxianColors.primary
-                                          : Colors.transparent,
-                                    ),
                                   ),
                                   child: Text(
-                                    entry.$2,
+                                    '🔒 只读「${domainSpec.name}」本频道',
                                     style: TextStyle(
                                       fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: _previewAction == entry.$1
-                                          ? JiaxianColors.primary
-                                          : JiaxianColors.inkSecondary,
+                                      fontWeight: FontWeight.w700,
+                                      color: domainSpec.color,
                                     ),
                                   ),
                                 ),
-                              ),
+                                GestureDetector(
+                                  onTap: hub.togglePartnerMode,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: hub.myPartnerMode == 'human'
+                                          ? const Color(0xFFDCFCE7)
+                                          : const Color(0xFFE2E8F0),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      hub.myPartnerMode == 'human' ? '🙋 负责人在席' : '🤖 Agent 托管中',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: hub.myPartnerMode == 'human'
+                                            ? const Color(0xFF15803D)
+                                            : const Color(0xFF475569),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
-                      ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: JiaxianColors.surfaceGrouped,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '🛡️ 领域治理护栏：当前形象为「${domainSpec.name}」官方唯一专属形象（与练秋湖沙盘一致）；所有发帖、互推与合规处置均须经 ${hub.accountDisplayName} 确认后生效。',
+                      style: const TextStyle(fontSize: 11.5, height: 1.45, color: JiaxianColors.inkSecondary),
                     ),
                   ),
-                  TextButton(
-                    onPressed: _openCustomMediaDialog,
-                    child: const Text('自定义'),
+                  const SizedBox(height: 12),
+                  const Text(
+                    '领域浮宠待命模式',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                   ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: XiaoJiaAvatarPreset.presets.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                  childAspectRatio: 0.92,
-                ),
-                itemBuilder: (_, i) {
-                  final p = XiaoJiaAvatarPreset.presets[i];
-                  final selected =
-                      widget.store.avatarPresetId == p.id &&
-                      (widget.store.customImagePath?.isEmpty ?? true);
-                  return GestureDetector(
-                    key: Key('xiaojia.avatar.${p.id}'),
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      widget.store.setAvatarPreset(p.id);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? JiaxianColors.primarySoft
-                            : JiaxianColors.surfaceGrouped,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: selected
-                              ? JiaxianColors.primary
-                              : Colors.transparent,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          XiaoJiaAvatar(
-                            store: widget.store,
-                            size: 54,
-                            presetOverride: p,
-                            actionOverride: XiaoJiaAction.idle,
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            p.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: selected
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
-                              color: selected
-                                  ? JiaxianColors.primary
-                                  : JiaxianColors.ink,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                '全局小稼漫游模式',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 2),
-              const Text(
-                '默认侧边安静待命：不自动漫游，单击唤醒导读并展示悬浮窗，双击秒开工作台',
-                style: TextStyle(fontSize: 11.5, color: JiaxianColors.inkMuted),
-              ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    '默认侧边安静待命：不自动漫游，单击唤醒导读并展示悬浮窗，双击秒开本领域工作台',
+                    style: TextStyle(fontSize: 11.5, color: JiaxianColors.inkMuted),
+                  ),
               const SizedBox(height: 8),
               Row(
                 children: [
@@ -1206,6 +1080,8 @@ class _XiaoJiaBrainViewState extends State<XiaoJiaBrainView> {
           ),
         ),
       ],
+    );
+      },
     );
   }
 }

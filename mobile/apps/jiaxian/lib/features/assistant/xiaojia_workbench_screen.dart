@@ -7,6 +7,7 @@ import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
 import '../agent_terminal/agent_hub_service.dart';
+import '../agent_terminal/agent_terminal_screen.dart';
 import '../community/five_year_hub_screens.dart';
 import 'xiaojia_avatar.dart';
 import 'xiaojia_brain_views.dart';
@@ -202,7 +203,7 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: const Text(
-                                    '换形象 / 模型',
+                                    '模型 / 治理',
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w700,
@@ -307,42 +308,83 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
   }
 
   Widget _buildFeedView() {
+    final hub = AgentHubController.instance;
+    final domainSpec = hub.mySpec;
+    final stat = hub.myStat;
+    final briefLine = stat != null
+        ? '${hub.accountDisplayName}，我刚巡检完「${domainSpec.name}」本频道：近 4 天发文 ${stat.latePosts} 篇，窗口浏览 ${stat.lateViews}（环比 ${stat.viewChangePct >= 0 ? '+' : ''}${stat.viewChangePct.toStringAsFixed(1)}%）。'
+        : '${hub.accountDisplayName}，我是「${domainSpec.name}」专属子 Agent（${domainSpec.mascotTitle}），已与总控小稼保持 1+1 实时联机。';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Embodied Stage Header (tap XiaoJia to greet & switch)
+        // 领域子 Agent 本频道简报头卡
         JiaxianCard(
           padding: const EdgeInsets.all(16),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              XiaoJiaAvatar(
-                store: widget.store,
-                size: 64,
-                showOnlineDot: true,
-                interactive: true,
+              Row(
+                children: [
+                  XiaoJiaAvatar(
+                    store: widget.store,
+                    size: 64,
+                    showOnlineDot: true,
+                    interactive: true,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${domainSpec.name} Agent · 本频道简报',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          briefLine,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            height: 1.45,
+                            color: JiaxianColors.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${widget.store.nickname}的主动简报',
-                      style: const TextStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      widget.store.currentAvatar.greeting,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        height: 1.45,
-                        color: JiaxianColors.inkSecondary,
-                      ),
-                    ),
-                  ],
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: hub.hasPendingCollab
+                        ? const Color(0xFFFFF7ED)
+                        : domainSpec.color.withValues(alpha: 0.12),
+                    foregroundColor: hub.hasPendingCollab
+                        ? const Color(0xFFEA580C)
+                        : domainSpec.color,
+                  ),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      CupertinoPageRoute<void>(builder: (_) => const AgentTerminalScreen()),
+                    );
+                  },
+                  icon: Icon(
+                    hub.hasPendingCollab ? CupertinoIcons.bell_fill : CupertinoIcons.house_fill,
+                    size: 16,
+                  ),
+                  label: Text(
+                    hub.hasPendingCollab
+                        ? '📡 收到总控协同指令 · 立即进入 1+1 室内工位'
+                        : '进入「${domainSpec.name}」2.5D 1+1 室内工位',
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
                 ),
               ),
             ],
@@ -493,15 +535,13 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
     required double bottomPadding,
     required EdgeInsets horizontalPadding,
   }) {
-    final presets = const [
-      ('读帖对比', '把我收藏夹和社区里关于万卡训练与 Agent 工作流的核心帖子做个横向对比表'),
-      (
-        '笔记成稿',
-        '帮我把这段零散笔记整理成一篇发到计算频道的专栏草稿：我们做了RoCE网络4MB梯度切片重叠优化，尾延迟P99从18ms降到6ms，吞吐提升24%',
-      ),
-      ('大盘诊断', '诊断当前运营大盘的核心异常频道，给出三选一处置方案并帮我起草增长任务'),
-      ('经营周报', '帮我生成一份本周稼先社区经营周报并归档到产物库'),
-      ('3分钟晨报', '帮我生成今天的 3 分钟稼先晨报，提炼最值得看的 3 条技术动态'),
+    final ch = AgentHubController.instance.mySpec.name;
+    final presets = [
+      ('本频道诊断', '诊断「$ch」频道近 4 天流量与互动变化，给出 3 个可执行的 1+1 改进建议'),
+      ('长文润色', '帮我把这段「$ch」实战笔记润色成结构清晰的技术专栏草稿，突出架构与实测数据'),
+      ('跨频道互推', '帮我起草一份向总控小稼提报的「$ch」跨频道详情页互推申请方案'),
+      ('本频道周报', '生成一份「$ch」频道本周运营与内容周报，总结头号热帖与下周重点'),
+      ('课题预研', '围绕「$ch」当前最热技术议题，帮我整理一份跨领域 1+1 研讨预研简报'),
     ];
 
     return Column(
