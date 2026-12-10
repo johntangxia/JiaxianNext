@@ -211,11 +211,12 @@ class AgentHubController extends ChangeNotifier {
 
   static final AgentHubController instance = AgentHubController._();
 
-  String macHost = '192.168.100.104';
+  String macHost = '192.168.3.44';
   String role = !kIsWeb && Platform.isIOS ? 'iphone' : 'android';
   String agentId = !kIsWeb && Platform.isIOS ? 'semiconductor' : 'compute';
   bool connected = false;
   String? lastError;
+  bool _probingLan = false;
   bool voiceEnabled = true; // 选项 2A：默认开启自动震动 + 神经语音播报
   bool keepAliveEnabled = true; // 演示期后台保活
   bool speaking = false;
@@ -435,8 +436,66 @@ class AgentHubController extends ChangeNotifier {
       notifyListeners();
     }
     if (!_active) return;
+    if (!_probingLan) {
+      unawaited(_autoDiscoverMacHost());
+    }
     _reconnectTimer?.cancel();
     _reconnectTimer = Timer(const Duration(seconds: 3), _connectSse);
+  }
+
+  /// Wi-Fi 切换后自动扫描当前局域网 /24 网段的 Mac 中枢（:5192/health），无需手工改 IP 或重扫二维码。
+  Future<void> _autoDiscoverMacHost() async {
+    if (kIsWeb || _probingLan) return;
+    _probingLan = true;
+    try {
+      final ifaces = await NetworkInterface.list(type: InternetAddressType.IPv4, includeLoopback: false);
+      String? prefix;
+      for (final iface in ifaces) {
+        for (final addr in iface.addresses) {
+          final ip = addr.address;
+          if (ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('172.')) {
+            final parts = ip.split('.');
+            if (parts.length == 4) {
+              prefix = '${parts[0]}.${parts[1]}.${parts[2]}';
+              break;
+            }
+          }
+        }
+        if (prefix != null) break;
+      }
+      if (prefix == null) return;
+
+      final candidates = <String>[
+        '192.168.3.44',
+        for (var i = 1; i <= 254; i++) '$prefix.$i',
+      ];
+      String? found;
+      const batchSize = 32;
+      for (var i = 0; i < candidates.length && found == null; i += batchSize) {
+        final batch = candidates.sublist(i, (i + batchSize).clamp(0, candidates.length));
+        await Future.wait(batch.map((ip) async {
+          if (found != null) return;
+          try {
+            final resp = await http
+                .get(Uri.parse('http://$ip:5192/health'))
+                .timeout(const Duration(milliseconds: 550));
+            if (resp.statusCode == 200 && resp.body.contains('"ok"')) {
+              found = ip;
+            }
+          } catch (_) {}
+        }));
+      }
+      if (found != null && found != macHost) {
+        macHost = found!;
+        await _persistPrefs();
+        lastError = null;
+        notifyListeners();
+        if (_active && !connected) _connectSse();
+      }
+    } catch (_) {
+    } finally {
+      _probingLan = false;
+    }
   }
 
   String buildSelfCheckText() {
