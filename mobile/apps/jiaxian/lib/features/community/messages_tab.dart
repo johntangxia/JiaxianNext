@@ -7,6 +7,9 @@ import '../../design/fluid_droplet_bar.dart';
 import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import '../agent_terminal/agent_hub_service.dart';
+import '../agent_terminal/agent_sprite_widget.dart';
+import '../agent_terminal/agent_terminal_screen.dart';
 import 'post_detail_screen.dart';
 
 /// Tab 4: 消息 — Interactive notifications center (评论回复 / 赞与收藏 / 系统与运营)
@@ -76,8 +79,11 @@ class _MessagesTabState extends State<MessagesTab> {
     final horizontalPadding = JiaxianLayout.pagePadding(width);
 
     return ListenableBuilder(
-      listenable: widget.store,
+      listenable: Listenable.merge([widget.store, AgentHubController.instance]),
       builder: (context, _) {
+        final hub = AgentHubController.instance;
+        final spec = hub.mySpec;
+        final latestHubMsg = (hub.room?.messages.isNotEmpty ?? false) ? hub.room!.messages.last : null;
         final all = widget.store.messages;
         final filtered = _category == MessageCategory.all
             ? all
@@ -93,6 +99,103 @@ class _MessagesTabState extends State<MessagesTab> {
               ),
               slivers: [
                 SliverToBoxAdapter(child: SizedBox(height: topPadding + 104)),
+                // 触点 2：底部「消息」Tab 置顶 1+1 频道协同指令卡
+                if (hub.hasPendingCollab || latestHubMsg != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(horizontalPadding.left, 0, horizontalPadding.right, 10),
+                      child: GestureDetector(
+                        onTap: () {
+                          Navigator.of(context).push(
+                            CupertinoPageRoute<void>(builder: (_) => const AgentTerminalScreen()),
+                          );
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: hub.hasPendingCollab
+                                  ? [const Color(0xFFFFF7ED), const Color(0xFFEFF6FF)]
+                                  : [const Color(0xFFF8FAFC), const Color(0xFFEFF6FF)],
+                            ),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: hub.hasPendingCollab
+                                  ? const Color(0xFFFB923C)
+                                  : spec.color.withValues(alpha: 0.35),
+                              width: 1.2,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              AgentSpriteAvatar(
+                                assetPath: spec.spriteAsset,
+                                size: 46,
+                                animated: true,
+                                cycleMs: hub.hasPendingCollab ? 1500 : 3200,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            '${spec.name} Agent · 1+1 协同收件箱',
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: Color(0xFF0F172A),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: hub.hasPendingCollab
+                                                ? const Color(0xFFEA580C)
+                                                : const Color(0xFF2563EB),
+                                            borderRadius: BorderRadius.circular(999),
+                                          ),
+                                          child: Text(
+                                            hub.hasPendingCollab ? '待签收/决策' : '实时同步',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      hub.hasPendingCollab
+                                          ? '${hub.myPrompt.title} — ${hub.myPrompt.body}'
+                                          : (latestHubMsg?.text ?? '已与 Mac 总控保持 1+1 实时联机'),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        height: 1.4,
+                                        color: Color(0xFF334155),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(CupertinoIcons.chevron_right, size: 16, color: spec.color),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 SliverPadding(
                   padding: horizontalPadding.copyWith(top: 6, bottom: 120),
                   sliver: SliverToBoxAdapter(

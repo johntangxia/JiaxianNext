@@ -7,6 +7,8 @@ import '../../data/jiaxian_store.dart';
 import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import '../agent_terminal/agent_hub_service.dart';
+import '../agent_terminal/agent_sprite_widget.dart';
 import '../agent_terminal/agent_terminal_screen.dart';
 import 'community_avatar.dart';
 import 'expert_tier.dart';
@@ -250,62 +252,17 @@ class _ProfileTabState extends State<ProfileTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 三端真机多智能体协同终端入口卡片
-                      GestureDetector(
-                        onTap: () {
-                          Navigator.of(context).push(
-                            CupertinoPageRoute<void>(
-                              builder: (_) => const AgentTerminalScreen(),
-                            ),
-                          );
-                        },
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 14),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF0A6CFF), Color(0xFF4F46E5)],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFF2563EB).withValues(alpha: 0.28),
-                                blurRadius: 18,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
-                          ),
-                          child: const Row(
-                            children: [
-                              Text('📱', style: TextStyle(fontSize: 24)),
-                              SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '多智能体协同终端 · 三端真机联机',
-                                      style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
-                                    ),
-                                    SizedBox(height: 2),
-                                    Text(
-                                      '扫码直连 Mac 小稼 · 神经语音 + 系统通知中心操作',
-                                      style: TextStyle(color: Color(0xFFE0E7FF), fontSize: 12),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Icon(CupertinoIcons.chevron_right, color: Colors.white, size: 18),
-                            ],
-                          ),
-                        ),
-                      ),
-                      // Profile Identity Card (Apple Card-grade Expert Tier Card)
+                      // Profile Identity Card + 融合「我的 1+1 频道搭档」联席栏
                       ValueListenableBuilder<ExpertTier>(
                         valueListenable: ExpertTierEngine.viewerDemoTier,
                         builder: (context, activeTier, _) {
+                          return ListenableBuilder(
+                            listenable: AgentHubController.instance,
+                            builder: (context, _) {
+                          final hub = AgentHubController.instance;
+                          final spec = hub.mySpec;
+                          final stat = hub.myStat;
+                          final userName = hub.accountDisplayName;
                           final info = ExpertTierEngine.resolve('林致远')!;
                           final (cardBg, borderClr, accentClr) = switch (activeTier) {
                             ExpertTier.diamond => (
@@ -347,8 +304,8 @@ class _ProfileTabState extends State<ProfileTab> {
                               children: [
                                 Row(
                                   children: [
-                                    const CommunityAvatar(
-                                      name: '林致远',
+                                    CommunityAvatar(
+                                      name: userName,
                                       size: 62,
                                     ),
                                     const SizedBox(width: 14),
@@ -359,9 +316,9 @@ class _ProfileTabState extends State<ProfileTab> {
                                         children: [
                                           Row(
                                             children: [
-                                              const Text(
-                                                '林致远',
-                                                style: TextStyle(
+                                              Text(
+                                                userName,
+                                                style: const TextStyle(
                                                   fontSize: 19,
                                                   fontWeight: FontWeight.w800,
                                                   letterSpacing: -0.3,
@@ -376,7 +333,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                           ),
                                           const SizedBox(height: 3),
                                           Text(
-                                            '首席系统架构师 · ${info.points} 积分 (${info.percentile})',
+                                            '${hub.accountRoleTitle} · ${info.points} 积分 (${info.percentile})',
                                             style: TextStyle(
                                               fontSize: 12.5,
                                               fontWeight: FontWeight.w600,
@@ -478,8 +435,119 @@ class _ProfileTabState extends State<ProfileTab> {
                                       ),
                                   ],
                                 ),
+                                const SizedBox(height: 12),
+                                // 触点 1：账号原生绑定的「我的 1+1 频道搭档」联席栏
+                                GestureDetector(
+                                  onTap: () {
+                                    Navigator.of(context).push(
+                                      CupertinoPageRoute<void>(
+                                        builder: (_) => const AgentTerminalScreen(),
+                                      ),
+                                    );
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.86),
+                                      borderRadius: BorderRadius.circular(15),
+                                      border: Border.all(
+                                        color: hub.hasPendingCollab
+                                            ? const Color(0xFFEA580C).withValues(alpha: 0.5)
+                                            : spec.color.withValues(alpha: 0.28),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        AgentSpriteAvatar(
+                                          assetPath: spec.spriteAsset,
+                                          size: 46,
+                                          animated: true,
+                                          cycleMs: hub.hasPendingCollab ? 1500 : 3200,
+                                        ),
+                                        const SizedBox(width: 9),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      '${spec.name}频道 Agent · ${spec.mascotTitle}',
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        fontSize: 12.5,
+                                                        fontWeight: FontWeight.w800,
+                                                        color: Color(0xFF0F172A),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 5),
+                                                  Container(
+                                                    width: 7,
+                                                    height: 7,
+                                                    decoration: BoxDecoration(
+                                                      shape: BoxShape.circle,
+                                                      color: hub.connected
+                                                          ? const Color(0xFF22C55E)
+                                                          : const Color(0xFF94A3B8),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                hub.hasPendingCollab
+                                                    ? '📡 有待处理总控协同指令 · 点击立即响应'
+                                                    : (stat != null
+                                                        ? '1+1 守护中 · 近 4 天 ${stat.lateViews} 浏览'
+                                                        : '1+1 在岗值守 · 随时响应总控协同'),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: hub.hasPendingCollab
+                                                      ? const Color(0xFFEA580C)
+                                                      : const Color(0xFF64748B),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        GestureDetector(
+                                          onTap: hub.togglePartnerMode,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                                            decoration: BoxDecoration(
+                                              color: hub.myPartnerMode == 'human'
+                                                  ? const Color(0xFFDCFCE7)
+                                                  : const Color(0xFFE2E8F0),
+                                              borderRadius: BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              hub.myPartnerMode == 'human' ? '🙋 在席' : '🤖 托管',
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w800,
+                                                color: hub.myPartnerMode == 'human'
+                                                    ? const Color(0xFF15803D)
+                                                    : const Color(0xFF475569),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Icon(CupertinoIcons.chevron_right, size: 15, color: spec.color),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
+                          );
+                            },
                           );
                         },
                       ),

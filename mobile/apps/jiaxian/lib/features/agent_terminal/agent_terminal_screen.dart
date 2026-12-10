@@ -138,7 +138,7 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    _hub.role == 'iphone' ? '🍎 iPhone' : '🤖 Android',
+                    '${_hub.accountDisplayName} × ${spec.name}',
                     style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -156,7 +156,7 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
                   child: GestureDetector(
                     onTap: _hub.connected ? null : _hub.reconnectNow,
                     child: Text(
-                      _hub.connected ? '已连线 Mac' : '重连中（点重试）',
+                      _hub.connected ? '1+1 在线' : '重连总控…',
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w600),
                     ),
@@ -171,15 +171,36 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
                 color: _hub.voiceEnabled ? spec.color : const Color(0xFF64748B),
                 onPressed: _hub.toggleVoice,
               ),
-              IconButton(
-                tooltip: '扫描 Mac 二维码',
-                icon: const Icon(CupertinoIcons.qrcode_viewfinder),
-                onPressed: _openScanner,
-              ),
-              IconButton(
-                tooltip: '手动输入 Mac IP',
-                icon: const Icon(CupertinoIcons.wifi),
-                onPressed: _openHostEditor,
+              PopupMenuButton<String>(
+                tooltip: '切换演示身份与联机设置',
+                icon: const Icon(CupertinoIcons.ellipsis_circle),
+                onSelected: (value) async {
+                  if (value == 'scan') {
+                    await _openScanner();
+                  } else if (value == 'host') {
+                    await _openHostEditor();
+                  } else if (value == 'rename') {
+                    await _openPartnerEditor();
+                  } else if (value.startsWith('demo:')) {
+                    final parts = value.substring(5).split('|');
+                    if (parts.length == 2) {
+                      await _hub.setAgent(parts[0]);
+                      await _hub.setPartnerName(parts[1]);
+                    }
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'demo:semiconductor|林致远', child: Text('👤 切换为 林致远 · 半导体')),
+                  PopupMenuItem(value: 'demo:compute|许嘉禾', child: Text('👤 切换为 许嘉禾 · 计算')),
+                  PopupMenuItem(value: 'demo:optical|陈清川（全光架构首席）', child: Text('🎓 切换为 陈清川 · 光')),
+                  PopupMenuItem(value: 'demo:energy|周明朗（液冷首席专家）', child: Text('🎓 切换为 周明朗 · 能源')),
+                  PopupMenuItem(value: 'demo:terminal|沈知行（端侧AI架构师）', child: Text('🎓 切换为 沈知行 · 终端')),
+                  PopupMenuItem(value: 'demo:automotive|赵启航（智驾首席）', child: Text('🎓 切换为 赵启航 · 智能汽车')),
+                  PopupMenuDivider(),
+                  PopupMenuItem(value: 'rename', child: Text('✎ 自定义当前姓名/头衔')),
+                  PopupMenuItem(value: 'scan', child: Text('📷 扫码联机 Mac 总控')),
+                  PopupMenuItem(value: 'host', child: Text('🌐 手动配置 Mac IP')),
+                ],
               ),
             ],
           ),

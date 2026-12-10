@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'data/jiaxian_store.dart';
 import 'design/liquid_bottom_dock.dart';
 import 'design/liquid_glass_theme.dart';
+import 'features/agent_terminal/agent_hub_service.dart';
 import 'features/agent_terminal/agent_notifications.dart';
 import 'features/agent_terminal/agent_terminal_screen.dart';
 import 'features/assistant/xiaojia_avatar.dart';
@@ -48,6 +49,7 @@ class _JiaxianAppState extends State<JiaxianApp> {
   void initState() {
     super.initState();
     AgentNotificationService.instance.onOpenTerminal = _openAgentTerminal;
+    AgentHubController.instance.startSession();
     if (widget.xiaoJiaStore == null) {
       XiaoJiaStore.load(
         jiaxian: widget.store,
@@ -129,13 +131,67 @@ class _JiaxianAppState extends State<JiaxianApp> {
               if (xj != null)
                 ValueListenableBuilder<bool>(
                   valueListenable: AgentTerminalScreen.activeNotifier,
-                  builder: (_, hidden, __) => hidden
+                  builder: (_, hidden, _) => hidden
                       ? const SizedBox.shrink()
-                      : XiaoJiaPeekCompanion(
-                          store: xj,
-                          collapsedListenable: _globalDockCollapsed,
-                          onOpenWorkbench: ({String? initialPrompt}) =>
-                              _openGlobalXiaoJia(xj, initialPrompt: initialPrompt),
+                      : Stack(
+                          children: [
+                            XiaoJiaPeekCompanion(
+                              store: xj,
+                              collapsedListenable: _globalDockCollapsed,
+                              onOpenWorkbench: ({String? initialPrompt}) =>
+                                  _openGlobalXiaoJia(xj, initialPrompt: initialPrompt),
+                            ),
+                            // 触点 3：收到 Mac 总控派单时，右下角悬浮小稼主动冒泡直达 1+1 工位
+                            ListenableBuilder(
+                              listenable: AgentHubController.instance,
+                              builder: (_, _) {
+                                final hub = AgentHubController.instance;
+                                if (!hub.hasPendingCollab) return const SizedBox.shrink();
+                                return Positioned(
+                                  right: 16,
+                                  bottom: 186,
+                                  child: GestureDetector(
+                                    onTap: _openAgentTerminal,
+                                    child: Container(
+                                      constraints: const BoxConstraints(maxWidth: 256),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          colors: [Color(0xFF0A6CFF), Color(0xFF4F46E5)],
+                                        ),
+                                        borderRadius: BorderRadius.circular(16),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: const Color(0xFF2563EB).withValues(alpha: 0.32),
+                                            blurRadius: 16,
+                                            offset: const Offset(0, 6),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Text('📡', style: TextStyle(fontSize: 15)),
+                                          const SizedBox(width: 7),
+                                          Flexible(
+                                            child: Text(
+                                              '${hub.accountDisplayName}，${hub.mySpec.name} Agent 收到总控协同单，点我直达 1+1 工位 ›',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                height: 1.35,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
                         ),
                 ),
             ],

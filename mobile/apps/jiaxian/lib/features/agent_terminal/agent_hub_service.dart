@@ -252,8 +252,23 @@ class AgentHubController extends ChangeNotifier {
 
   String get myPartnerName {
     final raw = role == 'iphone' ? (room?.iphonePartnerName ?? '') : (room?.androidPartnerName ?? '');
-    return raw.isNotEmpty ? raw : '${mySpec.name}代表';
+    if (raw.isNotEmpty) return raw;
+    return role == 'iphone' ? '林致远' : '许嘉禾';
   }
+
+  /// 去掉括号头衔后的纯姓名（用于个人名片与小稼称呼）。
+  String get accountDisplayName {
+    final full = myPartnerName;
+    final idx = full.indexOf('（');
+    return idx > 0 ? full.substring(0, idx) : full;
+  }
+
+  String get accountRoleTitle {
+    final isExpert = (room?.partnerRole ?? 'ops') == 'expert';
+    return isExpert ? '${mySpec.name}领域受邀专家' : '${mySpec.name}频道负责人';
+  }
+
+  bool get hasPendingCollab => myPrompt.buttons.isNotEmpty;
 
   String get myPartnerMode => role == 'iphone' ? (room?.iphonePartnerMode ?? 'human') : (room?.androidPartnerMode ?? 'human');
   String get partnerRoleLabel => (room?.partnerRole ?? 'ops') == 'expert' ? '🎓 专家' : '👤 运营';
