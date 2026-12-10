@@ -305,9 +305,12 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <!-- 上半区：2.5D 等距室内工位舞台（零遮挡构图） -->
-    <div class="int-scene">
-      <img :src="interiorBgUrl" :alt="`${profile.name} 室内场景`" class="int-bg" draggable="false" />
+    <!-- 主体区：宽屏「左 62% 完整 2.5D 舞台 + 右 38% 纵向详情栏」，窄屏自动上下堆叠 -->
+    <div class="int-body">
+      <!-- 2.5D 等距室内工位舞台（零裁切完整展示 + 氛围延展融合） -->
+      <div class="int-scene">
+        <img :src="interiorBgUrl" alt="" aria-hidden="true" class="int-bg-ambient" draggable="false" />
+        <img :src="interiorBgUrl" :alt="`${profile.name} 室内场景`" class="int-bg" draggable="false" />
       <div class="int-color-wash" aria-hidden="true" />
 
       <!-- 墙面悬浮全息数据屏 -->
@@ -488,6 +491,7 @@ onBeforeUnmount(() => {
         </button>
       </footer>
     </div>
+    </div>
   </section>
 </template>
 
@@ -497,11 +501,17 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: 20;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto 1fr;
   background: #f8fafc;
   color: #0f172a;
   overflow: hidden;
   animation: int-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.int-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  min-height: 0;
+  overflow: hidden;
 }
 @keyframes int-enter {
   from { opacity: 0; transform: scale(0.95); }
@@ -591,28 +601,44 @@ onBeforeUnmount(() => {
 
 .int-scene {
   position: relative;
-  min-height: 270px;
+  min-height: 0;
   overflow: hidden;
-  background: #dbeafe;
+  background: #eef2f6;
 }
-.int-bg {
+.interior-stage.is-dusk .int-scene {
+  background: #1e293b;
+}
+.int-bg-ambient {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 55%;
+  filter: blur(26px) saturate(1.15);
+  transform: scale(1.12);
+  opacity: 0.52;
+  pointer-events: none;
+}
+.int-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center center;
   display: block;
 }
 .interior-stage.is-dusk .int-bg {
-  filter: brightness(0.84) saturate(1.1);
+  filter: brightness(0.86) saturate(1.08);
 }
 .int-color-wash {
   position: absolute;
   inset: 0;
+  z-index: 2;
   background:
-    radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--agent-color) 14%, transparent) 0%, transparent 56%),
-    linear-gradient(180deg, rgba(15, 23, 42, 0.1) 0%, rgba(15, 23, 42, 0) 48%, rgba(15, 23, 42, 0.24) 100%);
+    radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--agent-color) 10%, transparent) 0%, transparent 56%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.06) 0%, rgba(15, 23, 42, 0) 52%, rgba(15, 23, 42, 0.16) 100%);
   pointer-events: none;
 }
 
@@ -676,7 +702,7 @@ onBeforeUnmount(() => {
 .int-mascot-spot {
   position: absolute;
   left: 50%;
-  bottom: 54px;
+  bottom: 24%;
   z-index: 4;
   transform: translateX(-50%);
   display: grid;
@@ -915,16 +941,22 @@ onBeforeUnmount(() => {
 }
 
 .int-workbench {
-  padding: 11px 14px 12px;
+  padding: 12px 14px;
   background: rgba(255, 255, 255, 0.96);
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  border-left: 1px solid rgba(15, 23, 42, 0.08);
   display: grid;
+  grid-template-rows: 1fr auto;
   gap: 10px;
+  min-height: 0;
+  overflow: hidden;
 }
 .int-grid {
   display: grid;
-  grid-template-columns: 1.15fr 1fr 1.05fr;
-  gap: 10px;
+  grid-template-columns: 1fr;
+  align-content: start;
+  gap: 9px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 .int-card {
   padding: 9px 11px;
@@ -948,7 +980,7 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 .int-dl dt { color: #64748b; font-weight: 700; }
-.int-dl dd { margin: 0; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.int-dl dd { margin: 0; color: #1e293b; word-break: break-word; }
 .int-stat-line { margin: 0 0 6px; font-size: 11.5px; color: #334155; line-height: 1.5; }
 .int-stat-sub { margin: 0; font-size: 11px; color: #64748b; }
 .int-hot-post {
@@ -1034,7 +1066,23 @@ onBeforeUnmount(() => {
 .int-action-ghost:hover { background: #f1f5f9; }
 
 @media (max-width: 960px) {
-  .int-grid { grid-template-columns: 1fr; }
+  .int-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    overflow-y: auto;
+  }
+  .int-scene {
+    aspect-ratio: 16 / 9;
+    min-height: 240px;
+  }
+  .int-workbench {
+    border-left: 0;
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
+    overflow: visible;
+  }
+  .int-grid {
+    overflow: visible;
+  }
   .int-subtitle-bar { max-width: calc(100% - 24px); }
 }
 </style>
