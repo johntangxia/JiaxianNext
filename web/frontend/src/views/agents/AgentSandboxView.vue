@@ -51,13 +51,32 @@ const detailEventId = ref<string | null>(null);
 const notice = ref('');
 const userPaused = ref(false);
 const mapRef = ref<InstanceType<typeof CampusMap> | null>(null);
+const liveOverlay = ref<{ participants: AgentId[]; phase: string; partnerRole: 'ops' | 'expert' } | null>(null);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
 const snapshot = computed<SandboxSnapshot | null>(() => {
   const list = history.value;
   if (!list.length) return null;
-  return replayIndex.value === null ? list[list.length - 1]! : list[replayIndex.value]!;
+  const base = replayIndex.value === null ? list[list.length - 1]! : list[replayIndex.value]!;
+  if (!multiDeviceOpen.value || !liveOverlay.value || !liveOverlay.value.participants.length) {
+    return base;
+  }
+  const activeSet = new Set<AgentId>([XIAOJIA_ID, ...liveOverlay.value.participants]);
+  const converging = liveOverlay.value.phase !== 'idle' && liveOverlay.value.phase !== 'done';
+  const nextAgents = { ...base.agents };
+  const ordered = liveOverlay.value.participants;
+  for (const [id, st] of Object.entries(base.agents)) {
+    const engaged = activeSet.has(id);
+    const idx = ordered.indexOf(id);
+    nextAgents[id] = {
+      ...st,
+      engaged,
+      status: engaged && converging ? 'talking' : 'idle',
+      location: idx >= 0 && converging ? { kind: 'plaza', index: idx, count: ordered.length } : { kind: 'home' },
+    };
+  }
+  return { ...base, agents: nextAgents };
 });
 
 const live = computed(() => replayIndex.value === null);
@@ -757,6 +776,7 @@ function kindTone(event: AgentEvent): string {
       v-model="multiDeviceOpen"
       :dataset="data"
       @highlight-agent="id => { selected = id; }"
+      @sync-participants="p => { liveOverlay = p; }"
     />
 
     <div v-if="notice" class="sb-notice" role="status" aria-live="polite">{{ notice }}</div>

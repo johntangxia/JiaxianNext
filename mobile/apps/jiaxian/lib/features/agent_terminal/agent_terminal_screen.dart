@@ -19,6 +19,7 @@ class AgentTerminalScreen extends StatefulWidget {
 
 class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsBindingObserver {
   final AgentHubController _hub = AgentHubController.instance;
+  final TextEditingController _humanCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -32,6 +33,7 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
   void dispose() {
     AgentTerminalScreen.activeNotifier.value = false;
     WidgetsBinding.instance.removeObserver(this);
+    _humanCtrl.dispose();
     super.dispose();
   }
 
@@ -78,6 +80,37 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
     if (saved != null && saved.isNotEmpty) {
       await _hub.updateConnection(host: saved);
     }
+  }
+
+  Future<void> _openPartnerEditor() async {
+    final ctrl = TextEditingController(text: _hub.myPartnerName);
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('设置本机 1+1 ${_hub.partnerRoleLabel}姓名'),
+        content: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(
+            labelText: '真实姓名或头衔',
+            hintText: '例如 陈清川（全光互联首席）',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('保存')),
+        ],
+      ),
+    );
+    if (saved != null && saved.isNotEmpty) {
+      await _hub.setPartnerName(saved);
+    }
+  }
+
+  Future<void> _submitHumanNote() async {
+    final text = _humanCtrl.text.trim();
+    if (text.isEmpty) return;
+    _humanCtrl.clear();
+    await _hub.sendHumanMessage(text);
   }
 
   @override
@@ -327,7 +360,7 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
           const SizedBox(height: 8),
         ],
 
-        // 三端在线态 + 当前场景徽章 + 演示期后台保活开关
+        // 三端在线态 + 1+1 真人名牌 + 亲临/代理切换 + 后台保活开关
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -345,9 +378,40 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
                   style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8)),
                 ),
               ),
+            GestureDetector(
+              onTap: _openPartnerEditor,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: const Color(0xFF93C5FD)),
+                ),
+                child: Text(
+                  '${_hub.partnerRoleLabel}：${_hub.myPartnerName} ✎',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8)),
+                ),
+              ),
+            ),
+            GestureDetector(
+              onTap: _hub.togglePartnerMode,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _hub.myPartnerMode == 'human' ? const Color(0xFFDCFCE7) : const Color(0xFFE2E8F0),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  _hub.myPartnerMode == 'human' ? '🙋 真人在席' : '🤖 Agent 代理',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: _hub.myPartnerMode == 'human' ? const Color(0xFF15803D) : const Color(0xFF475569),
+                  ),
+                ),
+              ),
+            ),
             _presenceChip('💻 Mac 小稼', room?.macOnline ?? false),
-            _presenceChip('🍎 iPhone ${agentDisplayName(room?.iphoneAgentId ?? 'semiconductor')}', room?.iphoneOnline ?? false),
-            _presenceChip('🤖 Android ${agentDisplayName(room?.androidAgentId ?? 'compute')}', room?.androidOnline ?? false),
             FilterChip(
               label: const Text('🛡️ 后台值守', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
               selected: _hub.keepAliveEnabled,
@@ -395,7 +459,9 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
                     margin: const EdgeInsets.only(bottom: 7),
                     padding: const EdgeInsets.all(9),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
+                      color: (m.senderMode == 'human' && m.fromDevice != 'mac')
+                          ? const Color(0xFFEFF6FF)
+                          : const Color(0xFFF8FAFC),
                       borderRadius: BorderRadius.circular(10),
                       border: Border(left: BorderSide(color: spec.color, width: 3)),
                     ),
@@ -405,11 +471,21 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              '${_devLabel(m.fromDevice)} · ${agentDisplayName(m.fromAgent)}',
-                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                            Expanded(
+                              child: Text(
+                                '${_devLabel(m.fromDevice)} · ${agentDisplayName(m.fromAgent)}',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                              ),
                             ),
-                            Text(m.topic, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                            Text(
+                              m.fromDevice == 'mac'
+                                  ? m.topic
+                                  : (m.senderMode == 'agent'
+                                      ? '🤖 Agent代理'
+                                      : '${m.partnerRole == 'expert' ? '🎓' : '👤'} ${m.humanName.isNotEmpty ? m.humanName : m.topic}'),
+                              style: const TextStyle(fontSize: 10.5, color: Color(0xFF2563EB), fontWeight: FontWeight.w700),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 3),
@@ -440,6 +516,21 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
           prompt.body,
           style: const TextStyle(fontSize: 12.5, height: 1.5, color: Color(0xFF475569)),
         ),
+        if (prompt.copilotTip.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(10),
+              border: Border(left: BorderSide(color: spec.color, width: 3)),
+            ),
+            child: Text(
+              prompt.copilotTip,
+              style: const TextStyle(fontSize: 11.5, height: 1.45, color: Color(0xFF334155), fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
         if (prompt.buttons.length == 1) ...[
           const SizedBox(height: 10),
           FilledButton(
@@ -474,6 +565,36 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
             ],
           ),
         ],
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _humanCtrl,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _submitHumanNote(),
+                style: const TextStyle(fontSize: 12.5),
+                decoration: InputDecoration(
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                  hintText: (_hub.room?.partnerRole ?? 'ops') == 'expert'
+                      ? '输入专家架构见解或反诘（同步三端）…'
+                      : '输入运营批注或自定义回复（同步三端）…',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF0F172A),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              ),
+              onPressed: _submitHumanNote,
+              child: const Text('发送', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
       ],
     );
   }

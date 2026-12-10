@@ -21,6 +21,9 @@ class DeviceHubMessage {
     required this.toDevices,
     required this.topic,
     required this.text,
+    required this.senderMode,
+    required this.humanName,
+    required this.partnerRole,
   });
 
   final String id;
@@ -29,6 +32,9 @@ class DeviceHubMessage {
   final List<String> toDevices;
   final String topic;
   final String text;
+  final String senderMode;
+  final String humanName;
+  final String partnerRole;
 
   factory DeviceHubMessage.fromJson(Map<String, dynamic> j) => DeviceHubMessage(
         id: j['id'] as String? ?? '',
@@ -37,6 +43,9 @@ class DeviceHubMessage {
         toDevices: (j['toDevices'] as List<dynamic>? ?? const []).map((e) => e.toString()).toList(),
         topic: j['topic'] as String? ?? '',
         text: j['text'] as String? ?? '',
+        senderMode: j['senderMode'] as String? ?? 'human',
+        humanName: j['humanName'] as String? ?? '',
+        partnerRole: j['partnerRole'] as String? ?? 'ops',
       );
 }
 
@@ -62,6 +71,7 @@ class DevicePrompt {
   const DevicePrompt({
     required this.title,
     required this.body,
+    required this.copilotTip,
     required this.notify,
     required this.categoryId,
     required this.buttons,
@@ -69,6 +79,7 @@ class DevicePrompt {
 
   final String title;
   final String body;
+  final String copilotTip;
   final bool notify;
   final String categoryId;
   final List<DeviceActionButton> buttons;
@@ -76,6 +87,7 @@ class DevicePrompt {
   factory DevicePrompt.fromJson(Map<String, dynamic> j) => DevicePrompt(
         title: j['title'] as String? ?? '',
         body: j['body'] as String? ?? '',
+        copilotTip: j['copilotTip'] as String? ?? '',
         notify: j['notify'] == true,
         categoryId: j['categoryId'] as String? ?? '',
         buttons: (j['buttons'] as List<dynamic>? ?? const [])
@@ -108,6 +120,7 @@ class DeviceScenarioMeta {
 class DeviceHubState {
   const DeviceHubState({
     required this.scenarioId,
+    required this.partnerRole,
     required this.scenarios,
     required this.phase,
     required this.iphoneChecked,
@@ -119,12 +132,17 @@ class DeviceHubState {
     required this.androidOnline,
     required this.iphoneAgentId,
     required this.androidAgentId,
+    required this.iphonePartnerName,
+    required this.androidPartnerName,
+    required this.iphonePartnerMode,
+    required this.androidPartnerMode,
     required this.decision,
     required this.prompts,
     required this.messages,
   });
 
   final String scenarioId;
+  final String partnerRole;
   final List<DeviceScenarioMeta> scenarios;
   final String phase;
   final bool iphoneChecked;
@@ -136,6 +154,10 @@ class DeviceHubState {
   final bool androidOnline;
   final String iphoneAgentId;
   final String androidAgentId;
+  final String iphonePartnerName;
+  final String androidPartnerName;
+  final String iphonePartnerMode;
+  final String androidPartnerMode;
   final String? decision;
   final Map<String, DevicePrompt> prompts;
   final List<DeviceHubMessage> messages;
@@ -160,6 +182,7 @@ class DeviceHubState {
     }
     return DeviceHubState(
       scenarioId: j['scenarioId'] as String? ?? 'l1',
+      partnerRole: j['partnerRole'] as String? ?? 'ops',
       scenarios: scs,
       phase: j['phase'] as String? ?? 'idle',
       iphoneChecked: j['iphoneChecked'] == true,
@@ -171,6 +194,10 @@ class DeviceHubState {
       androidOnline: an['online'] == true,
       iphoneAgentId: ip['agentId'] as String? ?? 'semiconductor',
       androidAgentId: an['agentId'] as String? ?? 'compute',
+      iphonePartnerName: ip['partnerName'] as String? ?? '',
+      androidPartnerName: an['partnerName'] as String? ?? '',
+      iphonePartnerMode: ip['partnerMode'] as String? ?? 'human',
+      androidPartnerMode: an['partnerMode'] as String? ?? 'human',
       decision: j['decision'] as String?,
       prompts: parsedPrompts,
       messages: msgs,
@@ -222,12 +249,21 @@ class AgentHubController extends ChangeNotifier {
     return r.scenarios.first;
   }
 
+  String get myPartnerName {
+    final raw = role == 'iphone' ? (room?.iphonePartnerName ?? '') : (room?.androidPartnerName ?? '');
+    return raw.isNotEmpty ? raw : '${mySpec.name}代表';
+  }
+
+  String get myPartnerMode => role == 'iphone' ? (room?.iphonePartnerMode ?? 'human') : (room?.androidPartnerMode ?? 'human');
+  String get partnerRoleLabel => (room?.partnerRole ?? 'ops') == 'expert' ? '🎓 专家' : '👤 运营';
+
   DevicePrompt get myPrompt {
     final p = room?.prompts[role];
     if (p != null) return p;
     return const DevicePrompt(
       title: '在岗值守中',
       body: '已开启原生系统通知与语音值守。Mac 总控（小稼）或对端发起协同后，本机将立刻震动、响起神经网络语音并在系统消息中心弹出操作按钮。',
+      copilotTip: '',
       notify: false,
       categoryId: '',
       buttons: [],
@@ -444,6 +480,24 @@ class AgentHubController extends ChangeNotifier {
     if (spoken != null && spoken.isNotEmpty) {
       _speakAndShow(spoken);
     }
+  }
+
+  Future<void> setPartnerName(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    await postAction({'action': 'set_partner', 'device': role, 'name': trimmed});
+  }
+
+  Future<void> togglePartnerMode() async {
+    final nextMode = myPartnerMode == 'human' ? 'agent' : 'human';
+    await postAction({'action': 'set_mode', 'device': role, 'mode': nextMode});
+  }
+
+  Future<void> sendHumanMessage(String text) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    await postAction({'action': 'human_speak', 'device': role, 'text': trimmed});
+    _speakAndShow('「$myPartnerName」：$trimmed');
   }
 
   Future<DeviceHubState?> postAction(Map<String, dynamic> body) async {

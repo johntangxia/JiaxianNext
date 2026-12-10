@@ -116,6 +116,119 @@ class AgentNotificationService {
           DarwinNotificationAction.plain('l5_revise', '📝 退回补充脱敏'),
         ],
       ),
+      DarwinNotificationCategory(
+        'jiaxian_invite',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_join_human', '🙋 专家亲临 · 1+1 入场'),
+          DarwinNotificationAction.plain('rs_join_agent', '🤖 忙碌 · Agent 先代参'),
+          DarwinNotificationAction.plain('rs_pitch', '🚀 发起课题提案'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_a1_r1',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_opt_a', '🔦 CPO 光电共封装'),
+          DarwinNotificationAction.plain('rs_opt_b', '🌊 OCS 全光交换'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_a1_r2',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_resp_a', '❄️ 120kW+ 全液冷机柜'),
+          DarwinNotificationAction.plain('rs_resp_b', '⚡ 风液混合平滑改造'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_a2_r1',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_opt_a', '📱 极致隐私全端侧'),
+          DarwinNotificationAction.plain('rs_opt_b', '☁️ 轻量端侧+无缝端云'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_a2_r2',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_resp_a', '🧠 增大 NPU 片上 SRAM'),
+          DarwinNotificationAction.plain('rs_resp_b', '🔥 NPU+GPU 动态异构'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_a3_r1',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_opt_a', '🚗 手机-座舱 Agent 接力'),
+          DarwinNotificationAction.plain('rs_opt_b', '🔐 全网 Agent 身份认证'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_a3_r2',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_resp_a', '📡 上行大带宽+语义通信'),
+          DarwinNotificationAction.plain('rs_resp_b', '🎯 确定性低时延切片'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_a4_r1',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_opt_a', '🛡️ 双冗余安全优先接管'),
+          DarwinNotificationAction.plain('rs_opt_b', '⚡ 端到端拟人博弈通行'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_a4_r2',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_resp_a', '🛰️ <20ms 边云实时预警'),
+          DarwinNotificationAction.plain('rs_resp_b', '🔄 车端闭环+云端日更蒸馏'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_r1_r2',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_resp_a', '🛠️ 要求补齐热备冗余'),
+          DarwinNotificationAction.plain('rs_resp_b', '📐 要求控制调度开销<2%'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_r3_r1',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_opt_a', '📏 优先锁死精度无损基线'),
+          DarwinNotificationAction.plain('rs_opt_b', '⚡ 优先对齐极致吞吐算子'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_r3_r2',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_resp_a', '🧰 48h 出社区 Demo+直播'),
+          DarwinNotificationAction.plain('rs_resp_b', '⚙️ 合入推理框架+压测报告'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_r4_r1',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_opt_a', '⚡ 极速分布式全闪底座'),
+          DarwinNotificationAction.plain('rs_opt_b', '🧠 近存计算+智能预清洗'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_r4_r2',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_resp_a', '💰 质询冷热分层 TCO'),
+          DarwinNotificationAction.plain('rs_resp_b', '🌐 质询跨区弹性容灾'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_r5_r1',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_opt_a', '🗺️ 三折叠空间三维态势'),
+          DarwinNotificationAction.plain('rs_opt_b', '🕶️ 穿戴超低功耗无感常连'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_r5_r2',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('rs_resp_a', '🛸 低空无人机通感网联'),
+          DarwinNotificationAction.plain('rs_resp_b', '🧭 端云多模态实时导航'),
+        ],
+      ),
     ];
 
     final darwinInit = DarwinInitializationSettings(

@@ -18,6 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void;
   (e: 'highlight-agent', id: AgentId): void;
+  (e: 'sync-participants', payload: { participants: AgentId[]; phase: string; partnerRole: 'ops' | 'expert' }): void;
 }>();
 
 const open = computed({
@@ -28,6 +29,8 @@ const open = computed({
 const room = ref<MultiDeviceRoomState | null>(null);
 const connected = ref(false);
 const busy = ref(false);
+const copiedSummary = ref(false);
+const activeGroup = ref<'ops' | 'strategy' | 'research'>('ops');
 const iphoneQr = ref('');
 const androidQr = ref('');
 let unsub: (() => void) | null = null;
@@ -38,8 +41,11 @@ const androidAgent = computed(() => room.value?.devices.android.agentId ?? 'comp
 const phase = computed(() => room.value?.phase ?? 'idle');
 const scenarioId = computed(() => room.value?.scenarioId ?? 'l1');
 const scenarios = computed(() => room.value?.scenarios ?? []);
+const groupedScenarios = computed(() => scenarios.value.filter(s => s.group === activeGroup.value));
 const activeScenario = computed(() => scenarios.value.find(s => s.id === scenarioId.value) ?? scenarios.value[0]);
+const partnerRoleLabel = computed(() => (room.value?.partnerRole === 'expert' ? '🎓 邀约专家' : '👤 领域运营'));
 const macPrompt = computed(() => room.value?.prompts?.mac ?? null);
+const summaryCard = computed(() => room.value?.summaryCard ?? null);
 const hasPendingPhoneAction = computed(() => {
   const p = room.value?.prompts;
   if (!p) return false;
@@ -75,6 +81,12 @@ watch(
         'xiaojia',
         next => {
           room.value = next;
+          if (next.scenarioGroup) activeGroup.value = next.scenarioGroup;
+          emit('sync-participants', {
+            participants: next.participants ?? [],
+            phase: next.phase,
+            partnerRole: next.partnerRole ?? 'ops',
+          });
           const latest = next.messages[next.messages.length - 1];
           if (latest && latest.id !== lastMsgId) {
             lastMsgId = latest.id;
@@ -133,6 +145,42 @@ function assistPhoneStep() {
   void runAction({ action: 'assist' });
 }
 
+function editPartnerName(device: 'iphone' | 'android') {
+  const cur = room.value?.devices[device]?.partnerName ?? '';
+  const next = window.prompt(`修改 ${device === 'iphone' ? 'iPhone' : 'Android'} 的 1+1 真人搭档姓名：`, cur);
+  if (next && next.trim()) {
+    void runAction({ action: 'set_partner', device, name: next.trim() });
+  }
+}
+
+async function copySummaryCard() {
+  const card = summaryCard.value;
+  if (!card) return;
+  const lines = [
+    card.title,
+    `场景：${card.scenarioLabel}`,
+    `1+1 参会名单：${card.partners.map(p => `${p.agentName}（${p.humanName}·${p.mode === 'human' ? '真人在席' : 'Agent代理'}）`).join('、')}`,
+    `核心共识：${card.consensus}`,
+    '行动与分工：',
+    ...card.actions.map((a, i) => `${i + 1}. ${a}`),
+  ];
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'));
+    copiedSummary.value = true;
+    setTimeout(() => { copiedSummary.value = false; }, 2200);
+  } catch {
+    // 忽略剪贴板权限异常
+  }
+}
+
+function selectGroup(group: 'ops' | 'strategy' | 'research') {
+  activeGroup.value = group;
+  const first = scenarios.value.find(s => s.group === group);
+  if (first && first.id !== scenarioId.value) {
+    switchScenario(first.id);
+  }
+}
+
 function deviceBadge(d: DeviceRole): string {
   return d === 'mac' ? '💻 Mac' : d === 'iphone' ? '🍎 iPhone' : '🤖 Android';
 }
@@ -154,11 +202,16 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
         <small>同一 Wi-Fi 下，用 iPhone 和华为 Mate XT Android 手机扫码即可 3 秒直连</small>
       </div>
 
-      <!-- 五大真机场景一键切换（自动同步双手机默认萌宠与建筑室） -->
+      <!-- 三大业务板块 × 13 套 1+1 场景一键切换 -->
       <div v-if="scenarios.length" class="md-scenarios" data-testid="md-scenario-switcher">
+        <div class="md-group-tabs">
+          <button type="button" class="md-group-tab" :class="{ active: activeGroup === 'ops' }" @click="selectGroup('ops')">📡 运营协同（L1–L5 · Agent+运营）</button>
+          <button type="button" class="md-group-tab" :class="{ active: activeGroup === 'strategy' }" @click="selectGroup('strategy')">🚀 AI 战略方案（A1–A4 · 4–7域专家）</button>
+          <button type="button" class="md-group-tab" :class="{ active: activeGroup === 'research' }" @click="selectGroup('research')">🔬 专项课题（R1/R3/R4/R5 · 专家）</button>
+        </div>
         <div class="md-scenario-pills">
           <button
-            v-for="s in scenarios"
+            v-for="s in groupedScenarios"
             :key="s.id"
             type="button"
             class="md-sc-pill"
@@ -170,6 +223,9 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
         </div>
         <p v-if="activeScenario" class="md-sc-desc">
           <b>{{ activeScenario.title }}</b>：{{ activeScenario.desc }}
+          <span v-if="activeScenario.participants.length > 2" class="md-council-tag">
+            参研 {{ activeScenario.participants.length }} 域：{{ activeScenario.participants.map(id => agentName(id)).join(' · ') }}
+          </span>
         </p>
       </div>
 
@@ -177,12 +233,20 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
       <div class="md-qr-grid">
         <article class="md-card">
           <div class="md-card-head">
-            <strong>🍎 iPhone · 子 Agent 1</strong>
+            <strong>🍎 iPhone · 1+1 主席 1</strong>
             <span class="md-status" :class="{ on: room?.devices.iphone.online }">
               {{ room?.devices.iphone.online ? '● 已联机' : '○ 待扫码' }}
             </span>
           </div>
-          <p class="md-role">默认认领：<b>{{ agentName(iphoneAgent) }}</b>（支持手机端随时切换）</p>
+          <p class="md-role">
+            <b>{{ agentName(iphoneAgent) }} Agent</b> ×
+            <button type="button" class="md-partner-edit" @click="editPartnerName('iphone')">
+              {{ partnerRoleLabel }}：{{ room?.devices.iphone.partnerName || '未命名' }} ✎
+            </button>
+            <span class="md-mode-tag" :class="room?.devices.iphone.partnerMode ?? 'human'">
+              {{ room?.devices.iphone.partnerMode === 'agent' ? '🤖 Agent 代理' : '🙋 真人在席' }}
+            </span>
+          </p>
           <div class="md-qr-box">
             <img v-if="iphoneQr" :src="iphoneQr" alt="iPhone 扫码认领二维码" />
           </div>
@@ -191,12 +255,20 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
 
         <article class="md-card">
           <div class="md-card-head">
-            <strong>🤖 Android · 子 Agent 2</strong>
+            <strong>🤖 Android · 1+1 主席 2</strong>
             <span class="md-status" :class="{ on: room?.devices.android.online }">
               {{ room?.devices.android.online ? '● 已联机' : '○ 待扫码' }}
             </span>
           </div>
-          <p class="md-role">默认认领：<b>{{ agentName(androidAgent) }}</b>（适配三折叠横竖屏）</p>
+          <p class="md-role">
+            <b>{{ agentName(androidAgent) }} Agent</b> ×
+            <button type="button" class="md-partner-edit" @click="editPartnerName('android')">
+              {{ partnerRoleLabel }}：{{ room?.devices.android.partnerName || '未命名' }} ✎
+            </button>
+            <span class="md-mode-tag" :class="room?.devices.android.partnerMode ?? 'human'">
+              {{ room?.devices.android.partnerMode === 'agent' ? '🤖 Agent 代理' : '🙋 真人在席' }}
+            </span>
+          </p>
           <div class="md-qr-box">
             <img v-if="androidQr" :src="androidQr" alt="Android 扫码认领二维码" />
           </div>
@@ -246,16 +318,38 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
           >🔄 重置当前场景</button>
         </div>
 
+        <!-- 闭环结构化产物：《联合运营执行单》 / 《跨领域课题研讨纪要卡》 -->
+        <div v-if="summaryCard" class="md-summary-card" data-testid="md-summary-card">
+          <div class="md-summary-head">
+            <strong>{{ summaryCard.title }}</strong>
+            <button type="button" class="md-copy-btn" @click="copySummaryCard">
+              {{ copiedSummary ? '✅ 已复制纪要' : '📋 一键复制纪要' }}
+            </button>
+          </div>
+          <p class="md-summary-consensus">{{ summaryCard.consensus }}</p>
+          <div class="md-summary-partners">
+            <span v-for="p in summaryCard.partners" :key="p.agentId" class="md-sp-chip">
+              {{ p.agentName }} × {{ p.humanName }}（{{ p.mode === 'human' ? '真人在席' : 'Agent代理' }}）
+            </span>
+          </div>
+          <ul class="md-summary-actions">
+            <li v-for="(act, idx) in summaryCard.actions" :key="idx">{{ act }}</li>
+          </ul>
+        </div>
+
         <!-- 三端实时消息流 -->
         <div class="md-feed">
           <div v-if="feed.length" class="md-feed-list">
-            <div v-for="m in feed" :key="m.id" class="md-msg">
+            <div v-for="m in feed" :key="m.id" class="md-msg" :class="{ human: m.senderMode === 'human' && m.fromDevice !== 'mac' }">
               <b>{{ deviceBadge(m.fromDevice) }} · {{ agentName(m.fromAgent) }}</b>
+              <span v-if="m.fromDevice !== 'mac'" class="md-sender-pill" :class="m.senderMode ?? 'human'">
+                {{ m.senderMode === 'agent' ? '🤖 Agent 代理' : (m.partnerRole === 'expert' ? `🎓 专家亲发 · ${m.humanName || ''}` : `👤 运营亲发 · ${m.humanName || ''}`) }}
+              </span>
               <em>{{ m.topic }}</em>
               <p>{{ m.text }}</p>
             </div>
           </div>
-          <p v-else class="md-empty">点击「一键派单给 iPhone &amp; Android」，三台设备将实时同步开始协同！</p>
+          <p v-else class="md-empty">点击上方主按钮启动 1+1 三端实时协同！</p>
         </div>
       </div>
     </div>
@@ -276,6 +370,45 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
   padding: 10px 12px; border-radius: 14px; background: #f8fafc;
   border: 1px solid rgba(15, 23, 42, 0.08); display: grid; gap: 8px;
 }
+.md-group-tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid rgba(15, 23, 42, 0.08); padding-bottom: 8px; }
+.md-group-tab {
+  border: 0; border-radius: 9px; padding: 6px 11px; font-size: 12px; font-weight: 800;
+  cursor: pointer; background: #e2e8f0; color: #334155;
+}
+.md-group-tab.active { background: #0f172a; color: #fff; }
+.md-council-tag {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px;
+  background: #ede9fe; color: #6d28d9; font-weight: 700; font-size: 11px;
+}
+.md-partner-edit {
+  border: 0; background: #eff6ff; color: #1d4ed8; border-radius: 6px; padding: 2px 6px;
+  font-size: 11.5px; font-weight: 700; cursor: pointer;
+}
+.md-mode-tag {
+  margin-left: 5px; font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 999px;
+}
+.md-mode-tag.human { background: #dcfce7; color: #15803d; }
+.md-mode-tag.agent { background: #f1f5f9; color: #475569; }
+.md-summary-card {
+  padding: 11px 13px; border-radius: 12px; background: linear-gradient(135deg, #f0f9ff, #f8fafc);
+  border: 1.5px solid #93c5fd; display: grid; gap: 7px;
+}
+.md-summary-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: #0f172a; }
+.md-copy-btn {
+  border: 1px solid #2563eb; background: #2563eb; color: #fff; border-radius: 8px;
+  padding: 4px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+}
+.md-summary-consensus { margin: 0; font-size: 12px; color: #1e293b; font-weight: 600; }
+.md-summary-partners { display: flex; flex-wrap: wrap; gap: 5px; }
+.md-sp-chip { padding: 2px 7px; border-radius: 999px; background: #fff; border: 1px solid #cbd5e1; font-size: 11px; color: #334155; }
+.md-summary-actions { margin: 0; padding-left: 18px; font-size: 11.5px; color: #334155; line-height: 1.55; }
+.md-msg.human { border-left: 3px solid #2563eb; background: #eff6ff; }
+.md-sender-pill {
+  display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 700;
+}
+.md-sender-pill.human { background: #2563eb; color: #fff; }
+.md-sender-pill.agent { background: #e2e8f0; color: #475569; }
 .md-scenario-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .md-sc-pill {
   border: 1px solid rgba(15, 23, 42, 0.14); border-radius: 999px; padding: 6px 12px;

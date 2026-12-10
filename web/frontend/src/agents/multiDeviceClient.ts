@@ -5,6 +5,9 @@
 import type { AgentId } from './roster';
 
 export type DeviceRole = 'mac' | 'iphone' | 'android';
+export type ScenarioGroup = 'ops' | 'strategy' | 'research';
+export type PartnerRoleType = 'ops' | 'expert';
+export type PartnerMode = 'human' | 'agent';
 
 export type MultiDevicePhase = string;
 
@@ -12,6 +15,8 @@ export interface DevicePresence {
   online: boolean;
   agentId: AgentId;
   autoPilot: boolean;
+  partnerName?: string;
+  partnerMode?: PartnerMode;
 }
 
 export interface MultiDeviceButton {
@@ -23,6 +28,7 @@ export interface MultiDeviceButton {
 export interface MultiDevicePrompt {
   title: string;
   body: string;
+  copilotTip?: string;
   notify?: boolean;
   categoryId?: string;
   buttons: MultiDeviceButton[];
@@ -30,11 +36,32 @@ export interface MultiDevicePrompt {
 
 export interface MultiDeviceScenarioMeta {
   id: string;
+  group: ScenarioGroup;
+  partnerRole: PartnerRoleType;
   label: string;
   title: string;
   desc: string;
   iphoneAgent: AgentId;
   androidAgent: AgentId;
+  participants: AgentId[];
+}
+
+export interface MultiDeviceSummaryPartner {
+  agentId: AgentId;
+  agentName: string;
+  humanName: string;
+  mode: PartnerMode;
+  seat: string;
+}
+
+export interface MultiDeviceSummaryCard {
+  kind: 'ops-order' | 'research-minutes';
+  title: string;
+  scenarioLabel: string;
+  decision: string;
+  partners: MultiDeviceSummaryPartner[];
+  consensus: string;
+  actions: string[];
 }
 
 export interface MultiDeviceMessage {
@@ -48,12 +75,18 @@ export interface MultiDeviceMessage {
   kind: string;
   topic: string;
   text: string;
+  senderMode?: PartnerMode;
+  humanName?: string;
+  partnerRole?: PartnerRoleType;
 }
 
 export interface MultiDeviceRoomState {
   seq: number;
   lanIp: string;
   scenarioId: string;
+  scenarioGroup: ScenarioGroup;
+  partnerRole: PartnerRoleType;
+  participants: AgentId[];
   scenarios: MultiDeviceScenarioMeta[];
   phase: MultiDevicePhase;
   iphoneChecked: boolean;
@@ -64,6 +97,7 @@ export interface MultiDeviceRoomState {
   androidAcked: boolean;
   devices: Record<DeviceRole, DevicePresence>;
   prompts: Record<DeviceRole, MultiDevicePrompt>;
+  summaryCard?: MultiDeviceSummaryCard | null;
   messages: MultiDeviceMessage[];
 }
 
