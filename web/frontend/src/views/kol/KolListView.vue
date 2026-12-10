@@ -9,6 +9,8 @@ import { useAsync } from "../../composables/useAsync";
 import { formatNumber } from "../../utils/format";
 import { segmentTagType } from "../../utils/segment";
 import SegmentCards from "./SegmentCards.vue";
+import PdcaTriggerButton from "../../components/pdca/PdcaTriggerButton.vue";
+import type { PdcaCreateInput } from "../../agents/pdcaClient";
 
 const router = useRouter();
 const route = useRoute();
@@ -69,6 +71,41 @@ function open(row: BloggerItem): void {
 function scoreClass(score: number): string {
   return score >= 4 ? "score-high" : score <= 2 ? "score-low" : "score-mid";
 }
+
+function kolRowDraft(row: BloggerItem): PdcaCreateInput {
+  const pts = Math.round(row.rollingPoints12m || 100);
+  return {
+    sourcePage: "/kol",
+    sourceLabel: "KOL 管理",
+    title: `挽留预警 KOL「${row.name}」专项 PDCA`,
+    signal: `KOL「${row.name}」（${row.segmentName}）触发流失预警，距今 ${row.recencyDays ?? "较久"} 天未活跃，近 12 月积分 ${pts}`,
+    primaryAgent: "delivery",
+    peerAgent: "trending",
+    planSummary: `小稼协调领域运营（1+1）与热点频道向「${row.name}」发送 1+1 专家课题邀约与定向约稿激励，推动回归发文`,
+    metricLabel: `${row.name} 12月积分`,
+    baselineValue: pts,
+    targetValue: Math.round(Math.max(pts * 1.2, pts + 30)),
+    targetHint: "+20.0%",
+  };
+}
+
+const kolBatchDraft = computed<PdcaCreateInput>(() => {
+  const alertItem = items.value.find(r => r.churnAlert) ?? items.value[0];
+  if (alertItem) return kolRowDraft(alertItem);
+  return {
+    sourcePage: "/kol",
+    sourceLabel: "KOL 管理",
+    title: "核心 KOL 流失预警批量挽留 PDCA",
+    signal: `KOL 管理看板发现流失预警群体，需通过小稼批量发起专家课题邀约与定向扶持`,
+    primaryAgent: "delivery",
+    peerAgent: "trending",
+    planSummary: "小稼协调各领域运营（1+1）向预警 KOL 推送专属 1+1 课题研讨邀请函与首页流量加权",
+    metricLabel: "活跃 KOL 人数",
+    baselineValue: list.data.value?.total ?? 20,
+    targetValue: Math.round((list.data.value?.total ?? 20) * 1.15),
+    targetHint: "+15.0%",
+  };
+});
 </script>
 
 <template>
@@ -81,6 +118,7 @@ function scoreClass(score: number): string {
             <el-option v-for="date in runs.data.value ?? []" :key="date" :label="date" :value="date" />
           </el-select>
           <el-switch v-model="alertOnly" active-text="仅看预警" @change="onFilterChange" />
+          <PdcaTriggerButton :draft="kolBatchDraft" label="✨ 小稼发起 KOL 挽留 PDCA" style="margin-left:auto" />
         </div>
 
         <AsyncBlock
@@ -122,8 +160,18 @@ function scoreClass(score: number): string {
                 <el-table-column label="距今（天）" align="right" min-width="90">
                   <template #default="{ row }">{{ row.recencyDays ?? "—" }}</template>
                 </el-table-column>
-                <el-table-column label="建议文案" min-width="260" show-overflow-tooltip>
+                <el-table-column label="建议文案" min-width="240" show-overflow-tooltip>
                   <template #default="{ row }">{{ row.recommendation ?? "—" }}</template>
+                </el-table-column>
+                <el-table-column label="小稼行动" width="132" align="center" fixed="right">
+                  <template #default="{ row }">
+                    <div @click.stop>
+                      <PdcaTriggerButton
+                        :draft="kolRowDraft(row as BloggerItem)"
+                        :label="row.churnAlert ? '✨ 挽留 PDCA' : '✨ 邀约 PDCA'"
+                      />
+                    </div>
+                  </template>
                 </el-table-column>
               </el-table>
 

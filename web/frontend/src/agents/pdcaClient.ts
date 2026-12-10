@@ -60,10 +60,40 @@ export interface PdcaCreateInput {
   autoDispatch?: boolean;
 }
 
+export type PatrolMode = '30m' | 'daily9' | '5m' | 'paused';
+
+export interface PatrolConfig {
+  mode: PatrolMode;
+  lastRunAt: number | null;
+  nextRunAt: number | null;
+  runCount: number;
+}
+
+export interface PatrolSuggestion {
+  id: string;
+  dedupeKey: string;
+  priority: 'P0' | 'P1' | 'P2';
+  sourcePage: string;
+  sourceLabel: string;
+  title: string;
+  signal: string;
+  primaryAgent: AgentId;
+  peerAgent: AgentId;
+  planSummary: string;
+  metricLabel: string;
+  baselineValue: number;
+  targetValue: number;
+  targetHint: string;
+  status: 'pending' | 'accepted' | 'dismissed';
+  createdAt: number;
+}
+
 export interface PdcaRoomOverlay extends MultiDeviceRoomState {
   activePdcaId?: string | null;
   pdcaLoops?: PdcaLoop[];
   playbooks?: PdcaPlaybook[];
+  patrolConfig?: PatrolConfig;
+  patrolSuggestions?: PatrolSuggestion[];
 }
 
 export function resolveAgentIdByChannelName(channelName?: string | null, fallback: AgentId = 'semiconductor'): AgentId {
@@ -118,4 +148,23 @@ export async function actPdcaLoop(
 
 export async function assistPdcaAck(): Promise<PdcaRoomOverlay | null> {
   return (await postDeviceAction({ action: 'assist' })) as PdcaRoomOverlay | null;
+}
+
+export async function runPatrolNow(): Promise<PdcaRoomOverlay | null> {
+  return (await postDeviceAction({ action: 'patrol_run' })) as PdcaRoomOverlay | null;
+}
+
+export async function updatePatrolMode(mode: PatrolMode): Promise<PdcaRoomOverlay | null> {
+  return (await postDeviceAction({ action: 'patrol_config', mode })) as PdcaRoomOverlay | null;
+}
+
+export async function acceptPatrolSuggestion(
+  suggestionId: string,
+  autoDispatch: boolean,
+): Promise<PdcaRoomOverlay | null> {
+  return (await postDeviceAction({ action: 'patrol_accept', suggestionId, autoDispatch })) as PdcaRoomOverlay | null;
+}
+
+export async function dismissPatrolSuggestion(suggestionId: string): Promise<PdcaRoomOverlay | null> {
+  return (await postDeviceAction({ action: 'patrol_dismiss', suggestionId })) as PdcaRoomOverlay | null;
 }

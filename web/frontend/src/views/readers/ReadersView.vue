@@ -11,6 +11,8 @@ import ActivityTab from "./ActivityTab.vue";
 import FunnelTab from "./FunnelTab.vue";
 import RetentionTab from "./RetentionTab.vue";
 import SegmentsTab from "./SegmentsTab.vue";
+import PdcaTriggerButton from "../../components/pdca/PdcaTriggerButton.vue";
+import type { PdcaCreateInput } from "../../agents/pdcaClient";
 
 const initializing = ref(true);
 const initError = ref<string | null>(null);
@@ -56,6 +58,23 @@ const shortcuts = computed(() =>
     },
   })),
 );
+
+const readersPdcaDraft = computed<PdcaCreateInput>(() => {
+  const tabLabel = tab.value === "funnel" ? "激活漏斗" : tab.value === "retention" ? "留存同期群" : tab.value === "segments" ? "沉默读者分层" : "活跃与增长";
+  return {
+    sourcePage: "/readers",
+    sourceLabel: "读者分析",
+    title: `读者互动与留存激活 PDCA（${tabLabel}）`,
+    signal: `读者分析「${tabLabel}」（${range.value?.from ?? ""} ~ ${range.value?.to ?? ""}）发现高浏览低互动人群，需通过热点话题与直播拆解提升评论留存`,
+    primaryAgent: "ai-rd",
+    peerAgent: "live",
+    planSummary: "小稼协调 AI研发（1+1）与直播频道策划「48h 实战 Demo 拆解连麦 + 观点投票」，拉动沉默读者互动转化",
+    metricLabel: "深度互动读者人次",
+    baselineValue: 320,
+    targetValue: 400,
+    targetHint: "+25.0%",
+  };
+});
 </script>
 
 <template>
@@ -74,6 +93,7 @@ const shortcuts = computed(() =>
             @update:model-value="onPicker"
           />
           <span class="muted">"活跃"指当天有任何行为（登录、浏览、点赞、评论、转发、收藏、发帖）</span>
+          <PdcaTriggerButton :draft="readersPdcaDraft" label="✨ 小稼发起读者激活 PDCA" style="margin-left:auto" />
         </div>
 
         <el-tabs v-model="tab">

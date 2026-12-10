@@ -18,9 +18,14 @@ import subprocess
 import threading
 import time
 import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
 
 HOST = os.environ.get("HUB_HOST", "0.0.0.0")
 PORT = int(os.environ.get("HUB_PORT", "5192"))
+BACKEND_BASE = os.environ.get("JIAXIAN_BACKEND_BASE", "http://127.0.0.1:8081")
+SNAPSHOT_PATH = Path(__file__).resolve().parent.parent / "frontend" / "public" / "agent-sandbox" / "channel-stats.json"
 
 AGENT_NAMES = {
     "xiaojia": "小稼",
@@ -310,6 +315,16 @@ class MultiDeviceHub:
         self.pdca_loops: list[dict] = []
         self.playbooks: list[dict] = []
         self.active_pdca_id: str | None = None
+        self.patrol_config: dict = {
+            "mode": "30m",
+            "lastRunAt": None,
+            "nextRunAt": self._compute_next_run("30m"),
+            "runCount": 0,
+        }
+        self.patrol_suggestions: list[dict] = []
+        self._dismissed_keys: set[str] = set()
+        self._patrol_thread = threading.Thread(target=self._patrol_worker, daemon=True)
+        self._patrol_thread.start()
 
     def _meta(self) -> dict:
         return SCENARIO_BY_ID.get(self.scenario_id, SCENARIO_META[0])
@@ -909,8 +924,201 @@ class MultiDeviceHub:
             "activePdcaId": self.active_pdca_id,
             "pdcaLoops": list(self.pdca_loops),
             "playbooks": list(self.playbooks),
+            "patrolConfig": dict(self.patrol_config),
+            "patrolSuggestions": [s for s in self.patrol_suggestions if s.get("status") == "pending"],
             "messages": list(self.messages[-40:]),
         }
+
+    def _compute_next_run(self, mode: str) -> int | None:
+        now = datetime.now()
+        if mode == "paused":
+            return None
+        if mode == "5m":
+            return int((now + timedelta(minutes=5)).timestamp() * 1000)
+        if mode == "daily9":
+            nxt = now.replace(hour=9, minute=0, second=0, microsecond=0)
+            if nxt <= now:
+                nxt = nxt + timedelta(days=1)
+            return int(nxt.timestamp() * 1000)
+        return int((now + timedelta(minutes=30)).timestamp() * 1000)
+
+    def _patrol_worker(self) -> None:
+        time.sleep(1.5)
+        try:
+            self.run_patrol_scan(force=True)
+        except Exception:
+            pass
+        while True:
+            time.sleep(20)
+            try:
+                with self.lock:
+                    mode = self.patrol_config.get("mode", "30m")
+                    nxt = self.patrol_config.get("nextRunAt")
+                if mode != "paused" and nxt and int(time.time() * 1000) >= int(nxt):
+                    self.run_patrol_scan(force=False)
+            except Exception:
+                pass
+
+    def _fetch_json(self, url: str) -> dict | None:
+        try:
+            with urllib.request.urlopen(url, timeout=2.2) as resp:
+                if resp.status == 200:
+                    return json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            return None
+        return None
+
+    def _resolve_agent_by_name(self, name: str, fallback: str = "semiconductor") -> str:
+        raw = (name or "").strip()
+        for aid, label in AGENT_NAMES.items():
+            if aid != "xiaojia" and (raw == label or raw == aid or label in raw or raw in label):
+                return aid
+        return fallback
+
+    def run_patrol_scan(self, force: bool = False) -> dict:
+        now_ms = int(time.time() * 1000)
+        candidates: list[dict] = []
+
+        # 规则 1：管理者看板经营诊断（真实后端 API）
+        mgmt = self._fetch_json(f"{BACKEND_BASE}/api/management/report?period=MONTH")
+        if mgmt and isinstance(mgmt.get("channelRows"), list):
+            for row in mgmt["channelRows"]:
+                ch = row.get("channel") or {}
+                diags = ch.get("diagnoses") or []
+                if diags:
+                    cname = str(ch.get("name") or "半导体")
+                    primary = self._resolve_agent_by_name(cname, "semiconductor")
+                    peer = "compute" if primary != "compute" else "trending"
+                    cur_pv = float(((ch.get("current") or {}).get("content") or {}).get("pv") or ((ch.get("current") or {}).get("distribution") or {}).get("clicks") or 120)
+                    candidates.append({
+                        "dedupeKey": f"mgmt-{cname}",
+                        "priority": "P0",
+                        "sourcePage": "/management",
+                        "sourceLabel": "管理者看板",
+                        "title": f"{cname}经营诊断紧急修复",
+                        "signal": f"「{cname}」触发经营诊断：{diags[0].get('message', '关键指标低于中位数')}（当前浏览 {cur_pv:g}）",
+                        "primaryAgent": primary,
+                        "peerAgent": peer,
+                        "planSummary": f"小稼协调 {aname(primary)}（1+1）与 {aname(peer)}（1+1）开展详情页互推与重点帖补更，3 天内修复指标缺口",
+                        "metricLabel": f"{cname} 周期浏览",
+                        "baselineValue": round(cur_pv),
+                        "targetValue": round(max(cur_pv * 1.15, cur_pv + 10)),
+                        "targetHint": "+15.0%",
+                    })
+                    break
+
+        # 规则 2：KOL 流失预警（真实后端 API + management expertSummary 兜底）
+        kol = self._fetch_json(f"{BACKEND_BASE}/api/kol/bloggers?alert=true&limit=5")
+        if kol and isinstance(kol.get("items"), list) and kol["items"]:
+            top_kol = kol["items"][0]
+            kname = str(top_kol.get("name") or "核心专家")
+            recency = top_kol.get("recencyDays")
+            pts = float(top_kol.get("rollingPoints12m") or 120)
+            candidates.append({
+                "dedupeKey": f"kol-{top_kol.get('employeeId', kname)}",
+                "priority": "P0",
+                "sourcePage": "/kol",
+                "sourceLabel": "KOL 管理",
+                "title": f"挽留预警 KOL「{kname}」专项行动",
+                "signal": f"核心博主「{kname}」触发流失预警（距上次活跃 {recency if recency is not None else '较久'} 天，近12月积分 {pts:g}），建议定向邀约回归",
+                "primaryAgent": "delivery",
+                "peerAgent": "trending",
+                "planSummary": f"小稼协调领域运营（1+1）与热点频道向「{kname}」发出 1+1 专家课题邀约与定向约稿加权",
+                "metricLabel": "预警 KOL 近12月积分",
+                "baselineValue": round(pts),
+                "targetValue": round(max(pts * 1.2, pts + 30)),
+                "targetHint": "+20.0%",
+            })
+        elif mgmt and isinstance(mgmt.get("expertSummary"), dict) and int(mgmt["expertSummary"].get("alerts") or 0) > 0:
+            alert_cnt = int(mgmt["expertSummary"]["alerts"])
+            candidates.append({
+                "dedupeKey": "kol-alerts-summary",
+                "priority": "P0",
+                "sourcePage": "/kol",
+                "sourceLabel": "KOL 管理",
+                "title": f"挽留 {alert_cnt} 名流失预警 KOL 专项行动",
+                "signal": f"全站 KOL 监控检测到 {alert_cnt} 名核心博主存在流失预警，建议立即定向约稿或邀约跨领域课题研讨",
+                "primaryAgent": "delivery",
+                "peerAgent": "trending",
+                "planSummary": "小稼协调各领域运营（1+1）向流失预警 KOL 发送 1+1 课题研讨邀请函与首页流量加权",
+                "metricLabel": "回归活跃 KOL 数",
+                "baselineValue": alert_cnt,
+                "targetValue": max(alert_cnt + 2, round(alert_cnt * 1.3)),
+                "targetHint": "+30.0%",
+            })
+
+        # 规则 3：频道快照环比跌幅扫描（真实本地快照兜底）
+        try:
+            if SNAPSHOT_PATH.exists():
+                snap = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
+                chs = snap.get("channels") or {}
+                worst_id, worst_pct, worst_views = None, 999.0, 0
+                for cid, st in chs.items():
+                    pct = float(st.get("viewChangePct") or 0)
+                    if pct < worst_pct and cid in AGENT_NAMES:
+                        worst_id, worst_pct, worst_views = cid, pct, int((st.get("late") or {}).get("views") or 800)
+                if worst_id and worst_pct < 0:
+                    peer = "compute" if worst_id != "compute" else "trending"
+                    candidates.append({
+                        "dedupeKey": f"ch-drop-{worst_id}",
+                        "priority": "P1",
+                        "sourcePage": "/channels",
+                        "sourceLabel": "频道驾驶舱",
+                        "title": f"{aname(worst_id)}频道流量复苏计划",
+                        "signal": f"全站巡检发现「{aname(worst_id)}」近 4 天窗口浏览 {worst_views}，环比 {worst_pct:.1f}%，跌幅居全站前列",
+                        "primaryAgent": worst_id,
+                        "peerAgent": peer,
+                        "planSummary": f"小稼协调 {aname(worst_id)}（1+1）自查并在 {aname(peer)} 热帖详情页挂互推入口，目标拉升 +18%",
+                        "metricLabel": f"{aname(worst_id)} 窗口 PV",
+                        "baselineValue": worst_views,
+                        "targetValue": round(worst_views * 1.18),
+                        "targetHint": "+18.0%",
+                    })
+        except Exception:
+            pass
+
+        # 规则 4：读者互动漏斗与创作者梯队激活（机会项 P2）
+        candidates.append({
+            "dedupeKey": "readers-activate-daily",
+            "priority": "P2",
+            "sourcePage": "/readers",
+            "sourceLabel": "读者分析",
+            "title": "沉默读者与高潜创作者双轮激活",
+            "signal": "部分技术人群呈现「高浏览低评论」特征，适合通过跨领域圆桌辩论 + 48h 实战 Demo 激发互动与二次留存",
+            "primaryAgent": "ai-rd",
+            "peerAgent": "live",
+            "planSummary": "小稼协调 AI研发（1+1）与直播频道策划一场「48h 实战 Demo 拆解连麦」，带动沉默读者评论转发",
+            "metricLabel": "互动转化人次",
+            "baselineValue": 320,
+            "targetValue": 400,
+            "targetHint": "+25.0%",
+        })
+
+        with self.lock:
+            if force:
+                self._dismissed_keys.clear()
+            active_keys = {f"{l['sourcePage']}-{l['primaryAgent']}" for l in self.pdca_loops if l["stage"] != "closed"}
+            existing_keys = {s["dedupeKey"] for s in self.patrol_suggestions if s.get("status") == "pending"}
+            for idx, item in enumerate(candidates):
+                dk = item["dedupeKey"]
+                if dk in self._dismissed_keys or dk in existing_keys:
+                    continue
+                if f"{item['sourcePage']}-{item['primaryAgent']}" in active_keys:
+                    continue
+                self.patrol_suggestions.append({
+                    **item,
+                    "id": f"sug-{now_ms % 100000}-{idx}",
+                    "status": "pending",
+                    "createdAt": now_ms,
+                })
+            # 按 P0 -> P1 -> P2 排序
+            order = {"P0": 0, "P1": 1, "P2": 2}
+            self.patrol_suggestions.sort(key=lambda s: (order.get(s.get("priority", "P2"), 9), -s.get("createdAt", 0)))
+            self.patrol_config["lastRunAt"] = now_ms
+            self.patrol_config["runCount"] = int(self.patrol_config.get("runCount", 0)) + 1
+            self.patrol_config["nextRunAt"] = self._compute_next_run(self.patrol_config.get("mode", "30m"))
+            self._broadcast_locked()
+            return self.snapshot()
 
     def _find_pdca(self, loop_id: str | None) -> dict | None:
         if not loop_id:
@@ -1012,6 +1220,8 @@ class MultiDeviceHub:
 
     def handle_action(self, payload: dict) -> dict:
         action = payload.get("action", "")
+        if action == "patrol_run":
+            return self.run_patrol_scan(force=True)
         with self.lock:
             if action == "switch_scenario":
                 sid = str(payload.get("scenarioId", "l1")).lower()
@@ -1192,6 +1402,56 @@ class MultiDeviceHub:
                         loop["planSummary"] = f"【第 {loop['cycle']} 轮升级】由详情页互推升级为「{aname(loop['primaryAgent'])}×{aname(loop['peerAgent'])}联合专题 + 专家直播导流」"
                         loop["actResult"] = f"已自动纠偏并开启第 {loop['cycle']} 轮 PDCA 升级方案。"
                     loop["updatedAt"] = now_ms
+
+            elif action == "patrol_config":
+                mode = str(payload.get("mode") or "30m")
+                if mode in ("30m", "daily9", "5m", "paused"):
+                    self.patrol_config["mode"] = mode
+                    self.patrol_config["nextRunAt"] = self._compute_next_run(mode)
+
+            elif action == "patrol_dismiss":
+                sid = str(payload.get("suggestionId") or "")
+                for s in self.patrol_suggestions:
+                    if s["id"] == sid:
+                        s["status"] = "dismissed"
+                        self._dismissed_keys.add(s["dedupeKey"])
+
+            elif action == "patrol_accept":
+                sid = str(payload.get("suggestionId") or "")
+                target_sug = next((s for s in self.patrol_suggestions if s["id"] == sid and s.get("status") == "pending"), None)
+                if target_sug:
+                    target_sug["status"] = "accepted"
+                    now_ms = int(time.time() * 1000)
+                    lid = f"pdca-{len(self.pdca_loops) + 1}-{now_ms % 10000}"
+                    loop = {
+                        "id": lid,
+                        "cycle": 1,
+                        "stage": "plan",
+                        "sourcePage": target_sug["sourcePage"],
+                        "sourceLabel": target_sug["sourceLabel"],
+                        "title": target_sug["title"],
+                        "signal": target_sug["signal"],
+                        "primaryAgent": target_sug["primaryAgent"],
+                        "peerAgent": target_sug["peerAgent"],
+                        "planSummary": target_sug["planSummary"],
+                        "metricLabel": target_sug["metricLabel"],
+                        "baselineValue": float(target_sug["baselineValue"]),
+                        "targetValue": float(target_sug["targetValue"]),
+                        "targetHint": target_sug["targetHint"],
+                        "currentValue": float(target_sug["baselineValue"]),
+                        "checkMode": None,
+                        "checkPassed": None,
+                        "checkNote": "",
+                        "actResult": "",
+                        "playbookSaved": False,
+                        "iphoneAcked": False,
+                        "androidAcked": False,
+                        "createdAt": now_ms,
+                        "updatedAt": now_ms,
+                    }
+                    self.pdca_loops.insert(0, loop)
+                    if payload.get("autoDispatch"):
+                        self._dispatch_pdca_locked(loop)
 
             # 向后兼容旧 L1 动作名
             elif action == "mac_dispatch":

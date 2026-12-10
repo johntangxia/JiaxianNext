@@ -6,12 +6,18 @@ import { agentName } from '../../agents/roster';
 import { loadSandboxDataset } from '../../agents/sandboxData';
 import { subscribeDeviceHub } from '../../agents/multiDeviceClient';
 import {
+  acceptPatrolSuggestion,
   actPdcaLoop,
   assistPdcaAck,
   checkPdcaLoop,
   createPdcaLoop,
+  dismissPatrolSuggestion,
   dispatchPdcaLoop,
   fetchPdcaState,
+  runPatrolNow,
+  updatePatrolMode,
+  type PatrolMode,
+  type PatrolSuggestion,
   type PdcaLoop,
   type PdcaPlaybook,
   type PdcaRoomOverlay,
@@ -25,7 +31,45 @@ let unsub: (() => void) | null = null;
 
 const loops = computed<PdcaLoop[]>(() => room.value?.pdcaLoops ?? []);
 const playbooks = computed<PdcaPlaybook[]>(() => room.value?.playbooks ?? []);
+const suggestions = computed<PatrolSuggestion[]>(() => room.value?.patrolSuggestions ?? []);
+const patrolConfig = computed(() => room.value?.patrolConfig);
 const activeCount = computed(() => loops.value.filter(l => l.stage !== 'closed').length);
+
+function formatClock(ts: number | null | undefined): string {
+  if (!ts) return '待首次巡检';
+  return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+async function onPatrolNow() {
+  busyId.value = 'patrol';
+  const res = await runPatrolNow();
+  if (res) room.value = res;
+  busyId.value = '';
+  ElMessage.success('小稼已完成全站指标巡检，已刷新今日待启动建议清单！');
+}
+
+async function onChangePatrolMode(mode: PatrolMode) {
+  const res = await updatePatrolMode(mode);
+  if (res) room.value = res;
+  ElMessage.success('已更新小稼定时巡检频率');
+}
+
+async function onAcceptSuggestion(sug: PatrolSuggestion, autoDispatch: boolean) {
+  busyId.value = sug.id;
+  const res = await acceptPatrolSuggestion(sug.id, autoDispatch);
+  if (res) room.value = res;
+  busyId.value = '';
+  ElMessage.success(
+    autoDispatch ? `已批准「${sug.title}」并实时派单至双手机 1+1！` : `已将「${sug.title}」收入 Plan 草案`,
+  );
+}
+
+async function onDismissSuggestion(sug: PatrolSuggestion) {
+  busyId.value = sug.id;
+  const res = await dismissPatrolSuggestion(sug.id);
+  if (res) room.value = res;
+  busyId.value = '';
+}
 
 const STAGES = [
   { id: 'plan', label: 'P · 规划' },
@@ -153,6 +197,64 @@ onBeforeUnmount(() => {
         </el-button>
       </div>
     </div>
+
+    <!-- 小稼定时自动巡检：每日「待启动 PDCA 建议清单」 -->
+    <section class="pdca-patrol" data-testid="pdca-patrol-section">
+      <div class="pdca-patrol-head">
+        <div class="pdca-patrol-title">
+          <strong>🌅 小稼定时自动巡检 · 今日待启动 PDCA 建议清单（{{ suggestions.length }}）</strong>
+          <small>
+            上次巡检：{{ formatClock(patrolConfig?.lastRunAt) }}
+            <template v-if="patrolConfig?.nextRunAt"> ｜ 下次：{{ formatClock(patrolConfig.nextRunAt) }}</template>
+          </small>
+        </div>
+        <div class="pdca-patrol-ctrl">
+          <el-select
+            :model-value="patrolConfig?.mode ?? '30m'"
+            size="small"
+            style="width: 152px"
+            @update:model-value="onChangePatrolMode"
+          >
+            <el-option label="⏱️ 每 30 分钟巡检" value="30m" />
+            <el-option label="🌅 每天 09:00 巡检" value="daily9" />
+            <el-option label="⚡ 每 5 分钟演示档" value="5m" />
+            <el-option label="⏸️ 暂停自动巡检" value="paused" />
+          </el-select>
+          <el-button size="small" type="primary" plain :loading="busyId === 'patrol'" @click="onPatrolNow">
+            🔍 立即全站巡检
+          </el-button>
+        </div>
+      </div>
+
+      <div v-if="suggestions.length" class="pdca-sug-grid">
+        <article v-for="s in suggestions" :key="s.id" class="pdca-sug-card" :class="`prio-${s.priority.toLowerCase()}`">
+          <div class="pdca-sug-top">
+            <span class="pdca-prio" :class="s.priority.toLowerCase()">
+              {{ s.priority === 'P0' ? '🔴 P0 紧急' : s.priority === 'P1' ? '🟠 P1 重要' : '🔵 P2 机会' }}
+            </span>
+            <strong>{{ s.title }}</strong>
+            <router-link :to="s.sourcePage" class="pdca-src-link">{{ s.sourceLabel }} ↗</router-link>
+          </div>
+          <p class="pdca-sug-signal">{{ s.signal }}</p>
+          <p class="pdca-sug-plan">
+            <b>建议协同：</b>{{ agentName(s.primaryAgent) }}（1+1） × {{ agentName(s.peerAgent) }}（1+1） ｜
+            基线 <b>{{ s.baselineValue.toLocaleString('zh-CN') }}</b> → 目标 <b class="up">{{ s.targetValue.toLocaleString('zh-CN') }}（{{ s.targetHint }}）</b>
+          </p>
+          <div class="pdca-sug-actions">
+            <el-button size="small" type="primary" :loading="busyId === s.id" @click="onAcceptSuggestion(s, true)">
+              🚀 一键启动并派单双手机
+            </el-button>
+            <el-button size="small" :loading="busyId === s.id" @click="onAcceptSuggestion(s, false)">
+              📝 收入 Plan 草案
+            </el-button>
+            <el-button size="small" text :loading="busyId === s.id" @click="onDismissSuggestion(s)">
+              ✕ 今日忽略
+            </el-button>
+          </div>
+        </article>
+      </div>
+      <p v-else class="pdca-sug-empty">今日全站巡检建议已全部处理完毕，可点击「🔍 立即全站巡检」重新扫描最新数据。</p>
+    </section>
 
     <div v-if="!loops.length" class="pdca-empty">
       <h3>暂无运行中的 PDCA 闭环单</h3>
@@ -355,4 +457,31 @@ onBeforeUnmount(() => {
 .pdca-pb-gain { padding: 2px 7px; border-radius: 999px; background: #dcfce7; color: #15803d; font-size: 11px; font-weight: 800; }
 .pdca-pb-card p { margin: 0; font-size: 12px; color: #334155; line-height: 1.45; }
 .pdca-pb-card small { font-size: 11px; color: #64748b; }
+
+.pdca-patrol {
+  padding: 14px 16px; border-radius: 16px;
+  background: linear-gradient(135deg, #f8fafc, #eff6ff 55%, #f5f3ff);
+  border: 1.5px solid #bfdbfe; display: grid; gap: 11px;
+}
+.pdca-patrol-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.pdca-patrol-title { display: grid; gap: 2px; font-size: 13.5px; color: #0f172a; }
+.pdca-patrol-title small { font-size: 11.5px; color: #64748b; }
+.pdca-patrol-ctrl { display: flex; align-items: center; gap: 8px; }
+.pdca-sug-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
+.pdca-sug-card {
+  padding: 12px 14px; border-radius: 13px; background: #fff;
+  border: 1px solid #e2e8f0; border-left: 4px solid #3b82f6; display: grid; gap: 6px;
+}
+.pdca-sug-card.prio-p0 { border-left-color: #dc2626; }
+.pdca-sug-card.prio-p1 { border-left-color: #ea580c; }
+.pdca-sug-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 13px; }
+.pdca-prio { padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800; }
+.pdca-prio.p0 { background: #fee2e2; color: #b91c1c; }
+.pdca-prio.p1 { background: #ffedd5; color: #c2410c; }
+.pdca-prio.p2 { background: #dbeafe; color: #1d4ed8; }
+.pdca-sug-signal { margin: 0; font-size: 12px; color: #334155; line-height: 1.48; }
+.pdca-sug-plan { margin: 0; font-size: 11.5px; color: #475569; line-height: 1.45; }
+.pdca-sug-plan b.up { color: #15803d; }
+.pdca-sug-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.pdca-sug-empty { margin: 0; font-size: 12.5px; color: #64748b; }
 </style>
