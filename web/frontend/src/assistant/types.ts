@@ -6,7 +6,7 @@ export type XiaoJiaPetMode = 'roam' | 'peek' | 'hidden';
 
 export type XiaoJiaGuidePosition = 'follow' | 'dock';
 
-export type XiaoJiaTab = 'feed' | 'chat' | 'skills' | 'brain';
+export type XiaoJiaTab = 'feed' | 'chat' | 'pdca' | 'skills' | 'brain';
 
 export type XiaoJiaBrainTab = 'trace' | 'approvals' | 'schedule' | 'soul' | 'artifacts';
 

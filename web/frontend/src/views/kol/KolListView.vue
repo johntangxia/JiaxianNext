@@ -88,24 +88,6 @@ function kolRowDraft(row: BloggerItem): PdcaCreateInput {
     targetHint: "+20.0%",
   };
 }
-
-const kolBatchDraft = computed<PdcaCreateInput>(() => {
-  const alertItem = items.value.find(r => r.churnAlert) ?? items.value[0];
-  if (alertItem) return kolRowDraft(alertItem);
-  return {
-    sourcePage: "/kol",
-    sourceLabel: "KOL 管理",
-    title: "核心 KOL 流失预警批量挽留 PDCA",
-    signal: `KOL 管理看板发现流失预警群体，需通过小稼批量发起专家课题邀约与定向扶持`,
-    primaryAgent: "delivery",
-    peerAgent: "trending",
-    planSummary: "小稼协调各领域运营（1+1）向预警 KOL 推送专属 1+1 课题研讨邀请函与首页流量加权",
-    metricLabel: "活跃 KOL 人数",
-    baselineValue: list.data.value?.total ?? 20,
-    targetValue: Math.round((list.data.value?.total ?? 20) * 1.15),
-    targetHint: "+15.0%",
-  };
-});
 </script>
 
 <template>
@@ -118,7 +100,6 @@ const kolBatchDraft = computed<PdcaCreateInput>(() => {
             <el-option v-for="date in runs.data.value ?? []" :key="date" :label="date" :value="date" />
           </el-select>
           <el-switch v-model="alertOnly" active-text="仅看预警" @change="onFilterChange" />
-          <PdcaTriggerButton :draft="kolBatchDraft" label="✨ 小稼发起 KOL 挽留 PDCA" style="margin-left:auto" />
         </div>
 
         <AsyncBlock

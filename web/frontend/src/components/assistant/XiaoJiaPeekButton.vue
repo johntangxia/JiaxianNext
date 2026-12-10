@@ -7,6 +7,7 @@ import { PetHabitatDeck, type PetHabitatSpec } from '../../assistant/habitatCata
 import type { XiaoJiaAction } from '../../assistant/types';
 import XiaoJiaAvatar from './XiaoJiaAvatar.vue';
 import XiaoJiaHabitatStage from './XiaoJiaHabitatStage.vue';
+import { usePdcaHub } from '../../agents/usePdcaHub';
 
 interface SpotlightSpot {
   kind: 'card' | 'bar' | 'floor' | 'edge';
@@ -32,7 +33,25 @@ interface PawTrail {
 }
 
 const route = useRoute();
-const { state, openWorkbench, dismissWhisper, setGuidePosition } = useXiaoJia();
+const { state, isOpsPage, openWorkbench, dismissWhisper, setGuidePosition } = useXiaoJia();
+const pdca = usePdcaHub();
+const petHovered = ref(false);
+let hoverCloseTimer: number | null = null;
+
+function onPetEnter() {
+  if (hoverCloseTimer) {
+    window.clearTimeout(hoverCloseTimer);
+    hoverCloseTimer = null;
+  }
+  petHovered.value = true;
+}
+
+function onPetLeave() {
+  hoverCloseTimer = window.setTimeout(() => {
+    petHovered.value = false;
+    hoverCloseTimer = null;
+  }, 240);
+}
 
 const FLOOR_SIZE = 84;
 const PERCH_SIZE = 68;
@@ -854,6 +873,29 @@ watch(
   },
 );
 
+// 监听 PDCA 闭环进入 Check（双手机签收完成）或切到含巡检建议的看板 → 小稼主动开心冒泡提醒！
+watch(
+  () => pdca.cCount.value,
+  (next, prev) => {
+    if (next > (prev ?? 0) && isOpsPage.value && !state.open) {
+      action.value = 'happy';
+      customBubbleText.value = '🎉 双手机 1+1 已签收执行！点我立即进入 C 阶段复盘并沉淀 Playbook～';
+      bubbleVisible.value = true;
+    }
+  },
+);
+
+watch(
+  () => [route.path, pdca.suggestions.value.length] as const,
+  ([path]) => {
+    if (!isOpsPage.value || state.open) return;
+    const hit = pdca.suggestionForRoute(path);
+    if (hit) {
+      customBubbleText.value = `🔍 我在当前页发现「${hit.title}」，悬停我或点我发起 PDCA 闭环～`;
+    }
+  },
+);
+
 onMounted(() => {
   placeAndGuideInitial();
   startLifeSchedulers();
@@ -872,6 +914,7 @@ onBeforeUnmount(() => {
   if (routeSettleTimer) window.clearTimeout(routeSettleTimer);
   if (initialGuideTimer) window.clearTimeout(initialGuideTimer);
   if (clickTimer) window.clearTimeout(clickTimer);
+  if (hoverCloseTimer) window.clearTimeout(hoverCloseTimer);
   if (scrollRaf) window.cancelAnimationFrame(scrollRaf);
   window.removeEventListener('scroll', onScroll);
   window.removeEventListener('resize', syncPerchedPositionOnScroll);
@@ -908,7 +951,7 @@ onBeforeUnmount(() => {
 
       <div
         class="xj-pet-anchor"
-        :class="{ 'is-dragging': isDragging }"
+        :class="{ 'is-dragging': isDragging, 'has-pdca-ring': isOpsPage && petHovered }"
         :style="{
           width: `${petSize}px`,
           height: `${petSize}px`,
@@ -919,7 +962,32 @@ onBeforeUnmount(() => {
           '--xj-glow': persona.borderGlow,
         }"
         data-testid="xiaojia-peek"
+        @mouseenter="onPetEnter"
+        @mouseleave="onPetLeave"
       >
+        <!-- 方案三：小稼悬停 P / D / C / A 四枚微胶囊状态环（运营平台专属） -->
+        <Transition name="xj-cue-pop">
+          <div
+            v-if="isOpsPage && petHovered && !isDragging"
+            class="xj-pdca-halo"
+            data-testid="xiaojia-pdca-halo"
+            @mouseenter="onPetEnter"
+            @mouseleave="onPetLeave"
+          >
+            <button type="button" class="xj-halo-pill is-p" @click.stop="pdca.openPdcaInXiaoJia('p')">
+              P 巡检<b v-if="pdca.pCount.value">{{ pdca.pCount.value }}</b>
+            </button>
+            <button type="button" class="xj-halo-pill is-d" @click.stop="pdca.openPdcaInXiaoJia('d')">
+              D 执行<b v-if="pdca.dCount.value">{{ pdca.dCount.value }}</b>
+            </button>
+            <button type="button" class="xj-halo-pill is-c" :class="{ pulse: pdca.cCount.value > 0 }" @click.stop="pdca.openPdcaInXiaoJia('c')">
+              C 复盘<b v-if="pdca.cCount.value">{{ pdca.cCount.value }}</b>
+            </button>
+            <button type="button" class="xj-halo-pill is-a" @click.stop="pdca.openPdcaInXiaoJia('a')">
+              A 沉淀<b v-if="pdca.aCount.value">{{ pdca.aCount.value }}</b>
+            </button>
+          </div>
+        </Transition>
         <!-- Exclusive 3D Micro-Habitat Stage with 120Hz GPU Micro-Motions -->
         <XiaoJiaHabitatStage :habitat="activeHabitat" :visible="showHabitat" />
 
@@ -1225,6 +1293,55 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   box-shadow: 0 4px 10px -4px var(--xj-glow, rgba(255, 149, 0, 0.5));
   transition: transform 0.18s cubic-bezier(0.22, 1.4, 0.36, 1), filter 0.18s ease;
+}
+
+/* 方案三：小稼悬停 P / D / C / A 四枚液态玻璃微胶囊状态环 */
+.xj-pdca-halo {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 5px;
+  padding: 6px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+  z-index: 25;
+  pointer-events: auto;
+}
+.xj-halo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 999px;
+  padding: 4px 9px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1e293b;
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.xj-halo-pill b {
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  background: rgba(15, 23, 42, 0.08);
+}
+.xj-halo-pill.is-p:hover { background: #2563eb; color: #fff; }
+.xj-halo-pill.is-d:hover { background: #ea580c; color: #fff; }
+.xj-halo-pill.is-c:hover { background: #16a34a; color: #fff; }
+.xj-halo-pill.is-a:hover { background: #7c3aed; color: #fff; }
+.xj-halo-pill:hover b { background: rgba(255, 255, 255, 0.25); color: #fff; }
+.xj-halo-pill.is-c.pulse {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.24);
 }
 .xj-cloud-cta:hover {
   transform: scale(1.05);

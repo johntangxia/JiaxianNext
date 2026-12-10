@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus';
 import { agentName } from '../../agents/roster';
 import { loadSandboxDataset } from '../../agents/sandboxData';
 import { subscribeDeviceHub } from '../../agents/multiDeviceClient';
+import { useXiaoJia } from '../../assistant/useXiaoJia';
 import {
   acceptPatrolSuggestion,
   actPdcaLoop,
@@ -149,9 +150,18 @@ async function onCheckSim(loop: PdcaLoop, pass: boolean) {
 async function onAct(loop: PdcaLoop, decision: 'playbook' | 'next_cycle') {
   busyId.value = loop.id;
   const res = await actPdcaLoop(loop.id, decision);
-  if (res) room.value = res;
+  if (res) {
+    room.value = res;
+    if (decision === 'playbook') {
+      useXiaoJia().addMemory(
+        `PDCA 战果沉淀：《${loop.title}》（${loop.sourceLabel}）通过「${loop.planSummary}」，将${loop.metricLabel}从 ${loop.baselineValue} 提升至 ${loop.currentValue}，已固化为标准 Playbook。`,
+      );
+    }
+  }
   busyId.value = '';
-  ElMessage.success(decision === 'playbook' ? '已沉淀为标准运营 Playbook！' : `已开启第 ${loop.cycle + 1} 轮升级方案！`);
+  ElMessage.success(
+    decision === 'playbook' ? '已沉淀为标准 Playbook，并同步写入小稼长期记忆！' : `已开启第 ${loop.cycle + 1} 轮升级方案！`,
+  );
 }
 
 onMounted(async () => {

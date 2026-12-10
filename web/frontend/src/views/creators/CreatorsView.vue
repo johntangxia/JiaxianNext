@@ -11,8 +11,6 @@ import ConcentrationTab from "./ConcentrationTab.vue";
 import LadderTab from "./LadderTab.vue";
 import OverviewTab from "./OverviewTab.vue";
 import RankingTab from "./RankingTab.vue";
-import PdcaTriggerButton from "../../components/pdca/PdcaTriggerButton.vue";
-import type { PdcaCreateInput } from "../../agents/pdcaClient";
 
 const initializing = ref(true);
 const initError = ref<string | null>(null);
@@ -58,23 +56,6 @@ const shortcuts = computed(() =>
     },
   })),
 );
-
-const creatorsPdcaDraft = computed<PdcaCreateInput>(() => {
-  const tabLabel = tab.value === "concentration" ? "产出集中度" : tab.value === "ladder" ? "成长阶梯" : tab.value === "ranking" ? "创作者排行" : "总览与留存";
-  return {
-    sourcePage: "/creators",
-    sourceLabel: "创作者分析",
-    title: `创作者伯乐培育 PDCA（${tabLabel}）`,
-    signal: `创作者分析「${tabLabel}」（${range.value?.from ?? ""} ~ ${range.value?.to ?? ""}）提示腰部与新锐作者需定向扶持，降低头部依赖`,
-    primaryAgent: "delivery",
-    peerAgent: "quality",
-    planSummary: "小稼协调交付服务（1+1）与质量（1+1）开展一线潜力作者伯乐举荐、合规复核与首页授勋加权",
-    metricLabel: "新锐活跃创作者数",
-    baselineValue: 48,
-    targetValue: 60,
-    targetHint: "+25.0%",
-  };
-});
 </script>
 
 <template>
@@ -93,7 +74,6 @@ const creatorsPdcaDraft = computed<PdcaCreateInput>(() => {
             @update:model-value="onPicker"
           />
           <span class="muted">"创作者"指区间内至少发过一次帖的员工（合著内容每位作者都算一次发帖）</span>
-          <PdcaTriggerButton :draft="creatorsPdcaDraft" label="✨ 小稼发起伯乐培育 PDCA" style="margin-left:auto" />
         </div>
 
         <el-tabs v-model="tab">

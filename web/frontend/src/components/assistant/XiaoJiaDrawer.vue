@@ -8,8 +8,11 @@ import XiaoJiaAvatar from './XiaoJiaAvatar.vue';
 import XiaoJiaBrainPanel from './XiaoJiaBrainPanel.vue';
 import XiaoJiaTradeoffStudio from './XiaoJiaTradeoffStudio.vue';
 import XiaoJiaBackstageBriefing from './XiaoJiaBackstageBriefing.vue';
+import XiaoJiaPdcaPanel from './XiaoJiaPdcaPanel.vue';
+import { usePdcaHub } from '../../agents/usePdcaHub';
 
 const xj = useXiaoJia();
+const pdca = usePdcaHub();
 const { state, currentAvatar, currentProvider, pendingApprovalCount, connectors, isOpsPage, opsQuickPrompts } = xj;
 const route = useRoute();
 const router = useRouter();
@@ -41,6 +44,7 @@ const mainTabs = computed<Array<{ id: XiaoJiaTab; label: string; badge?: number 
   const base: Array<{ id: XiaoJiaTab; label: string; badge?: number }> = [
     { id: 'feed', label: '动态' },
     { id: 'chat', label: '对话' },
+    ...(isOpsPage.value ? [{ id: 'pdca' as XiaoJiaTab, label: '闭环', badge: pdca.totalAttention.value || undefined }] : []),
     { id: 'skills', label: '技能' },
   ];
   if (!state.expanded) {
@@ -281,6 +285,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                     </button>
                   </div>
                 </article>
+              </div>
+
+              <!-- 1.5 PDCA 闭环与定时巡检（运营平台专属：小稼全托管 P→D→C→A + 记忆沉淀） -->
+              <div v-else-if="state.activeTab === 'pdca'" class="xj-pane-scroll">
+                <XiaoJiaPdcaPanel />
               </div>
 
               <!-- 2. CHAT TAB (WorkBuddy pills + Muse 3-option decisions + Approval Card) -->

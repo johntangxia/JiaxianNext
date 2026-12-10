@@ -12,8 +12,6 @@ import { parseIsoDate, toIsoDate, type DateRange } from "../../utils/dateRange";
 import CompositeTable from "./CompositeTable.vue";
 import DistributionCompare from "./DistributionCompare.vue";
 import DomainTable from "./DomainTable.vue";
-import PdcaTriggerButton from "../../components/pdca/PdcaTriggerButton.vue";
-import { pickPeerAgent, resolveAgentIdByChannelName, type PdcaCreateInput } from "../../agents/pdcaClient";
 
 const router = useRouter();
 
@@ -70,35 +68,6 @@ function open(row: ChannelRow): void {
 }
 
 const data = computed(() => cockpit.data.value);
-const channelPdcaDraft = computed<PdcaCreateInput>(() => {
-  const rows = data.value?.domain ?? [];
-  const pvOf = (r: ChannelRow) => r.current.content?.pv ?? r.current.distribution.clicks;
-  const prevPvOf = (r: ChannelRow) => r.previous.content?.pv ?? r.previous.distribution.clicks;
-  const deltaOf = (r: ChannelRow) => {
-    const prev = prevPvOf(r);
-    return prev > 0 ? ((pvOf(r) - prev) / prev) * 100 : 0;
-  };
-  const weakest = [...rows].sort((a, b) => deltaOf(a) - deltaOf(b))[0];
-  const chName = weakest?.name ?? '半导体';
-  const primary = resolveAgentIdByChannelName(chName, 'semiconductor');
-  const peer = pickPeerAgent(primary);
-  const basePv = Math.round(weakest ? pvOf(weakest) : 1670);
-  const delta = weakest ? deltaOf(weakest) : null;
-  const deltaStr = delta != null ? `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}%` : '偏低';
-  return {
-    sourcePage: '/channels',
-    sourceLabel: '频道驾驶舱',
-    title: `${chName}频道流量复苏 PDCA`,
-    signal: `频道驾驶舱定位「${chName}」当前 PV ${basePv.toLocaleString('zh-CN')}（环比 ${deltaStr}），需发起跨频道联合引流`,
-    primaryAgent: primary,
-    peerAgent: peer,
-    planSummary: `小稼派单「${chName}」（1+1）完成自查并联动高重合兄弟频道挂热帖详情页互推位，目标拉升 +18%`,
-    metricLabel: `${chName} 窗口 PV`,
-    baselineValue: basePv,
-    targetValue: Math.round(basePv * 1.18),
-    targetHint: '+18.0%',
-  };
-});
 </script>
 
 <template>
@@ -117,7 +86,6 @@ const channelPdcaDraft = computed<PdcaCreateInput>(() => {
             @update:model-value="onPicker"
           />
           <span v-if="data" class="muted">环比对比 {{ data.previousFrom }} ~ {{ data.previousTo }}（上一个等长周期）</span>
-          <PdcaTriggerButton v-if="data" :draft="channelPdcaDraft" style="margin-left:auto" />
         </div>
 
         <AsyncBlock :loading="cockpit.loading.value" :error="cockpit.error.value" :empty="false">
