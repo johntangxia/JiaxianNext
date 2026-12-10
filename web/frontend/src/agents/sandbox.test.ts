@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import rawDataset from '../../public/agent-sandbox/channel-stats.json';
 import { BUILDINGS, STATIONS, TRAM_LOOP, buildRoute, buildTransitPlan, everyBuildingReachesPlaza, homePosition, plazaSlot, routeLength, WORLD } from './campusLayout';
-import { CHANNEL_AGENTS, DISTRICTS, XIAOJIA_ID, agentName } from './roster';
+import { ALL_AGENTS, CHANNEL_AGENTS, DISTRICTS, XIAOJIA_ID, agentName } from './roster';
+import { buildBroadcastTopics, buildOpeningGreeting } from './interiorBroadcasts';
 import { advanceRun, canAdvance, currentSnapshot, decideRun, downstreamOf, startRun } from './sandboxEngine';
 import { selectS1Cast, type SandboxDataset } from './sandboxData';
 import {
@@ -168,4 +169,22 @@ describe('扩展 5 大多智能体协同场景（S2 / S3 / S5 / S6 / S7）', () 
       expect(currentSnapshot(rejRun).done).toBe(true);
     });
   }
+});
+
+describe('全 27 个 Agent 室内电影字幕播报库', () => {
+  it('小稼 + 26 个频道均能生成真实数据开场白与 4 个可点选主题', () => {
+    const run = startRun(S1_DIAGNOSIS, data);
+    const snap = currentSnapshot(run);
+    expect(ALL_AGENTS).toHaveLength(27);
+    for (const agent of ALL_AGENTS) {
+      const greeting = buildOpeningGreeting(agent.id, snap, data);
+      expect(greeting.length).toBeGreaterThan(12);
+      const topics = buildBroadcastTopics(agent.id, snap, data);
+      expect(topics).toHaveLength(4);
+      for (const topic of topics) {
+        expect(topic.label.length).toBeGreaterThan(1);
+        expect(topic.text.length).toBeGreaterThan(10);
+      }
+    }
+  });
 });

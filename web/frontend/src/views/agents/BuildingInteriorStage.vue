@@ -17,6 +17,7 @@ import {
   type AgentEvent,
   type SandboxSnapshot,
 } from '../../agents/protocol';
+import { buildBroadcastTopics, buildOpeningGreeting, type BroadcastTopic } from '../../agents/interiorBroadcasts';
 import { formatNumber, formatPct, postHref, shortTitle, type SandboxDataset } from '../../agents/sandboxData';
 import AgentBadge from './AgentBadge.vue';
 import XiaoJiaAvatar from '../../components/assistant/XiaoJiaAvatar.vue';
@@ -83,58 +84,134 @@ const recentEvents = computed<AgentEvent[]>(() => {
   return props.snapshot.timeline.filter(e => ids.has(e.id)).slice(-3).reverse();
 });
 
-const liveReportText = ref('');
-const liveCheckInActive = ref(false);
-let checkInTimer: ReturnType<typeof setTimeout> | null = null;
+const topics = computed<BroadcastTopic[]>(() =>
+  buildBroadcastTopics(props.agentId, props.snapshot, props.dataset),
+);
 
-function clearCheckIn() {
-  if (checkInTimer) {
-    clearTimeout(checkInTimer);
-    checkInTimer = null;
+/* ---------------- 电影字幕流式播报 + 自动隐藏 + 可选中文语音 ---------------- */
+
+const subtitleFullText = ref('');
+const subtitleShownText = ref('');
+const subtitleTopicLabel = ref('');
+const subtitleVisible = ref(false);
+const isSpeaking = ref(false);
+const topicPickerOpen = ref(false);
+const voiceEnabled = ref(false);
+
+let typeTimer: ReturnType<typeof setInterval> | null = null;
+let hideTimer: ReturnType<typeof setTimeout> | null = null;
+
+const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+function cancelVoice() {
+  if (speechSupported) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // 忽略浏览器语音取消异常
+    }
   }
-  liveCheckInActive.value = false;
-  liveReportText.value = '';
 }
 
-watch(() => props.agentId, clearCheckIn);
-
-function triggerLiveReport() {
-  if (checkInTimer) clearTimeout(checkInTimer);
-  liveCheckInActive.value = true;
-  if (isXiaoJia.value) {
-    const activeCount = Object.values(props.snapshot.agents).filter(a => a.engaged && a.id !== XIAOJIA_ID).length;
-    const totalPv = props.dataset ? formatNumber(props.dataset.totals.pv) : '—';
-    const totalUv = props.dataset ? formatNumber(props.dataset.totals.uv) : '—';
-    liveReportText.value = `总控中枢实时汇报：全站累计 PV ${totalPv} / UV ${totalUv}，当前有 ${activeCount} 个频道子 Agent 正在协同，一切链路可审计、可追溯！`;
-  } else if (stat.value) {
-    const s = stat.value;
-    const trend = s.viewChangePct >= 0 ? `上升 ${s.viewChangePct.toFixed(1)}%` : `下降 ${Math.abs(s.viewChangePct).toFixed(1)}%`;
-    const postBit = topPost.value ? `；头号热帖《${shortTitle(topPost.value.title, 16)}》${formatNumber(topPost.value.views)} 浏览` : '';
-    liveReportText.value = `「${profile.value.name}」现场自查：近 4 天发文 ${s.late.posts} 篇，窗口浏览 ${formatNumber(s.late.views)}（环比${trend}）${postBit}。`;
-  } else if (props.agentId === 'ai-learning' && props.dataset) {
-    liveReportText.value = `「AI学习」现场汇报：当前运营 ${props.dataset.aiLearning.topics} 大专题与 ${props.dataset.aiLearning.resources} 项实战学习资源，全天候服务新老工程师！`;
-  } else if (props.dataset) {
-    liveReportText.value = `「${profile.value.name}」现场汇报：正在实时联动全站 ${props.dataset.totals.realStories} 篇真实内容与 ${formatNumber(props.dataset.totals.likes)} 次互动，随时待命响应协同！`;
-  } else {
-    liveReportText.value = `「${profile.value.name}」在岗待命，本频道数据流一切正常！`;
+function speakAloud(text: string) {
+  if (!voiceEnabled.value || !speechSupported) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'zh-CN';
+    utter.rate = 1.06;
+    const zhVoice = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith('zh'));
+    if (zhVoice) utter.voice = zhVoice;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // 忽略浏览器自动播放策略限制
   }
-  checkInTimer = setTimeout(() => {
-    liveCheckInActive.value = false;
-  }, 4200);
 }
+
+function stopBroadcast(hide = true) {
+  if (typeTimer) {
+    clearInterval(typeTimer);
+    typeTimer = null;
+  }
+  if (hideTimer) {
+    clearTimeout(hideTimer);
+    hideTimer = null;
+  }
+  cancelVoice();
+  isSpeaking.value = false;
+  if (hide) subtitleVisible.value = false;
+}
+
+function startBroadcast(text: string, topicLabel = '') {
+  stopBroadcast(false);
+  topicPickerOpen.value = false;
+  subtitleFullText.value = text;
+  subtitleShownText.value = '';
+  subtitleTopicLabel.value = topicLabel;
+  subtitleVisible.value = true;
+  isSpeaking.value = true;
+
+  speakAloud(text);
+
+  const chars = Array.from(text);
+  let cursor = 0;
+  typeTimer = setInterval(() => {
+    cursor += 1;
+    subtitleShownText.value = chars.slice(0, cursor).join('');
+    if (cursor >= chars.length) {
+      if (typeTimer) {
+        clearInterval(typeTimer);
+        typeTimer = null;
+      }
+      // 播报完成后停留 2.8 秒供阅读，随后字幕优雅渐隐、动物恢复安静待命
+      hideTimer = setTimeout(() => {
+        subtitleVisible.value = false;
+        isSpeaking.value = false;
+        hideTimer = null;
+      }, 2800);
+    }
+  }, 34);
+}
+
+function playOpening() {
+  const greeting = buildOpeningGreeting(props.agentId, props.snapshot, props.dataset);
+  startBroadcast(greeting, '迎宾播报');
+}
+
+function selectTopic(topic: BroadcastTopic) {
+  startBroadcast(topic.text, topic.label);
+}
+
+function toggleTopicPicker() {
+  topicPickerOpen.value = !topicPickerOpen.value;
+}
+
+function toggleVoice() {
+  voiceEnabled.value = !voiceEnabled.value;
+  if (!voiceEnabled.value) {
+    cancelVoice();
+  } else if (subtitleVisible.value && subtitleFullText.value) {
+    speakAloud(subtitleFullText.value);
+  }
+}
+
+function onMascotClick() {
+  topicPickerOpen.value = !topicPickerOpen.value;
+}
+
+watch(
+  () => props.agentId,
+  () => {
+    topicPickerOpen.value = false;
+    playOpening();
+  },
+);
 
 const isPerforming = computed(() => {
   if (props.paused) return false;
-  if (liveCheckInActive.value) return true;
+  if (isSpeaking.value) return true;
   const st = state.value?.status;
   return st === 'working' || st === 'talking';
-});
-
-const speechBubbleText = computed(() => {
-  if (liveReportText.value) return liveReportText.value;
-  if (recentEvents.value[0]) return recentEvents.value[0].text;
-  if (isXiaoJia.value) return '欢迎来到练秋湖蛋形穹顶总控大厅！我负责统筹全部 26 个频道子 Agent 的派单、仲裁与审批流转。';
-  return state.value?.plan ? `当前状态：${state.value.plan}。点击下方「现场汇报」可让我立即播报本频道真实数据！` : '在岗值守中，实时监听本频道内容与流量动态。';
 });
 
 const communityHref = computed(() => {
@@ -156,10 +233,13 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') emit('close');
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown));
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown);
+  playOpening();
+});
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
-  if (checkInTimer) clearTimeout(checkInTimer);
+  stopBroadcast(true);
 });
 </script>
 
@@ -187,6 +267,16 @@ onBeforeUnmount(() => {
       </div>
       <div class="int-nav">
         <button
+          v-if="speechSupported"
+          type="button"
+          class="int-voice-btn"
+          :class="{ active: voiceEnabled }"
+          data-testid="int-voice-toggle"
+          :aria-pressed="voiceEnabled"
+          :title="voiceEnabled ? '已开启中文语音朗读（点击静音）' : '默认静音（点击开启中文语音朗读）'"
+          @click="toggleVoice"
+        >{{ voiceEnabled ? '🔊 朗读开' : '🔇 静音' }}</button>
+        <button
           v-if="prevSibling"
           type="button"
           class="int-nav-btn"
@@ -203,7 +293,7 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <!-- 上半区：2.5D 等距室内工位舞台 -->
+    <!-- 上半区：2.5D 等距室内工位舞台（零遮挡构图） -->
     <div class="int-scene">
       <img :src="interiorBgUrl" :alt="`${profile.name} 室内场景`" class="int-bg" draggable="false" />
       <div class="int-color-wash" aria-hidden="true" />
@@ -234,12 +324,8 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 中央工位主角展示 -->
+      <!-- 中央工位主角（点击动物直接呼出 4 个播报话题） -->
       <div class="int-mascot-spot" :class="{ 'is-away': isAway, 'is-performing': isPerforming }">
-        <div class="int-bubble" data-testid="int-speech-bubble">
-          <span>{{ speechBubbleText }}</span>
-        </div>
-
         <template v-if="isAway">
           <div class="int-away-sign">
             <span class="int-away-icon">🚃</span>
@@ -255,14 +341,71 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else>
-          <div class="int-podium" :class="{ 'is-hub': isXiaoJia }">
+          <button
+            type="button"
+            class="int-podium"
+            :class="{ 'is-hub': isXiaoJia }"
+            data-testid="int-mascot-btn"
+            :title="`点击 ${profile.name} 选择播报内容`"
+            @click="onMascotClick"
+          >
             <span v-if="isXiaoJia" class="int-hub-ring" aria-hidden="true" />
-            <XiaoJiaAvatar v-if="isXiaoJia" :size="112" :animated="isPerforming" />
-            <AgentBadge v-else :agent-id="agentId" :size="114" :theme="theme" :animated="isPerforming" />
-          </div>
+            <XiaoJiaAvatar v-if="isXiaoJia" :size="114" :animated="isPerforming" />
+            <AgentBadge v-else :agent-id="agentId" :size="118" :theme="theme" :animated="isPerforming" />
+          </button>
           <div class="int-floor-shadow" aria-hidden="true" />
         </template>
       </div>
+
+      <!-- 左下角轻巧唤醒按钮（字幕隐藏时零遮挡保留交互入口） -->
+      <button
+        v-if="!topicPickerOpen"
+        type="button"
+        class="int-wake-pill"
+        data-testid="int-topic-toggle"
+        @click="toggleTopicPicker"
+      >💬 选话题播报</button>
+
+      <!-- 4 个与当前 Agent 强相关的点选播报主题条 -->
+      <Transition name="int-fade">
+        <div
+          v-if="topicPickerOpen"
+          class="int-topic-picker"
+          data-testid="int-topic-picker"
+          role="group"
+          :aria-label="`选择 ${profile.name} 的播报主题`"
+        >
+          <span class="int-picker-hint">听「{{ profile.name }}」播报：</span>
+          <button
+            v-for="topic in topics"
+            :key="topic.id"
+            type="button"
+            class="int-topic-chip"
+            :data-testid="`int-topic-${topic.id}`"
+            @click="selectTopic(topic)"
+          >{{ topic.icon }} {{ topic.label }}</button>
+          <button type="button" class="int-picker-close" aria-label="收起话题" @click="topicPickerOpen = false">✕</button>
+        </div>
+      </Transition>
+
+      <!-- 底部电影级轻字幕条：打字机逐字播报，说完自动渐隐消失，绝不遮挡画面中央 -->
+      <Transition name="int-sub">
+        <div
+          v-if="subtitleVisible"
+          class="int-subtitle-bar"
+          data-testid="int-subtitle-bar"
+          role="status"
+          aria-live="polite"
+          title="点击可立即收起字幕"
+          @click="stopBroadcast(true)"
+        >
+          <span class="int-sub-speaker">
+            <i class="int-sub-dot" />
+            {{ profile.name }}<template v-if="subtitleTopicLabel"> · {{ subtitleTopicLabel }}</template>
+          </span>
+          <span class="int-sub-text">{{ subtitleShownText }}</span>
+        </div>
+      </Transition>
     </div>
 
     <!-- 下半区：Agent 实时大脑与频道实况工作台 -->
@@ -314,7 +457,7 @@ onBeforeUnmount(() => {
               <span>{{ ev.text }}</span>
             </button>
           </div>
-          <p v-else class="int-empty">本场演练尚未涉及该楼通信，可点击下方「现场汇报」主动对话。</p>
+          <p v-else class="int-empty">本场演练尚未涉及该楼通信，可点击动物或「选话题播报」听取实时数据。</p>
         </article>
       </div>
 
@@ -323,8 +466,8 @@ onBeforeUnmount(() => {
           type="button"
           class="int-action-primary"
           data-testid="int-live-report-btn"
-          @click="triggerLiveReport"
-        >💬 让它现场汇报一次</button>
+          @click="toggleTopicPicker"
+        >💬 选择话题播报</button>
         <RouterLink :to="communityHref" class="int-action-link">
           🔗 进入「{{ isXiaoJia ? '稼先社区' : profile.name }}」频道 ↗
         </RouterLink>
@@ -404,7 +547,23 @@ onBeforeUnmount(() => {
 .int-status-pill[data-status='working'],
 .int-status-pill[data-status='talking'] { background: #dcfce7; color: #15803d; }
 .int-status-pill[data-status='waiting'] { background: #fef3c7; color: #b45309; }
-.int-nav { display: flex; gap: 6px; }
+.int-nav { display: flex; align-items: center; gap: 6px; }
+.int-voice-btn {
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  padding: 4px 9px;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.int-voice-btn.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: rgba(37, 99, 235, 0.35);
+}
 .int-nav-btn {
   border: 1px solid rgba(15, 23, 42, 0.12);
   border-radius: 8px;
@@ -420,7 +579,7 @@ onBeforeUnmount(() => {
 
 .int-scene {
   position: relative;
-  min-height: 250px;
+  min-height: 270px;
   overflow: hidden;
   background: #dbeafe;
 }
@@ -440,15 +599,15 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--agent-color) 16%, transparent) 0%, transparent 56%),
-    linear-gradient(180deg, rgba(15, 23, 42, 0.12) 0%, rgba(15, 23, 42, 0.02) 45%, rgba(15, 23, 42, 0.28) 100%);
+    radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--agent-color) 14%, transparent) 0%, transparent 56%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.1) 0%, rgba(15, 23, 42, 0) 48%, rgba(15, 23, 42, 0.24) 100%);
   pointer-events: none;
 }
 
 .int-hud-wall {
   position: absolute;
-  top: 14px;
-  right: 16px;
+  top: 12px;
+  right: 14px;
   z-index: 3;
   padding: 9px 13px;
   border-radius: 13px;
@@ -474,10 +633,7 @@ onBeforeUnmount(() => {
   background: #22c55e;
   box-shadow: 0 0 8px #22c55e;
 }
-.int-hud-kpis {
-  display: flex;
-  gap: 14px;
-}
+.int-hud-kpis { display: flex; gap: 14px; }
 .int-hud-kpis span { display: block; font-size: 10px; color: #94a3b8; }
 .int-hud-kpis b { font-size: 14px; font-weight: 800; color: #fff; }
 .int-hud-kpis b.up { color: #4ade80; }
@@ -486,33 +642,24 @@ onBeforeUnmount(() => {
 .int-mascot-spot {
   position: absolute;
   left: 50%;
-  bottom: 18px;
+  bottom: 54px;
   z-index: 4;
   transform: translateX(-50%);
   display: grid;
   justify-items: center;
-  gap: 6px;
-  width: min(520px, 90%);
-}
-.int-bubble {
-  max-width: 460px;
-  padding: 8px 13px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(8px);
-  border: 1.5px solid color-mix(in srgb, var(--agent-color) 42%, #fff);
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.2);
-  font-size: 12px;
-  line-height: 1.5;
-  color: #1e293b;
-  text-align: center;
+  gap: 4px;
 }
 .int-podium {
   position: relative;
   display: grid;
   place-items: center;
   padding: 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.22s ease;
 }
+.int-podium:hover { transform: translateY(-4px) scale(1.04); }
 .int-podium.is-hub {
   padding: 10px;
   border-radius: 999px;
@@ -561,6 +708,136 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .int-ghost-avatar { opacity: 0.32; filter: grayscale(0.5); }
+
+/* 左下角零遮挡轻巧唤醒胶囊 */
+.int-wake-pill {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  z-index: 6;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.64);
+  backdrop-filter: blur(8px);
+  color: #f8fafc;
+  padding: 5px 12px;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.24);
+}
+.int-wake-pill:hover { background: rgba(15, 23, 42, 0.84); }
+
+/* 4 话题选择条（点击动物或左下角按钮浮出，选中后立刻收起） */
+.int-topic-picker {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 8;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: calc(100% - 28px);
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.34);
+}
+.int-picker-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+  padding-left: 4px;
+  white-space: nowrap;
+}
+.int-topic-chip {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+.int-topic-chip:hover {
+  background: var(--agent-color);
+  border-color: rgba(255, 255, 255, 0.6);
+  transform: translateY(-1px);
+}
+.int-picker-close {
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.int-picker-close:hover { color: #fff; }
+
+/* 底部电影级轻字幕条：贴底居中，绝不遮挡画面中央，说完自动渐隐 */
+.int-subtitle-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 7;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: min(760px, calc(100% - 140px));
+  padding: 7px 16px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.32);
+  color: #f8fafc;
+  font-size: 12.5px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.int-sub-speaker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 800;
+  color: #fde68a;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.int-sub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--agent-color);
+  box-shadow: 0 0 8px var(--agent-color);
+}
+.int-sub-text {
+  color: #f8fafc;
+  letter-spacing: 0.01em;
+}
+
+.int-sub-enter-active,
+.int-sub-leave-active,
+.int-fade-enter-active,
+.int-fade-leave-active {
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+.int-sub-enter-from,
+.int-sub-leave-to,
+.int-fade-enter-from,
+.int-fade-leave-to {
+  opacity: 0;
+  transform: translate(-50%, 8px);
+}
 
 .int-workbench {
   padding: 11px 14px 12px;
@@ -683,5 +960,6 @@ onBeforeUnmount(() => {
 
 @media (max-width: 960px) {
   .int-grid { grid-template-columns: 1fr; }
+  .int-subtitle-bar { max-width: calc(100% - 24px); }
 }
 </style>
