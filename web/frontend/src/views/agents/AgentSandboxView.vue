@@ -32,6 +32,7 @@ const replayIndex = ref<number | null>(null);
 const playing = ref(false);
 const busy = ref(false);
 const speed = ref<'slow' | 'normal' | 'fast'>('normal');
+const mapTheme = ref<'day' | 'dusk'>('day');
 const selected = ref<AgentId | null>(XIAOJIA_ID);
 const follow = ref(false);
 const tab = ref<'scene' | 'agent' | 'evidence'>('scene');
@@ -343,9 +344,10 @@ const isLink = (href?: string) => !!href && href.startsWith('/');
 
 const LEGEND = [
   { style: 'dispatch', label: '派单 / 广播 / 下发', color: '#2563eb' },
-  { style: 'consult', label: '子 Agent 互相咨询（虚线，抄送小稼）', color: '#7c3aed' },
+  { style: 'consult', label: '子 Agent 互相咨询（虚线，抄送小稼）', color: '#9333ea' },
+  { style: 'handoff', label: '跨街区乘橙红色环形小火车', color: '#ea580c' },
   { style: 'report', label: '汇报 / 回执', color: '#16a34a' },
-  { style: 'approval', label: '人工审批', color: '#c08a00' },
+  { style: 'approval', label: 'VIP 岛人工审批', color: '#d97706' },
 ] as const;
 
 function kindTone(event: AgentEvent): string {
@@ -387,6 +389,12 @@ function kindTone(event: AgentEvent): string {
             </small>
           </div>
           <div class="sb-map-tools">
+            <button
+              type="button"
+              class="sb-theme-btn"
+              data-testid="sb-theme-toggle"
+              @click="mapTheme = mapTheme === 'day' ? 'dusk' : 'day'"
+            >{{ mapTheme === 'day' ? '🌆 黄昏' : '☀️ 白天' }}</button>
             <button type="button" aria-label="缩小" @click="mapRef?.zoomBy(-1)">−</button>
             <button type="button" aria-label="放大" @click="mapRef?.zoomBy(1)">＋</button>
             <button type="button" @click="follow = false; mapRef?.resetView()">总览</button>
@@ -398,6 +406,7 @@ function kindTone(event: AgentEvent): string {
             ref="mapRef"
             :snapshot="snapshot"
             :selected="selected"
+            :theme="mapTheme"
             :follow="follow"
             :paused="userPaused"
             :animate="mapAnimate"
@@ -503,10 +512,13 @@ function kindTone(event: AgentEvent): string {
           <div v-if="selectedProfile && selectedState" class="sb-agent-card">
             <div class="sb-agent-id">
               <XiaoJiaAvatar v-if="selectedProfile.id === XIAOJIA_ID" :size="64" />
-              <AgentBadge v-else :agent-id="selectedProfile.id" :size="56" ring />
+              <AgentBadge v-else :agent-id="selectedProfile.id" :size="64" ring />
               <div>
                 <h2>{{ selectedProfile.name }}</h2>
-                <small>{{ selectedProfile.role === 'orchestrator' ? '总 Agent' : `${districtOf(selectedProfile.id)?.label ?? ''} · 频道子 Agent` }}</small>
+                <small>
+                  <template v-if="selectedProfile.role === 'orchestrator'">总 Agent · 练秋湖蛋形穹顶</template>
+                  <template v-else>{{ districtOf(selectedProfile.id)?.lianqiuZone }} · {{ selectedProfile.mascotTitle }}</template>
+                </small>
                 <span class="sb-agent-status" :data-status="selectedState.status">{{ AGENT_STATUS_LABELS[selectedState.status] }}</span>
               </div>
             </div>
@@ -654,7 +666,7 @@ function kindTone(event: AgentEvent): string {
 .sb-live-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2); }
 .sb-live-dot.replay { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2); }
 .sb-map-tools { display: flex; gap: 6px; }
-.sb-map { height: clamp(420px, calc(100vh - 360px), 580px); border-top: 1px solid rgba(15, 23, 42, 0.06); border-bottom: 1px solid rgba(15, 23, 42, 0.06); }
+.sb-map { width: 100%; aspect-ratio: 16 / 9; max-height: 620px; border-top: 1px solid rgba(15, 23, 42, 0.06); border-bottom: 1px solid rgba(15, 23, 42, 0.06); }
 .sb-transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; }
 .sandbox-page button:not(.sb-message):not(.sb-link):not([role='tab']) {
   border: 1px solid rgba(15, 23, 42, 0.12); border-radius: 10px; background: #fff; color: #1e293b;

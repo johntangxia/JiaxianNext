@@ -1,29 +1,33 @@
 /**
- * 稼先多智能体名册：小稼（总 Agent）+ 23 个领域频道子 Agent。
- * 子 Agent 直接使用频道名，形象为「频道主题色 + 图标」徽章。
+ * 稼先多智能体名册：小稼（总 Agent）+ 26 个频道子 Agent（23 领域频道 + 热点/视频/直播）。
+ * 子 Agent 直接使用频道名，形象为职责化身 3D 高清卡通吉祥物（/agent-sandbox/mascots/<id>.webp）。
  * 子 Agent 只在多智能体协同沙盘（/agent-sandbox）中出现。
  */
 
 export const XIAOJIA_ID = 'xiaojia' as const;
 
-export type DistrictId = 'ict' | 'cloud-ai' | 'device-auto' | 'energy-mfg' | 'service' | 'research';
+export type DistrictId = 'ict' | 'cloud-ai' | 'device-auto' | 'media' | 'energy-mfg' | 'service' | 'research';
 
 export interface District {
   id: DistrictId;
   label: string;
+  /** 对应的华为练秋湖研发中心街区 */
+  lianqiuZone: string;
+  stationId: string;
   tint: string;
 }
 
 export const DISTRICTS: readonly District[] = [
-  { id: 'ict', label: 'ICT 基础设施', tint: '#e6f0ff' },
-  { id: 'cloud-ai', label: '云与 AI', tint: '#efe9ff' },
-  { id: 'device-auto', label: '终端与汽车', tint: '#e5f7f4' },
-  { id: 'energy-mfg', label: '能源与制造', tint: '#fff3e2' },
-  { id: 'service', label: '服务与交付', tint: '#e9f6e6' },
-  { id: 'research', label: '战略与研究', tint: '#fbeaf1' },
+  { id: 'ict', label: 'ICT 基础设施', lianqiuZone: 'G 区城市街区', stationId: 'station-g', tint: '#e6f0ff' },
+  { id: 'cloud-ai', label: '云与 AI', lianqiuZone: 'D 区城市大学院落', stationId: 'station-d', tint: '#efe9ff' },
+  { id: 'device-auto', label: '终端与汽车', lianqiuZone: 'F 区广场小镇', stationId: 'station-f', tint: '#e5f7f4' },
+  { id: 'media', label: '内容传播中心', lianqiuZone: 'H 区演播广场', stationId: 'station-h', tint: '#ffeaf3' },
+  { id: 'energy-mfg', label: '能源与制造', lianqiuZone: 'E 区森林小镇', stationId: 'station-e', tint: '#fff3e2' },
+  { id: 'service', label: '服务与交付', lianqiuZone: 'C 区城市经典轴线', stationId: 'station-c', tint: '#e9f6e6' },
+  { id: 'research', label: '战略与研究', lianqiuZone: 'A 区山顶聚落', stationId: 'station-a', tint: '#fbeaf1' },
 ];
 
-/** 24×24 线性图标路径（stroke 绘制）。 */
+/** 24×24 线性图标路径（作为卡通图加载前的兜底）。 */
 export const AGENT_ICONS = {
   hub: 'M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
   cpu: 'M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
@@ -49,6 +53,9 @@ export const AGENT_ICONS = {
   badge: 'M12 3l2.4 1.8 3 .2.9 2.8 2.2 2-.9 2.9.9 2.8-2.2 2-.9 2.8-3 .2L12 21l-2.4-1.5-3-.2-.9-2.8-2.2-2 .9-2.8-.9-2.9 2.2-2 .9-2.8 3-.2zM9 12l2 2 4-4',
   flask: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.5 15h9',
   globe: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9M12 3c-2.5 2.5-3.5 5.5-3.5 9s1 6.5 3.5 9',
+  flame: 'M12 2c2 3.5 6 6.2 6 11a6 6 0 1 1-12 0c0-2.5 1.2-4.6 2.5-6.2.3 1.8 1.5 2.7 2.5 2.7C10.5 6.8 11 4.4 12 2z',
+  video: 'M3 7h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm14 3.5L22 7v10l-5-3.5z',
+  radio: 'M12 12a2 2 0 1 0 0 .01M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13',
 } as const;
 
 export type AgentIcon = keyof typeof AGENT_ICONS;
@@ -63,34 +70,39 @@ export interface ChannelAgent {
   district: DistrictId;
   color: string;
   icon: AgentIcon;
+  /** 吉祥物角色简称 */
+  mascotTitle: string;
   /** 职责一句话 */
   duty: string;
 }
 
 export const CHANNEL_AGENTS: readonly ChannelAgent[] = [
-  { id: 'compute', channelId: 102, name: '计算', district: 'ict', color: '#2563eb', icon: 'cpu', duty: '算力、昇腾与超节点内容运营' },
-  { id: 'storage', channelId: 106, name: '存储', district: 'ict', color: '#0891b2', icon: 'database', duty: '数据存储与 AI 数据湖内容运营' },
-  { id: 'datacom', channelId: 108, name: '数通', district: 'ict', color: '#4f46e5', icon: 'router', duty: '数据通信与智算网络内容运营' },
-  { id: 'optical', channelId: 109, name: '光', district: 'ict', color: '#0ea5e9', icon: 'fiber', duty: '光网络与全光联接内容运营' },
-  { id: 'wireless', channelId: 104, name: '无线', district: 'ict', color: '#0d9488', icon: 'antenna', duty: '5G-A 与无线网络内容运营' },
-  { id: 'core-net', channelId: 105, name: '云核', district: 'ict', color: '#6366f1', icon: 'coreNet', duty: '云核心网内容运营' },
-  { id: 'adn', channelId: 111, name: 'ADN', district: 'ict', color: '#7c3aed', icon: 'autoNet', duty: '自动驾驶网络内容运营' },
-  { id: 'cloud', channelId: 110, name: '华为云', district: 'cloud-ai', color: '#e11d48', icon: 'cloud', duty: '华为云与云服务内容运营' },
-  { id: 'ai-rd', channelId: 112, name: 'AI研发', district: 'cloud-ai', color: '#9333ea', icon: 'sparkle', duty: 'AI 研发工具与工程实践内容运营' },
-  { id: 'ai-learning', channelId: 101, name: 'AI学习', district: 'cloud-ai', color: '#c026d3', icon: 'cap', duty: 'AI 学习专题与资源运营' },
-  { id: 'terminal', channelId: 103, name: '终端', district: 'device-auto', color: '#0f766e', icon: 'phone', duty: '终端与鸿蒙生态内容运营' },
-  { id: 'automotive', channelId: 113, name: '智能汽车', district: 'device-auto', color: '#059669', icon: 'car', duty: '智能汽车与智驾内容运营' },
-  { id: 'semiconductor', channelId: 107, name: '半导体', district: 'device-auto', color: '#475569', icon: 'chip', duty: '芯片与半导体内容运营' },
-  { id: 'energy', channelId: 114, name: '能源', district: 'energy-mfg', color: '#ea580c', icon: 'bolt', duty: '数字能源与液冷内容运营' },
-  { id: 'manufacturing', channelId: 119, name: '制造', district: 'energy-mfg', color: '#b45309', icon: 'factory', duty: '智能制造内容运营' },
-  { id: 'supply-chain', channelId: 118, name: '供应链', district: 'energy-mfg', color: '#d97706', icon: 'boxes', duty: '供应链内容运营' },
-  { id: 'quality', channelId: 121, name: '质量', district: 'energy-mfg', color: '#ca8a04', icon: 'badge', duty: '质量与可靠性内容运营' },
-  { id: 'service-software', channelId: 115, name: '服务软件', district: 'service', color: '#16a34a', icon: 'code', duty: '服务软件内容运营' },
-  { id: 'delivery', channelId: 116, name: '交付服务', district: 'service', color: '#65a30d', icon: 'truck', duty: '交付与一线服务内容运营' },
-  { id: 'strategy', channelId: 117, name: '战略', district: 'research', color: '#be185d', icon: 'compass', duty: '战略洞察内容运营' },
-  { id: 'ip', channelId: 120, name: '知识产权', district: 'research', color: '#db2777', icon: 'shield', duty: '知识产权内容运营' },
-  { id: 'lab-2012', channelId: 122, name: '2012', district: 'research', color: '#a21caf', icon: 'flask', duty: '2012 实验室前沿研究内容运营' },
-  { id: 'overseas', channelId: 123, name: '海外研究所', district: 'research', color: '#e11d74', icon: 'globe', duty: '海外研究所内容运营' },
+  { id: 'compute', channelId: 102, name: '计算', district: 'ict', color: '#2563eb', icon: 'cpu', mascotTitle: '昇腾小机器人', duty: '算力、昇腾与超节点内容运营' },
+  { id: 'storage', channelId: 106, name: '存储', district: 'ict', color: '#0891b2', icon: 'database', mascotTitle: '硬盘小仓鼠', duty: '数据存储与 AI 数据湖内容运营' },
+  { id: 'datacom', channelId: 108, name: '数通', district: 'ict', color: '#4f46e5', icon: 'router', mascotTitle: '光纤小章鱼', duty: '数据通信与智算网络内容运营' },
+  { id: 'optical', channelId: 109, name: '光', district: 'ict', color: '#0ea5e9', icon: 'fiber', mascotTitle: '水晶小水母', duty: '光网络与全光联接内容运营' },
+  { id: 'wireless', channelId: 104, name: '无线', district: 'ict', color: '#0d9488', icon: 'antenna', mascotTitle: '5G-A 小长颈鹿', duty: '5G-A 与无线网络内容运营' },
+  { id: 'core-net', channelId: 105, name: '云核', district: 'ict', color: '#6366f1', icon: 'coreNet', mascotTitle: '调度云朵精灵', duty: '云核心网内容运营' },
+  { id: 'adn', channelId: 111, name: 'ADN', district: 'ict', color: '#7c3aed', icon: 'autoNet', mascotTitle: '雷达小猫头鹰', duty: '自动驾驶网络内容运营' },
+  { id: 'cloud', channelId: 110, name: '华为云', district: 'cloud-ai', color: '#e11d48', icon: 'cloud', mascotTitle: '宇航小考拉', duty: '华为云与云服务内容运营' },
+  { id: 'ai-rd', channelId: 112, name: 'AI研发', district: 'cloud-ai', color: '#9333ea', icon: 'sparkle', mascotTitle: '神经网络小狐狸', duty: 'AI 研发工具与工程实践内容运营' },
+  { id: 'ai-learning', channelId: 101, name: 'AI学习', district: 'cloud-ai', color: '#c026d3', icon: 'cap', mascotTitle: '学士小企鹅', duty: 'AI 学习专题与资源运营' },
+  { id: 'terminal', channelId: 103, name: '终端', district: 'device-auto', color: '#0f766e', icon: 'phone', mascotTitle: '三折叠小熊猫', duty: '终端与鸿蒙生态内容运营' },
+  { id: 'automotive', channelId: 113, name: '智能汽车', district: 'device-auto', color: '#059669', icon: 'car', mascotTitle: '智驾 Q 版小车', duty: '智能汽车与智驾内容运营' },
+  { id: 'semiconductor', channelId: 107, name: '半导体', district: 'device-auto', color: '#475569', icon: 'chip', mascotTitle: '晶圆小白熊', duty: '芯片与半导体内容运营' },
+  { id: 'trending', channelId: 3, name: '热点', district: 'media', color: '#f43f5e', icon: 'flame', mascotTitle: '火焰小凤凰', duty: '全站热榜选题追踪与爆款话题放大' },
+  { id: 'videos', channelId: 5, name: '视频', district: 'media', color: '#8b5cf6', icon: 'video', mascotTitle: '导演小羊驼', duty: '硬核技术视频编排与高完播推荐' },
+  { id: 'live', channelId: 4, name: '直播', district: 'media', color: '#ec4899', icon: 'radio', mascotTitle: '主播小海豹', duty: '专家直播预约、连麦与回放运营' },
+  { id: 'energy', channelId: 114, name: '能源', district: 'energy-mfg', color: '#ea580c', icon: 'bolt', mascotTitle: '光伏闪电小狮', duty: '数字能源与液冷内容运营' },
+  { id: 'manufacturing', channelId: 119, name: '制造', district: 'energy-mfg', color: '#b45309', icon: 'factory', mascotTitle: '机械臂小河狸', duty: '智能制造内容运营' },
+  { id: 'supply-chain', channelId: 118, name: '供应链', district: 'energy-mfg', color: '#d97706', icon: 'boxes', mascotTitle: '物流小袋鼠', duty: '供应链内容运营' },
+  { id: 'quality', channelId: 121, name: '质量', district: 'energy-mfg', color: '#ca8a04', icon: 'badge', mascotTitle: '侦探三花猫', duty: '质量与可靠性内容运营' },
+  { id: 'service-software', channelId: 115, name: '服务软件', district: 'service', color: '#16a34a', icon: 'code', mascotTitle: '极客小浣熊', duty: '服务软件内容运营' },
+  { id: 'delivery', channelId: 116, name: '交付服务', district: 'service', color: '#65a30d', icon: 'truck', mascotTitle: '一线小象', duty: '交付与一线服务内容运营' },
+  { id: 'strategy', channelId: 117, name: '战略', district: 'research', color: '#be185d', icon: 'compass', mascotTitle: '船长小海豚', duty: '战略洞察内容运营' },
+  { id: 'ip', channelId: 120, name: '知识产权', district: 'research', color: '#db2777', icon: 'shield', mascotTitle: '专利盾小龙', duty: '知识产权内容运营' },
+  { id: 'lab-2012', channelId: 122, name: '2012', district: 'research', color: '#a21caf', icon: 'flask', mascotTitle: '科学家小兔', duty: '2012 实验室前沿研究内容运营' },
+  { id: 'overseas', channelId: 123, name: '海外研究所', district: 'research', color: '#e11d74', icon: 'globe', mascotTitle: '环球小松鼠', duty: '海外研究所内容运营' },
 ];
 
 export type AgentId = typeof XIAOJIA_ID | string;
@@ -100,6 +112,8 @@ export interface AgentProfile {
   name: string;
   color: string;
   icon: AgentIcon;
+  mascotUrl?: string;
+  mascotTitle?: string;
   role: 'orchestrator' | 'channel';
   district?: DistrictId;
   duty: string;
@@ -112,7 +126,7 @@ export const XIAOJIA_PROFILE: AgentProfile = {
   color: '#ff7a1a',
   icon: 'hub',
   role: 'orchestrator',
-  duty: '总 Agent：派单、仲裁、汇总，管理全部频道子 Agent，写操作提交人工审批',
+  duty: '总 Agent：坐镇练秋湖畔蛋形穹顶中枢，派单、仲裁、汇总，写操作提交人工审批',
 };
 
 const channelProfiles: AgentProfile[] = CHANNEL_AGENTS.map(agent => ({
@@ -120,6 +134,8 @@ const channelProfiles: AgentProfile[] = CHANNEL_AGENTS.map(agent => ({
   name: agent.name,
   color: agent.color,
   icon: agent.icon,
+  mascotUrl: `/agent-sandbox/mascots/${agent.id}.webp`,
+  mascotTitle: agent.mascotTitle,
   role: 'channel',
   district: agent.district,
   duty: agent.duty,
@@ -149,8 +165,8 @@ export function districtOf(id: AgentId): District | undefined {
 
 /** 治理规则：沙盘「治理」面板与小稼说明共用。 */
 export const GOVERNANCE_RULES: readonly string[] = [
-  '小稼是总 Agent，可派单、广播、仲裁、召回任何子 Agent。',
-  '子 Agent 只读本频道数据，只对本频道事务负责。',
-  '子 Agent 之间可以咨询和交接，消息自动抄送小稼留痕。',
-  '跨频道动作必须经小稼批准；写操作（任务、草稿、告警）必须经人工审批。',
+  '小稼是总 Agent（常驻练秋湖蛋形穹顶），可派单、广播、仲裁、召回全部 26 个频道子 Agent。',
+  '子 Agent 各自常驻对应街区大楼，只读本频道数据，只对本频道事务负责。',
+  '子 Agent 之间可以咨询和交接（跨街区乘坐橙红色环形小火车），消息自动抄送小稼留痕。',
+  '跨频道动作必须经小稼批准；写操作（任务、草稿、告警）必须送达 VIP 岛经人工审批。',
 ];

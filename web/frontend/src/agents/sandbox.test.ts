@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import rawDataset from '../../public/agent-sandbox/channel-stats.json';
-import { BUILDINGS, ZONES, buildRoute, everyBuildingReachesPlaza, homePosition, plazaSlot, routeLength, WORLD } from './campusLayout';
+import { BUILDINGS, STATIONS, TRAM_LOOP, buildRoute, buildTransitPlan, everyBuildingReachesPlaza, homePosition, plazaSlot, routeLength, WORLD } from './campusLayout';
 import { CHANNEL_AGENTS, DISTRICTS, XIAOJIA_ID, agentName } from './roster';
 import { advanceRun, canAdvance, currentSnapshot, decideRun, downstreamOf, startRun } from './sandboxEngine';
 import { selectS1Cast, type SandboxDataset } from './sandboxData';
@@ -14,33 +14,40 @@ function runToEnd(run: ReturnType<typeof startRun>) {
 }
 
 describe('多智能体名册', () => {
-  it('小稼 + 23 个领域频道子 Agent，名称即频道名，分属 6 个片区', () => {
-    expect(CHANNEL_AGENTS).toHaveLength(23);
-    expect(new Set(CHANNEL_AGENTS.map(agent => agent.id)).size).toBe(23);
+  it('小稼 + 26 个频道子 Agent（含热点/视频/直播），分属 7 个练秋湖街区', () => {
+    expect(CHANNEL_AGENTS).toHaveLength(26);
+    expect(new Set(CHANNEL_AGENTS.map(agent => agent.id)).size).toBe(26);
     expect(agentName(XIAOJIA_ID)).toBe('小稼');
     expect(agentName('wireless')).toBe('无线');
+    expect(agentName('trending')).toBe('热点');
+    expect(agentName('videos')).toBe('视频');
+    expect(agentName('live')).toBe('直播');
     expect(new Set(CHANNEL_AGENTS.map(agent => agent.district))).toEqual(new Set(DISTRICTS.map(d => d.id)));
-    expect(CHANNEL_AGENTS.some(agent => ['following', 'recommended', 'trending', 'live', 'videos'].includes(agent.id))).toBe(false);
+    expect(CHANNEL_AGENTS.some(agent => ['following', 'recommended'].includes(agent.id))).toBe(false);
   });
 });
 
-describe('频道园区地图', () => {
-  it('每个子 Agent 都有一栋楼，楼都在片区与世界范围内', () => {
+describe('练秋湖 2.5D 园区地图', () => {
+  it('26 个子 Agent 各占一栋独立建筑，8 座小火车站分布在闭合环线上', () => {
     expect(BUILDINGS.map(b => b.id).sort()).toEqual(CHANNEL_AGENTS.map(a => a.id).sort());
+    expect(STATIONS).toHaveLength(8);
+    expect(TRAM_LOOP.length).toBeGreaterThanOrEqual(16);
     for (const building of BUILDINGS) {
-      const zone = ZONES.find(z => z.id === building.district)!;
-      expect(building.x).toBeGreaterThanOrEqual(zone.x);
-      expect(building.x + building.width).toBeLessThanOrEqual(zone.x + zone.width);
-      expect(building.streetY).toBeLessThanOrEqual(zone.y + zone.height);
-      expect(building.y + building.height).toBeLessThan(WORLD.height);
+      expect(building.x).toBeGreaterThanOrEqual(0);
+      expect(building.x + building.width).toBeLessThanOrEqual(WORLD.width);
+      expect(building.y).toBeGreaterThanOrEqual(0);
+      expect(building.y + building.height).toBeLessThanOrEqual(WORLD.height);
     }
   });
 
-  it('所有楼都能沿路网到达中心广场，路线长度合理', () => {
+  it('所有楼都能到达蛋形穹顶，跨街区协作自动规划乘坐小火车', () => {
     expect(everyBuildingReachesPlaza()).toBe(true);
+    const plan = buildTransitPlan(homePosition('lab-2012'), homePosition('compute'));
+    expect(plan.usesTram).toBe(true);
+    expect(plan.segments.some(s => s.mode === 'tram')).toBe(true);
     const route = buildRoute(homePosition('lab-2012'), homePosition('compute'));
-    expect(route.length).toBeGreaterThan(3);
-    expect(routeLength(route)).toBeGreaterThan(200);
+    expect(route.length).toBeGreaterThan(5);
+    expect(routeLength(route)).toBeGreaterThan(400);
     const [x, y] = plazaSlot(0, 6);
     expect(x).toBeGreaterThan(0);
     expect(y).toBeGreaterThan(0);
@@ -94,15 +101,15 @@ describe('S1 跨频道流量异常联合诊断', () => {
 });
 
 describe('S4 晨间全频道简报', () => {
-  it('一次广播 23 个子 Agent，23 份汇报，小稼汇总', () => {
+  it('一次广播 26 个子 Agent，26 份汇报，小稼汇总', () => {
     const run = startRun(S4_BRIEFING, data);
     runToEnd(run);
     const snapshot = currentSnapshot(run);
     expect(snapshot.done).toBe(true);
     const broadcast = snapshot.timeline.find(e => e.kind === 'broadcast')!;
-    expect(broadcast.to).toHaveLength(23);
+    expect(broadcast.to).toHaveLength(26);
     const reports = snapshot.timeline.filter(e => e.kind === 'report');
-    expect(new Set(reports.map(e => e.from)).size).toBe(23);
+    expect(new Set(reports.map(e => e.from)).size).toBe(26);
     const summary = snapshot.timeline.find(e => e.kind === 'summary')!;
     expect(summary.parentEventIds.length).toBeGreaterThanOrEqual(22);
     expect(snapshot.outputs[0]?.title).toBe('3 分钟晨报');

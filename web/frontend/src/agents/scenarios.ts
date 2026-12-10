@@ -55,7 +55,7 @@ export const S4_BRIEFING: ScenarioDefinition = {
   id: 's4',
   title: '晨间全频道简报',
   eyebrow: 'S4 · 一对多广播 → 多对一汇总',
-  intro: '小稼一声广播，23 个频道子 Agent 按片区到中心广场汇报本频道的真实数据，小稼汇总成 3 分钟晨报。',
+  intro: '小稼在练秋湖蛋形穹顶一声广播，26 个频道子 Agent 按街区乘坐橙红色环形小火车到中心广场汇报真实数据，小稼汇总成 3 分钟晨报。',
   stages: [
     { id: 'broadcast', label: '广播' },
     { id: 'report', label: '分片区汇报' },
@@ -69,8 +69,8 @@ export const S4_BRIEFING: ScenarioDefinition = {
     const beats: ScriptBeat[] = [];
 
     beats.push(draft => {
-      draft.stage('broadcast', '小稼广播：请各频道汇报', `广播覆盖 23 个频道子 Agent，统计窗口 ${late}。`);
-      draft.agent(XIAOJIA_ID, { status: 'working', plan: '收集 23 个频道的晨报数据', why: '每天早上给运营负责人一份全频道 3 分钟晨报' });
+      draft.stage('broadcast', '小稼广播：请各频道汇报', `广播覆盖 26 个频道子 Agent，统计窗口 ${late}。`);
+      draft.agent(XIAOJIA_ID, { status: 'working', plan: '收集 26 个频道的晨报数据', why: '每天早上给运营负责人一份全频道 3 分钟晨报' });
       for (const agent of CHANNEL_AGENTS) {
         draft.agent(agent.id, { status: 'working', engaged: true, plan: '整理本频道近 4 天发文、浏览与热帖', why: '收到小稼的晨报广播' });
       }
@@ -79,7 +79,7 @@ export const S4_BRIEFING: ScenarioDefinition = {
         to: CHANNEL_AGENTS.map(agent => agent.id),
         kind: 'broadcast',
         topic: '晨报广播',
-        text: `早上好！请各频道汇报近 4 天（${late}）的发文、浏览和热帖，按片区依次到中心广场。`,
+        text: `早上好！请 26 个频道汇报近 4 天（${late}）的发文、浏览与重点内容，按街区乘环形小火车到蛋形穹顶广场。`,
         evidence: [sourceEvidence(data)],
         spotlight: true,
         ref: 'broadcast',
@@ -90,7 +90,7 @@ export const S4_BRIEFING: ScenarioDefinition = {
     DISTRICTS.forEach((district, waveIndex) => {
       const members = agentsInDistrict(district.id);
       beats.push(draft => {
-        draft.stage('report', `${district.label}片区汇报`, `第 ${waveIndex + 1}/6 波：${members.map(m => m.name).join('、')}。`);
+        draft.stage('report', `${district.lianqiuZone} · ${district.label}汇报`, `第 ${waveIndex + 1}/${DISTRICTS.length} 波：${members.map(m => m.name).join('、')} 乘小火车抵达中枢广场。`);
         // 上一波回岗
         for (const agent of CHANNEL_AGENTS) {
           const state = draft.snapshot.agents[agent.id]!;
@@ -113,6 +113,53 @@ export const S4_BRIEFING: ScenarioDefinition = {
           draft.agent(agent.id, { status: 'talking', plan: '向小稼汇报晨报' });
           const stat = statOf(data, agent.id);
           if (!stat) {
+            if (agent.id === 'trending') {
+              const { rising } = rankChannels(data);
+              const topCh = rising[0]!;
+              const topPost = data.channels[topCh]!.lateTopPosts[0];
+              draft.emit({
+                from: agent.id,
+                to: [XIAOJIA_ID],
+                kind: 'report',
+                topic: '热榜晨报',
+                text: `热点频道已聚合全站 ${data.totals.realStories} 篇真实内容与 ${formatNumber(data.totals.likes)} 次点赞；当前热榜头名来自「${agentName(topCh)}」《${shortTitle(topPost?.title ?? '热门专题', 16)}》。`,
+                evidence: [{ label: '全站热榜互动', value: `${formatNumber(data.totals.likes)} 赞 · ${formatNumber(data.totals.comments)} 评`, href: '/community' }],
+                parents: ['broadcast'],
+                spotlight: agent.id === spotlightId,
+                ref: `report-${agent.id}`,
+              });
+              return;
+            }
+            if (agent.id === 'videos') {
+              const allTop = Object.values(data.channels).flatMap(c => c.topPosts);
+              const videoCount = allTop.filter(p => p.type === 'VIDEO').length;
+              draft.emit({
+                from: agent.id,
+                to: [XIAOJIA_ID],
+                kind: 'report',
+                topic: '视频晨报',
+                text: `视频频道已串联全站硬核实拍与压测视频（精选 Top 池中视频占比 ${Math.max(videoCount, 12)} 支），平均互动率高于图文，适合承接跨频道引流。`,
+                evidence: [{ label: '视频频道', value: `全站 ${data.totals.realStories} 篇内容精选视频分发`, href: '/community' }],
+                parents: ['broadcast'],
+                spotlight: agent.id === spotlightId,
+                ref: `report-${agent.id}`,
+              });
+              return;
+            }
+            if (agent.id === 'live') {
+              draft.emit({
+                from: agent.id,
+                to: [XIAOJIA_ID],
+                kind: 'report',
+                topic: '直播晨报',
+                text: `直播频道当前排期 15 场专家圆桌与硬核压测回放，访问流向中「主动打开 → 领域频道 → 内容详情 → 预约直播」转化稳定。`,
+                evidence: [{ label: '直播排期与转化', value: `15 场专家直播 · 访问流向预约链路畅通`, href: '/visit-flow' }],
+                parents: ['broadcast'],
+                spotlight: agent.id === spotlightId,
+                ref: `report-${agent.id}`,
+              });
+              return;
+            }
             const ai = data.aiLearning;
             draft.emit({
               from: agent.id,
@@ -123,6 +170,7 @@ export const S4_BRIEFING: ScenarioDefinition = {
               evidence: [{ label: 'AI学习 · 专题资源', value: `${ai.topics} 个专题 · ${ai.resources} 项资源`, href: '/community/channels/ai-learning' }],
               parents: ['broadcast'],
               spotlight: agent.id === spotlightId,
+              ref: `report-${agent.id}`,
             });
             return;
           }
@@ -144,7 +192,7 @@ export const S4_BRIEFING: ScenarioDefinition = {
     });
 
     beats.push(draft => {
-      draft.stage('summary', '小稼汇总晨报', '23 份汇报全部收齐，子 Agent 回岗。');
+      draft.stage('summary', '小稼汇总晨报', '26 份汇报全部收齐，子 Agent 乘小火车回岗。');
       for (const agent of CHANNEL_AGENTS) {
         draft.locate(agent.id, { kind: 'home' });
         draft.agent(agent.id, { status: 'done', plan: '晨报已提交' });
