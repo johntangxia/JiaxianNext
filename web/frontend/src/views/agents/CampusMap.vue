@@ -480,49 +480,24 @@ function drawAmbientWater(now: number) {
   const isDusk = props.theme === 'dusk';
   const t = reducedMotion ? 0 : now * 0.001;
 
-  // 1. 湖水微澜与日光/晚霞波光粼粼
-  ctx.save();
-  ctx.lineCap = 'round';
-  for (const g of WATER_GLINTS) {
-    const wave = Math.sin(t * g.speed + g.phase);
-    const alpha = isDusk ? 0.28 + 0.42 * (0.5 + 0.5 * wave) : 0.14 + 0.22 * (0.5 + 0.5 * wave);
-    const dx = Math.cos(t * 0.45 + g.phase) * 7;
-    const dy = Math.sin(t * 0.35 + g.phase) * 1.6;
-    ctx.strokeStyle = isDusk
-      ? `rgba(254, 243, 199, ${alpha.toFixed(3)})`
-      : `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
-    ctx.lineWidth = isDusk ? 2.1 : 1.6;
-    ctx.beginPath();
-    ctx.moveTo(g.x + dx - g.len / 2, g.y + dy);
-    ctx.quadraticCurveTo(g.x + dx, g.y + dy - 1.6, g.x + dx + g.len / 2, g.y + dy);
-    ctx.stroke();
-
-    // 黄昏/夜景模式：叠加细碎暖金与星光水花闪烁，营造「波光粼粼」效果
-    if (isDusk) {
-      const sparkle = Math.pow(0.5 + 0.5 * Math.sin(t * (2.2 + g.speed) + g.phase * 2.3), 3);
-      if (sparkle > 0.22) {
-        const sx = g.x + dx * 0.6 + Math.sin(g.phase * 5) * 16;
-        const sy = g.y + dy + Math.cos(g.phase * 4) * 10;
-        const r = 1.4 + sparkle * 2.4;
-        ctx.fillStyle = `rgba(255, 251, 235, ${(sparkle * 0.92).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.ellipse(sx, sy, r * 2.2, r * 0.65, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
+  // 1. 白天湖面柔和微澜（黄昏模式保持湖面静谧通透，不叠波光粼粼动效）
+  if (!isDusk) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const g of WATER_GLINTS) {
+      const wave = Math.sin(t * g.speed + g.phase);
+      const alpha = 0.14 + 0.22 * (0.5 + 0.5 * wave);
+      const dx = Math.cos(t * 0.45 + g.phase) * 7;
+      const dy = Math.sin(t * 0.35 + g.phase) * 1.6;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(g.x + dx - g.len / 2, g.y + dy);
+      ctx.quadraticCurveTo(g.x + dx, g.y + dy - 1.6, g.x + dx + g.len / 2, g.y + dy);
+      ctx.stroke();
     }
+    ctx.restore();
   }
-  // 夜景湖面柔和晚霞/月色水光漫反射（提亮湖面，确保晚上绝不发暗）
-  if (isDusk) {
-    const lakeSheen = ctx.createRadialGradient(670, 485, 30, 670, 485, 290);
-    lakeSheen.addColorStop(0, 'rgba(253, 224, 71, 0.16)');
-    lakeSheen.addColorStop(0.55, 'rgba(125, 211, 252, 0.12)');
-    lakeSheen.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = lakeSheen;
-    ctx.beginPath();
-    ctx.ellipse(670, 485, 295, 130, -0.06, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
 
   // 2. 湖中轻舟帆船（3 艘湖面帆船 + 1 艘 B 区水镇乌篷游船）
   const drawSailboat = (cx: number, cy: number, rx: number, ry: number, omega: number, phase: number, scale: number) => {
