@@ -104,6 +104,7 @@ class AgentHubController extends ChangeNotifier {
   String role = !kIsWeb && Platform.isIOS ? 'iphone' : 'android';
   String agentId = !kIsWeb && Platform.isIOS ? 'semiconductor' : 'compute';
   bool connected = false;
+  String? lastError;
   bool voiceEnabled = true; // 选项 2A：默认开启自动震动 + 神经语音播报
   bool keepAliveEnabled = true; // 演示期后台保活
   bool speaking = false;
@@ -246,6 +247,7 @@ class AgentHubController extends ChangeNotifier {
         final resp = await client.send(req).timeout(const Duration(seconds: 6));
         if (resp.statusCode != 200) throw Exception('HTTP ${resp.statusCode}');
         connected = true;
+        lastError = null;
         notifyListeners();
 
         _sseSub = resp.stream
@@ -261,14 +263,32 @@ class AgentHubController extends ChangeNotifier {
               _handleRoomUpdate(next);
             } catch (_) {}
           },
-          onError: (_) => _scheduleReconnect(),
+          onError: (Object err) {
+            lastError = _friendlyError(err);
+            _scheduleReconnect();
+          },
           onDone: _scheduleReconnect,
           cancelOnError: true,
         );
-      } catch (_) {
+      } catch (err) {
+        lastError = _friendlyError(err);
         _scheduleReconnect();
       }
     }();
+  }
+
+  String _friendlyError(Object err) {
+    final s = err.toString();
+    if (s.contains('errno = 65') || s.contains('No route to host') || s.contains('Operation not permitted')) {
+      return 'iOS 本地网络权限未开启：请打开 iPhone「设置 → 稼先社区 → 本地网络」开关，并确认与 Mac 连同一 Wi-Fi';
+    }
+    if (s.contains('TimeoutException')) {
+      return '连接 $macHost:5192 超时：请确认 iPhone 与 Mac 在同一 Wi-Fi（非蜂窝/访客网）';
+    }
+    if (s.contains('Connection refused')) {
+      return 'Mac 协同中枢（$macHost:5192）未响应，请确认中枢已启动';
+    }
+    return '连接异常（$macHost:5192）：${s.length > 72 ? '${s.substring(0, 72)}…' : s}';
   }
 
   void _scheduleReconnect() {

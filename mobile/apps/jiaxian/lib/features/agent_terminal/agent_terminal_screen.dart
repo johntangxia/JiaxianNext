@@ -297,6 +297,36 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // 若未连线且存在诊断原因，顶部展示清晰排查提示（如 iOS 本地网络权限开关）
+        if (!_hub.connected && _hub.lastError != null) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF7ED),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFFDBA74)),
+            ),
+            child: Row(
+              children: [
+                const Icon(CupertinoIcons.exclamationmark_triangle_fill, color: Color(0xFFEA580C), size: 16),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _hub.lastError!,
+                    style: const TextStyle(fontSize: 11.5, height: 1.4, color: Color(0xFF9A3412), fontWeight: FontWeight.w600),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _hub.reconnectNow,
+                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                  child: const Text('重试'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+
         // 三端在线态 + 演示期后台保活开关
         Wrap(
           spacing: 6,
