@@ -138,8 +138,13 @@ class _JiaxianAppState extends State<JiaxianApp> {
                             XiaoJiaPeekCompanion(
                               store: xj,
                               collapsedListenable: _globalDockCollapsed,
-                              onOpenWorkbench: ({String? initialPrompt}) =>
-                                  _openGlobalXiaoJia(xj, initialPrompt: initialPrompt),
+                              onOpenWorkbench: ({String? initialPrompt}) {
+                                if (initialPrompt == null && AgentHubController.instance.hasPendingCollab) {
+                                  _openAgentTerminal();
+                                  return;
+                                }
+                                _openGlobalXiaoJia(xj, initialPrompt: initialPrompt);
+                              },
                             ),
                             // 触点 3：收到 Mac 总控派单时，右下角悬浮小稼主动冒泡直达 1+1 工位
                             ListenableBuilder(

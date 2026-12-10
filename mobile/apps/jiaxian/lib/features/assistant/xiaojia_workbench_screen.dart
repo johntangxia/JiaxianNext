@@ -6,6 +6,7 @@ import '../../design/fluid_droplet_bar.dart';
 import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import '../agent_terminal/agent_hub_service.dart';
 import '../community/five_year_hub_screens.dart';
 import 'xiaojia_avatar.dart';
 import 'xiaojia_brain_views.dart';
@@ -154,28 +155,37 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                               ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      widget.store.nickname,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.2,
-                                      ),
-                                    ),
-                                    Text(
-                                      widget.store.currentProvider.displayName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        color: JiaxianColors.inkMuted,
-                                      ),
-                                    ),
-                                  ],
+                                child: ListenableBuilder(
+                                  listenable: AgentHubController.instance,
+                                  builder: (_, _) {
+                                    final hub = AgentHubController.instance;
+                                    final spec = hub.mySpec;
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          '${spec.name} Agent · ${spec.mascotTitle}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -0.2,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${hub.accountDisplayName} 的 1+1 搭档 · ${widget.store.currentProvider.displayName}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            color: JiaxianColors.inkMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ),
                               OpticalWaterRipple(

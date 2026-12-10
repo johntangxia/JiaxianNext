@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import '../agent_terminal/agent_hub_service.dart';
+import '../agent_terminal/agent_sprite_widget.dart';
 import 'xiaojia_models.dart';
 import 'xiaojia_pet_room.dart';
 import 'xiaojia_store.dart';
@@ -56,8 +58,9 @@ class XiaoJiaAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduce = LiquidGlassScope.shouldReduceMotion(context);
+    final hub = AgentHubController.instance;
     return ListenableBuilder(
-      listenable: store,
+      listenable: Listenable.merge([store, hub]),
       builder: (context, _) {
         final preset = presetOverride ?? store.currentAvatar;
         final action = _resolveAction(store.mood);
@@ -74,6 +77,20 @@ class XiaoJiaAvatar extends StatelessWidget {
               height: size,
               fit: BoxFit.cover,
             ),
+          );
+        } else if (presetOverride == null) {
+          // 手机端统一同步为当前登录账号绑定频道的「多智能体沙盘同款 4 姿势透明萌宠」
+          final spec = hub.mySpec;
+          final useStatic = reduce || _isFlutterWidgetTest;
+          final isExcited = hub.hasPendingCollab ||
+              hub.speaking ||
+              action == XiaoJiaAction.happy ||
+              action == XiaoJiaAction.run;
+          core = AgentSpriteAvatar(
+            assetPath: spec.spriteAsset,
+            size: size,
+            animated: !useStatic,
+            cycleMs: isExcited ? 1450 : 3200,
           );
         } else if (preset.assetPath != null) {
           final useStatic = reduce || _isFlutterWidgetTest;
