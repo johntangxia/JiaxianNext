@@ -224,6 +224,12 @@ class AgentHubController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 立即触发重连（用于 iOS 允许本地网络权限弹窗或锁屏唤醒后秒级恢复）
+  void reconnectNow() {
+    if (!_active) return;
+    _reconnectTimer?.cancel();
+    _connectSse();
+  }
   void _connectSse() {
     _reconnectTimer?.cancel();
     _sseSub?.cancel();

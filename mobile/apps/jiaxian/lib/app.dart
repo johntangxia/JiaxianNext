@@ -41,6 +41,7 @@ class _JiaxianAppState extends State<JiaxianApp> {
   late final ThemeData _theme = JiaxianTheme.buildTheme();
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   final ValueNotifier<bool> _globalDockCollapsed = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _hideGlobalXiaoJia = ValueNotifier<bool>(false);
   XiaoJiaStore? _ownedXiaoJia;
 
   @override
@@ -64,6 +65,7 @@ class _JiaxianAppState extends State<JiaxianApp> {
   @override
   void dispose() {
     _globalDockCollapsed.dispose();
+    _hideGlobalXiaoJia.dispose();
     _ownedXiaoJia?.dispose();
     super.dispose();
   }
@@ -71,11 +73,14 @@ class _JiaxianAppState extends State<JiaxianApp> {
   void _openAgentTerminal() {
     final nav = _navKey.currentState;
     if (nav == null) return;
-    nav.push(
-      CupertinoPageRoute<void>(
-        builder: (_) => const AgentTerminalScreen(),
-      ),
-    );
+    _hideGlobalXiaoJia.value = true;
+    nav
+        .push(
+          CupertinoPageRoute<void>(
+            builder: (_) => const AgentTerminalScreen(),
+          ),
+        )
+        .whenComplete(() => _hideGlobalXiaoJia.value = false);
   }
 
   void _openGlobalXiaoJia(XiaoJiaStore xj, {String? initialPrompt}) {
@@ -122,11 +127,16 @@ class _JiaxianAppState extends State<JiaxianApp> {
             children: [
               ?child,
               if (xj != null)
-                XiaoJiaPeekCompanion(
-                  store: xj,
-                  collapsedListenable: _globalDockCollapsed,
-                  onOpenWorkbench: ({String? initialPrompt}) =>
-                      _openGlobalXiaoJia(xj, initialPrompt: initialPrompt),
+                ValueListenableBuilder<bool>(
+                  valueListenable: AgentTerminalScreen.activeNotifier,
+                  builder: (_, hidden, __) => hidden
+                      ? const SizedBox.shrink()
+                      : XiaoJiaPeekCompanion(
+                          store: xj,
+                          collapsedListenable: _globalDockCollapsed,
+                          onOpenWorkbench: ({String? initialPrompt}) =>
+                              _openGlobalXiaoJia(xj, initialPrompt: initialPrompt),
+                        ),
                 ),
             ],
           );

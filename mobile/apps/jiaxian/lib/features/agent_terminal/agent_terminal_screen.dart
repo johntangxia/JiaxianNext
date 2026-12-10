@@ -11,17 +11,35 @@ import 'agent_sprite_widget.dart';
 class AgentTerminalScreen extends StatefulWidget {
   const AgentTerminalScreen({super.key});
 
+  static final ValueNotifier<bool> activeNotifier = ValueNotifier<bool>(false);
+
   @override
   State<AgentTerminalScreen> createState() => _AgentTerminalScreenState();
 }
 
-class _AgentTerminalScreenState extends State<AgentTerminalScreen> {
+class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsBindingObserver {
   final AgentHubController _hub = AgentHubController.instance;
 
   @override
   void initState() {
     super.initState();
+    AgentTerminalScreen.activeNotifier.value = true;
+    WidgetsBinding.instance.addObserver(this);
     _hub.startSession();
+  }
+
+  @override
+  void dispose() {
+    AgentTerminalScreen.activeNotifier.value = false;
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_hub.connected) {
+      _hub.reconnectNow();
+    }
   }
 
   Future<void> _openScanner() async {
@@ -103,10 +121,13 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> {
                 ),
                 const SizedBox(width: 5),
                 Flexible(
-                  child: Text(
-                    _hub.connected ? '已连线 Mac' : '重连 ${_hub.macHost}…',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w600),
+                  child: GestureDetector(
+                    onTap: _hub.connected ? null : _hub.reconnectNow,
+                    child: Text(
+                      _hub.connected ? '已连线 Mac' : '重连中（点重试）',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ),
               ],
@@ -171,7 +192,7 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> {
 
   Widget _buildStage(AgentChannelSpec spec, AgentChannelStat? stat) {
     return AspectRatio(
-      aspectRatio: 16 / 10,
+      aspectRatio: 16 / 9,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(22),
         child: Stack(
