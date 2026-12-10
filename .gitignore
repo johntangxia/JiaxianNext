@@ -34,3 +34,5 @@ build/
 *.log
 tmp/
 .env
+web/scripts/.tts-venv/
+web/scripts/.tts-cache/

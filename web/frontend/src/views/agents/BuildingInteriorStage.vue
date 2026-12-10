@@ -18,6 +18,7 @@ import {
   type SandboxSnapshot,
 } from '../../agents/protocol';
 import { buildBroadcastTopics, buildOpeningGreeting, type BroadcastTopic } from '../../agents/interiorBroadcasts';
+import { SandboxVoiceEngine, voiceCastingOf } from '../../agents/voiceEngine';
 import { formatNumber, formatPct, postHref, shortTitle, type SandboxDataset } from '../../agents/sandboxData';
 import AgentBadge from './AgentBadge.vue';
 import XiaoJiaAvatar from '../../components/assistant/XiaoJiaAvatar.vue';
@@ -88,7 +89,7 @@ const topics = computed<BroadcastTopic[]>(() =>
   buildBroadcastTopics(props.agentId, props.snapshot, props.dataset),
 );
 
-/* ---------------- 电影字幕流式播报 + 自动隐藏 + 可选中文语音 ---------------- */
+/* ---------------- 电影字幕流式播报 + 音画严格同步 + 多音色神经网络语音 ---------------- */
 
 const subtitleFullText = ref('');
 const subtitleShownText = ref('');
@@ -98,34 +99,25 @@ const isSpeaking = ref(false);
 const topicPickerOpen = ref(false);
 const voiceEnabled = ref(false);
 
+const voiceEngine = new SandboxVoiceEngine();
+const currentVoiceLabel = computed(() => voiceCastingOf(props.agentId).label);
+
 let typeTimer: ReturnType<typeof setInterval> | null = null;
 let hideTimer: ReturnType<typeof setTimeout> | null = null;
+let typingFinished = false;
+let audioFinished = true;
 
-const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+const speechSupported = typeof window !== 'undefined' && ('Audio' in window || 'speechSynthesis' in window);
 
-function cancelVoice() {
-  if (speechSupported) {
-    try {
-      window.speechSynthesis.cancel();
-    } catch {
-      // 忽略浏览器语音取消异常
-    }
-  }
-}
-
-function speakAloud(text: string) {
-  if (!voiceEnabled.value || !speechSupported) return;
-  try {
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'zh-CN';
-    utter.rate = 1.06;
-    const zhVoice = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith('zh'));
-    if (zhVoice) utter.voice = zhVoice;
-    window.speechSynthesis.speak(utter);
-  } catch {
-    // 忽略浏览器自动播放策略限制
-  }
+function tryScheduleAutoHide() {
+  if (!typingFinished || !audioFinished) return;
+  if (hideTimer) clearTimeout(hideTimer);
+  const dwellMs = voiceEnabled.value ? 1200 : 2800;
+  hideTimer = setTimeout(() => {
+    subtitleVisible.value = false;
+    isSpeaking.value = false;
+    hideTimer = null;
+  }, dwellMs);
 }
 
 function stopBroadcast(hide = true) {
@@ -137,7 +129,9 @@ function stopBroadcast(hide = true) {
     clearTimeout(hideTimer);
     hideTimer = null;
   }
-  cancelVoice();
+  voiceEngine.stop();
+  typingFinished = true;
+  audioFinished = true;
   isSpeaking.value = false;
   if (hide) subtitleVisible.value = false;
 }
@@ -150,8 +144,17 @@ function startBroadcast(text: string, topicLabel = '') {
   subtitleTopicLabel.value = topicLabel;
   subtitleVisible.value = true;
   isSpeaking.value = true;
+  typingFinished = false;
+  audioFinished = !voiceEnabled.value;
 
-  speakAloud(text);
+  if (voiceEnabled.value) {
+    void voiceEngine.speak(props.agentId, text, {
+      onEnd: () => {
+        audioFinished = true;
+        tryScheduleAutoHide();
+      },
+    });
+  }
 
   const chars = Array.from(text);
   let cursor = 0;
@@ -163,12 +166,8 @@ function startBroadcast(text: string, topicLabel = '') {
         clearInterval(typeTimer);
         typeTimer = null;
       }
-      // 播报完成后停留 2.8 秒供阅读，随后字幕优雅渐隐、动物恢复安静待命
-      hideTimer = setTimeout(() => {
-        subtitleVisible.value = false;
-        isSpeaking.value = false;
-        hideTimer = null;
-      }, 2800);
+      typingFinished = true;
+      tryScheduleAutoHide();
     }
   }, 34);
 }
@@ -189,9 +188,22 @@ function toggleTopicPicker() {
 function toggleVoice() {
   voiceEnabled.value = !voiceEnabled.value;
   if (!voiceEnabled.value) {
-    cancelVoice();
+    voiceEngine.stop();
+    audioFinished = true;
+    tryScheduleAutoHide();
   } else if (subtitleVisible.value && subtitleFullText.value) {
-    speakAloud(subtitleFullText.value);
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+    audioFinished = false;
+    isSpeaking.value = true;
+    void voiceEngine.speak(props.agentId, subtitleFullText.value, {
+      onEnd: () => {
+        audioFinished = true;
+        tryScheduleAutoHide();
+      },
+    });
   }
 }
 
@@ -273,9 +285,9 @@ onBeforeUnmount(() => {
           :class="{ active: voiceEnabled }"
           data-testid="int-voice-toggle"
           :aria-pressed="voiceEnabled"
-          :title="voiceEnabled ? '已开启中文语音朗读（点击静音）' : '默认静音（点击开启中文语音朗读）'"
+          :title="voiceEnabled ? `已开启神经网络语音（${currentVoiceLabel}），点击静音` : `默认静音，点击开启神经网络语音（${currentVoiceLabel}）`"
           @click="toggleVoice"
-        >{{ voiceEnabled ? '🔊 朗读开' : '🔇 静音' }}</button>
+        >{{ voiceEnabled ? `🔊 ${currentVoiceLabel.split(' · ')[0]}` : '🔇 静音' }}</button>
         <button
           v-if="prevSibling"
           type="button"
@@ -609,13 +621,19 @@ onBeforeUnmount(() => {
   top: 12px;
   right: 14px;
   z-index: 3;
-  padding: 9px 13px;
-  border-radius: 13px;
-  background: rgba(15, 23, 42, 0.72);
-  backdrop-filter: blur(8px);
-  border: 1px solid color-mix(in srgb, var(--agent-color) 55%, rgba(255, 255, 255, 0.25));
-  color: #f8fafc;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.26);
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.66) 0%,
+    color-mix(in srgb, var(--agent-color) 10%, rgba(255, 255, 255, 0.52)) 100%
+  );
+  backdrop-filter: blur(16px) saturate(1.45);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  color: #0f172a;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 8px 24px rgba(15, 23, 42, 0.12);
 }
 .int-hud-title {
   display: flex;
@@ -623,21 +641,37 @@ onBeforeUnmount(() => {
   gap: 6px;
   font-size: 11px;
   font-weight: 700;
-  color: #cbd5e1;
+  color: #475569;
   margin-bottom: 6px;
 }
 .int-hud-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #22c55e;
-  box-shadow: 0 0 8px #22c55e;
+  background: #16a34a;
+  box-shadow: 0 0 8px rgba(22, 163, 74, 0.65);
 }
 .int-hud-kpis { display: flex; gap: 14px; }
-.int-hud-kpis span { display: block; font-size: 10px; color: #94a3b8; }
-.int-hud-kpis b { font-size: 14px; font-weight: 800; color: #fff; }
-.int-hud-kpis b.up { color: #4ade80; }
-.int-hud-kpis b.down { color: #fb7185; }
+.int-hud-kpis span { display: block; font-size: 10px; color: #64748b; }
+.int-hud-kpis b { font-size: 14px; font-weight: 800; color: #0f172a; }
+.int-hud-kpis b.up { color: #15803d; }
+.int-hud-kpis b.down { color: #dc2626; }
+
+.interior-stage.is-dusk .int-hud-wall {
+  background: linear-gradient(
+    135deg,
+    rgba(15, 23, 42, 0.52) 0%,
+    color-mix(in srgb, var(--agent-color) 16%, rgba(15, 23, 42, 0.44)) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #f8fafc;
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.34);
+}
+.interior-stage.is-dusk .int-hud-title { color: #cbd5e1; }
+.interior-stage.is-dusk .int-hud-kpis span { color: #94a3b8; }
+.interior-stage.is-dusk .int-hud-kpis b { color: #fff; }
+.interior-stage.is-dusk .int-hud-kpis b.up { color: #4ade80; }
+.interior-stage.is-dusk .int-hud-kpis b.down { color: #fb7185; }
 
 .int-mascot-spot {
   position: absolute;
@@ -709,26 +743,33 @@ onBeforeUnmount(() => {
 }
 .int-ghost-avatar { opacity: 0.32; filter: grayscale(0.5); }
 
-/* 左下角零遮挡轻巧唤醒胶囊 */
+/* 左下角液态玻璃唤醒胶囊：融入浅色室内背景，黄昏自适应暗透玻璃 */
 .int-wake-pill {
   position: absolute;
   left: 14px;
   bottom: 12px;
   z-index: 6;
-  border: 1px solid rgba(255, 255, 255, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.78);
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.64);
-  backdrop-filter: blur(8px);
-  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(14px) saturate(1.4);
+  color: #1e293b;
   padding: 5px 12px;
   font-size: 11.5px;
-  font-weight: 650;
+  font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 4px 14px rgba(15, 23, 42, 0.12);
 }
-.int-wake-pill:hover { background: rgba(15, 23, 42, 0.84); }
+.int-wake-pill:hover { background: rgba(255, 255, 255, 0.84); }
+.interior-stage.is-dusk .int-wake-pill {
+  background: rgba(15, 23, 42, 0.52);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #f8fafc;
+}
 
-/* 4 话题选择条（点击动物或左下角按钮浮出，选中后立刻收起） */
+/* 4 话题选择条：通透液态玻璃与室内自然融合，单行紧凑圆角 */
 .int-topic-picker {
   position: absolute;
   left: 50%;
@@ -741,48 +782,69 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   justify-content: center;
   max-width: calc(100% - 28px);
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.82);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.34);
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.7) 0%,
+    color-mix(in srgb, var(--agent-color) 10%, rgba(255, 255, 255, 0.58)) 100%
+  );
+  backdrop-filter: blur(18px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 28px rgba(15, 23, 42, 0.14);
 }
 .int-picker-hint {
   font-size: 11px;
-  font-weight: 700;
-  color: #cbd5e1;
-  padding-left: 4px;
+  font-weight: 750;
+  color: #475569;
+  padding-left: 2px;
   white-space: nowrap;
 }
 .int-topic-chip {
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid color-mix(in srgb, var(--agent-color) 24%, rgba(255, 255, 255, 0.72));
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.66);
+  color: #0f172a;
   padding: 4px 10px;
   font-size: 11.5px;
   font-weight: 650;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.18s ease, transform 0.18s ease;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
 }
 .int-topic-chip:hover {
   background: var(--agent-color);
-  border-color: rgba(255, 255, 255, 0.6);
+  color: #fff;
+  border-color: transparent;
   transform: translateY(-1px);
 }
 .int-picker-close {
   border: 0;
   background: transparent;
-  color: #94a3b8;
+  color: #64748b;
   font-size: 12px;
   padding: 2px 6px;
   cursor: pointer;
 }
-.int-picker-close:hover { color: #fff; }
+.int-picker-close:hover { color: #0f172a; }
 
-/* 底部电影级轻字幕条：贴底居中，绝不遮挡画面中央，说完自动渐隐 */
+.interior-stage.is-dusk .int-topic-picker {
+  background: rgba(15, 23, 42, 0.56);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 10px 28px rgba(2, 6, 23, 0.36);
+}
+.interior-stage.is-dusk .int-picker-hint { color: #cbd5e1; }
+.interior-stage.is-dusk .int-topic-chip {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #f8fafc;
+}
+.interior-stage.is-dusk .int-picker-close { color: #94a3b8; }
+.interior-stage.is-dusk .int-picker-close:hover { color: #fff; }
+
+/* 底部电影级轻字幕条：液态通透玻璃融入室内，说完自动渐隐 */
 .int-subtitle-bar {
   position: absolute;
   left: 50%;
@@ -794,12 +856,18 @@ onBeforeUnmount(() => {
   gap: 8px;
   max-width: min(760px, calc(100% - 140px));
   padding: 7px 16px;
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.78);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.32);
-  color: #f8fafc;
+  border-radius: 14px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.76) 0%,
+    color-mix(in srgb, var(--agent-color) 8%, rgba(255, 255, 255, 0.66)) 100%
+  );
+  backdrop-filter: blur(16px) saturate(1.45);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 8px 24px rgba(15, 23, 42, 0.14);
+  color: #0f172a;
   font-size: 12.5px;
   line-height: 1.5;
   cursor: pointer;
@@ -809,7 +877,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 5px;
   font-weight: 800;
-  color: #fde68a;
+  color: var(--agent-color);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -821,9 +889,16 @@ onBeforeUnmount(() => {
   box-shadow: 0 0 8px var(--agent-color);
 }
 .int-sub-text {
-  color: #f8fafc;
+  color: #1e293b;
   letter-spacing: 0.01em;
 }
+.interior-stage.is-dusk .int-subtitle-bar {
+  background: rgba(15, 23, 42, 0.62);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #f8fafc;
+}
+.interior-stage.is-dusk .int-sub-speaker { color: #fde68a; }
+.interior-stage.is-dusk .int-sub-text { color: #f8fafc; }
 
 .int-sub-enter-active,
 .int-sub-leave-active,
