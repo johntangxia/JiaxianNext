@@ -6,21 +6,35 @@ import type { AgentId } from './roster';
 
 export type DeviceRole = 'mac' | 'iphone' | 'android';
 
-export type MultiDevicePhase =
-  | 'idle'
-  | 'dispatched'
-  | 'self-checked'
-  | 'consulted'
-  | 'replied'
-  | 'pending-approval'
-  | 'approved'
-  | 'rejected'
-  | 'done';
+export type MultiDevicePhase = string;
 
 export interface DevicePresence {
   online: boolean;
   agentId: AgentId;
   autoPilot: boolean;
+}
+
+export interface MultiDeviceButton {
+  id: string;
+  label: string;
+  tone: 'primary' | 'warn' | 'ghost';
+}
+
+export interface MultiDevicePrompt {
+  title: string;
+  body: string;
+  notify?: boolean;
+  categoryId?: string;
+  buttons: MultiDeviceButton[];
+}
+
+export interface MultiDeviceScenarioMeta {
+  id: string;
+  label: string;
+  title: string;
+  desc: string;
+  iphoneAgent: AgentId;
+  androidAgent: AgentId;
 }
 
 export interface MultiDeviceMessage {
@@ -39,14 +53,17 @@ export interface MultiDeviceMessage {
 export interface MultiDeviceRoomState {
   seq: number;
   lanIp: string;
+  scenarioId: string;
+  scenarios: MultiDeviceScenarioMeta[];
   phase: MultiDevicePhase;
   iphoneChecked: boolean;
   androidChecked: boolean;
-  androidChoice: 'mutual' | 'move' | null;
+  androidChoice: string | null;
   decision: 'approved' | 'rejected' | null;
   iphoneAcked: boolean;
   androidAcked: boolean;
   devices: Record<DeviceRole, DevicePresence>;
+  prompts: Record<DeviceRole, MultiDevicePrompt>;
   messages: MultiDeviceMessage[];
 }
 

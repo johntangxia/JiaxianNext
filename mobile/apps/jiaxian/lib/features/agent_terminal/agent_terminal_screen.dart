@@ -88,7 +88,6 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
         final spec = _hub.mySpec;
         final stat = _hub.myStat;
         final room = _hub.room;
-        final phase = room?.phase ?? 'idle';
 
         return Scaffold(
           backgroundColor: const Color(0xFFF1F5F9),
@@ -157,7 +156,7 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
               builder: (context, constraints) {
                 final wide = constraints.maxWidth >= 680;
                 final stage = _buildStage(spec, stat);
-                final deck = _buildDeck(spec, room, phase);
+                final deck = _buildDeck(spec, room);
                 if (wide) {
                   // 华为 Mate XT 展开 / 横屏：左右双栏沉浸视界
                   return Padding(
@@ -292,8 +291,9 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
     );
   }
 
-  Widget _buildDeck(AgentChannelSpec spec, DeviceHubState? room, String phase) {
-    final peerName = agentDisplayName(_hub.peerAgentId);
+  Widget _buildDeck(AgentChannelSpec spec, DeviceHubState? room) {
+    final scenario = _hub.activeScenario;
+    final prompt = _hub.myPrompt;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -327,12 +327,24 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
           const SizedBox(height: 8),
         ],
 
-        // 三端在线态 + 演示期后台保活开关
+        // 三端在线态 + 当前场景徽章 + 演示期后台保活开关
         Wrap(
           spacing: 6,
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            if (scenario != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDBEAFE),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  scenario.label,
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF1D4ED8)),
+                ),
+              ),
             _presenceChip('💻 Mac 小稼', room?.macOnline ?? false),
             _presenceChip('🍎 iPhone ${agentDisplayName(room?.iphoneAgentId ?? 'semiconductor')}', room?.iphoneOnline ?? false),
             _presenceChip('🤖 Android ${agentDisplayName(room?.androidAgentId ?? 'compute')}', room?.androidOnline ?? false),
@@ -346,7 +358,7 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
         ),
         const SizedBox(height: 10),
 
-        // 实时交互操作卡片
+        // 实时交互操作卡片（数据驱动 L1-L5 全场景动态按钮）
         Container(
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
@@ -355,7 +367,7 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
             border: Border.all(color: spec.color.withValues(alpha: 0.25), width: 1.5),
             boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 16, offset: const Offset(0, 6))],
           ),
-          child: _buildPhaseContent(spec, phase, peerName, room),
+          child: _buildPromptCard(spec, prompt),
         ),
         const SizedBox(height: 12),
 
@@ -412,122 +424,58 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
     );
   }
 
-  Widget _buildPhaseContent(AgentChannelSpec spec, String phase, String peerName, DeviceHubState? room) {
-    switch (phase) {
-      case 'idle':
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('在岗值守中', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text(
-              '已开启原生系统通知与语音值守。Mac 总控（小稼）派单后，本机将立刻震动、响起神经网络语音并在系统消息中心弹出操作按钮。',
-              style: const TextStyle(fontSize: 12.5, height: 1.5, color: Color(0xFF475569)),
-            ),
-          ],
-        );
-      case 'dispatched':
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('📡 收到 Mac 小稼派单！', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 5),
-            Text(
-              _hub.myChecked
-                  ? '✅ 你已上报自查结果，等待另一台手机（$peerName）完成自查…'
-                  : '请基于 OpenGauss 真实快照完成「${spec.name}」自查并上报（也可在系统通知栏直接点按钮）。',
-              style: const TextStyle(fontSize: 12.5, height: 1.5, color: Color(0xFF475569)),
-            ),
-            if (!_hub.myChecked) ...[
-              const SizedBox(height: 10),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: spec.color, padding: const EdgeInsets.symmetric(vertical: 13)),
-                onPressed: _hub.sendSelfCheck,
-                child: Text('📊 上报「${spec.name}」真实自查', style: const TextStyle(fontWeight: FontWeight.w700)),
-              ),
-            ],
-          ],
-        );
-      case 'self-checked':
-        if (_hub.role == 'iphone') {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text('💬 跨端协同：咨询 Android', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 5),
-              Text('双机自查完毕！向 Android（$peerName）发起跨频道互推咨询（自动抄送 Mac 小稼）。', style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569))),
-              const SizedBox(height: 10),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: spec.color, padding: const EdgeInsets.symmetric(vertical: 13)),
-                onPressed: _hub.sendConsult,
-                child: Text('💬 向 Android（$peerName）发起互推咨询', style: const TextStyle(fontWeight: FontWeight.w700)),
-              ),
-            ],
-          );
-        }
-        return Text('⏳ 双机自查已完成，等待 iPhone（$peerName）发起跨频道咨询…', style: const TextStyle(fontSize: 13, color: Color(0xFF475569)));
-      case 'consulted':
-        if (_hub.role == 'android') {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('🤝 收到 iPhone（$peerName）跨端咨询', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 5),
-              const Text('你可以现场二选一回复——选「提议搬运」将触发 Mac 总控小稼介入仲裁！', style: TextStyle(fontSize: 12.5, color: Color(0xFF475569))),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: spec.color, padding: const EdgeInsets.symmetric(vertical: 12)),
-                      onPressed: () => _hub.sendAndroidReply('mutual'),
-                      child: const Text('🤝 同意互推', style: TextStyle(fontWeight: FontWeight.w700)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFFEA580C), padding: const EdgeInsets.symmetric(vertical: 12)),
-                      onPressed: () => _hub.sendAndroidReply('move'),
-                      child: const Text('📦 提议搬运', style: TextStyle(fontWeight: FontWeight.w700)),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          );
-        }
-        return Text('⏳ 咨询已发出并抄送 Mac 小稼，等待 Android（$peerName）回复…', style: const TextStyle(fontSize: 13, color: Color(0xFF475569)));
-      case 'replied':
-        return const Text('⚖️ 两台手机协商完毕，等待 Mac 总控小稼仲裁…', style: TextStyle(fontSize: 13, color: Color(0xFF475569)));
-      case 'pending-approval':
-        return const Text('🏛️ 小稼已提交 VIP 岛，等待运营负责人在 Mac 上拍板…', style: TextStyle(fontSize: 13, color: Color(0xFF475569)));
-      case 'approved':
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('🚀 VIP 岛已批准，下发执行！', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 5),
-            Text(
-              _hub.myAcked ? '✅ 你已发送执行回执，等待另一台手机确认…' : '联合方案已生效，请发送执行回执给 Mac 小稼。',
-              style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
-            ),
-            if (!_hub.myAcked) ...[
-              const SizedBox(height: 10),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: spec.color, padding: const EdgeInsets.symmetric(vertical: 13)),
-                onPressed: _hub.sendAck,
-                child: const Text('🫡 发送执行回执', style: TextStyle(fontWeight: FontWeight.w700)),
-              ),
-            ],
-          ],
-        );
-      default:
-        return Text(
-          room?.decision == 'rejected' ? '⏸️ 方案已暂缓，已安全回岗值守。' : '✅ 本次三端协同已全部闭环执行！',
-          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Color(0xFF15803D)),
-        );
+  Widget _buildPromptCard(AgentChannelSpec spec, DevicePrompt prompt) {
+    Color buttonColor(String tone) {
+      if (tone == 'warn') return const Color(0xFFEA580C);
+      if (tone == 'ghost') return const Color(0xFF475569);
+      return spec.color;
     }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(prompt.title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 5),
+        Text(
+          prompt.body,
+          style: const TextStyle(fontSize: 12.5, height: 1.5, color: Color(0xFF475569)),
+        ),
+        if (prompt.buttons.length == 1) ...[
+          const SizedBox(height: 10),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: buttonColor(prompt.buttons.first.tone),
+              padding: const EdgeInsets.symmetric(vertical: 13),
+            ),
+            onPressed: () => _hub.triggerStep(prompt.buttons.first.id),
+            child: Text(prompt.buttons.first.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ] else if (prompt.buttons.length > 1) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (var i = 0; i < prompt.buttons.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: buttonColor(prompt.buttons[i].tone),
+                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                    ),
+                    onPressed: () => _hub.triggerStep(prompt.buttons[i].id),
+                    child: Text(
+                      prompt.buttons[i].label,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ],
+    );
   }
 
   Widget _presenceChip(String label, bool online) {

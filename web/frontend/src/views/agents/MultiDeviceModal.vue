@@ -36,6 +36,15 @@ let lastMsgId = '';
 const iphoneAgent = computed(() => room.value?.devices.iphone.agentId ?? 'semiconductor');
 const androidAgent = computed(() => room.value?.devices.android.agentId ?? 'compute');
 const phase = computed(() => room.value?.phase ?? 'idle');
+const scenarioId = computed(() => room.value?.scenarioId ?? 'l1');
+const scenarios = computed(() => room.value?.scenarios ?? []);
+const activeScenario = computed(() => scenarios.value.find(s => s.id === scenarioId.value) ?? scenarios.value[0]);
+const macPrompt = computed(() => room.value?.prompts?.mac ?? null);
+const hasPendingPhoneAction = computed(() => {
+  const p = room.value?.prompts;
+  if (!p) return false;
+  return (p.iphone?.buttons?.length ?? 0) > 0 || (p.android?.buttons?.length ?? 0) > 0;
+});
 
 const baseOrigin = computed(() => {
   const ip = room.value?.lanIp || window.location.hostname || '127.0.0.1';
@@ -96,63 +105,32 @@ async function runAction(payload: Record<string, unknown>) {
   busy.value = false;
 }
 
-function macDispatch() {
-  const ipName = agentName(iphoneAgent.value);
-  const anName = agentName(androidAgent.value);
-  const ipStat = props.dataset?.channels[iphoneAgent.value];
-  const anStat = props.dataset?.channels[androidAgent.value];
-  const ipHint = ipStat ? `（窗口浏览 ${formatNumber(ipStat.late.views)}，${formatPct(ipStat.viewChangePct)}）` : '';
-  const anHint = anStat ? `（窗口浏览 ${formatNumber(anStat.late.views)}，${formatPct(anStat.viewChangePct)}）` : '';
-  void runAction({
-    action: 'mac_dispatch',
-    text: `Mac 总控小稼派单：请 iPhone（${ipName}${ipHint}）与 Android（${anName}${anHint}）立即各自开展本频道真实数据自查并汇报！`,
-  });
+function runMacStep(buttonId: string) {
+  if (scenarioId.value === 'l1' && buttonId === 'start') {
+    const ipName = agentName(iphoneAgent.value);
+    const anName = agentName(androidAgent.value);
+    const ipStat = props.dataset?.channels[iphoneAgent.value];
+    const anStat = props.dataset?.channels[androidAgent.value];
+    const ipHint = ipStat ? `（窗口浏览 ${formatNumber(ipStat.late.views)}，${formatPct(ipStat.viewChangePct)}）` : '';
+    const anHint = anStat ? `（窗口浏览 ${formatNumber(anStat.late.views)}，${formatPct(anStat.viewChangePct)}）` : '';
+    void runAction({
+      action: 'step',
+      device: 'mac',
+      buttonId,
+      text: `Mac 总控小稼派单：请 iPhone（${ipName}${ipHint}）与 Android（${anName}${anHint}）立即各自开展本频道真实数据自查并汇报！`,
+    });
+    return;
+  }
+  void runAction({ action: 'step', device: 'mac', buttonId });
+}
+
+function switchScenario(nextId: string) {
+  if (nextId === scenarioId.value) return;
+  void runAction({ action: 'switch_scenario', scenarioId: nextId });
 }
 
 function assistPhoneStep() {
-  if (!room.value) return;
-  if (phase.value === 'dispatched') {
-    if (!room.value.iphoneChecked) {
-      void runAction({
-        action: 'device_self_check',
-        device: 'iphone',
-        text: `「${agentName(iphoneAgent.value)}」（iPhone 代答）已完成自查，准备向 Android 发起互推咨询。`,
-      });
-      return;
-    }
-    if (!room.value.androidChecked) {
-      void runAction({
-        action: 'device_self_check',
-        device: 'android',
-        text: `「${agentName(androidAgent.value)}」（Android 代答）已完成自查，等待跨端协商。`,
-      });
-      return;
-    }
-  }
-  if (phase.value === 'self-checked') {
-    void runAction({
-      action: 'iphone_consult',
-      text: `呼叫 ${agentName(androidAgent.value)}：读者高度重合，能否在你的热帖详情页挂个互推入口？`,
-    });
-    return;
-  }
-  if (phase.value === 'consulted') {
-    void runAction({
-      action: 'android_reply',
-      choice: 'move',
-      text: `「${agentName(androidAgent.value)}」回复：建议把文章搬运发到我这边频道，曝光更大！`,
-    });
-    return;
-  }
-  if (phase.value === 'approved') {
-    if (!room.value.iphoneAcked) {
-      void runAction({ action: 'device_ack', device: 'iphone', text: `「${agentName(iphoneAgent.value)}」（iPhone）已收到审批，立即执行！` });
-      return;
-    }
-    if (!room.value.androidAcked) {
-      void runAction({ action: 'device_ack', device: 'android', text: `「${agentName(androidAgent.value)}」（Android）已收到审批，详情页互推已上线！` });
-    }
-  }
+  void runAction({ action: 'assist' });
 }
 
 function deviceBadge(d: DeviceRole): string {
@@ -174,6 +152,25 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
         <span class="md-dot" :class="{ on: connected }" />
         <b>{{ connected ? '局域网实时协同中枢已就绪' : '正在连接本地协同中枢…' }}</b>
         <small>同一 Wi-Fi 下，用 iPhone 和华为 Mate XT Android 手机扫码即可 3 秒直连</small>
+      </div>
+
+      <!-- 五大真机场景一键切换（自动同步双手机默认萌宠与建筑室） -->
+      <div v-if="scenarios.length" class="md-scenarios" data-testid="md-scenario-switcher">
+        <div class="md-scenario-pills">
+          <button
+            v-for="s in scenarios"
+            :key="s.id"
+            type="button"
+            class="md-sc-pill"
+            :class="{ active: s.id === scenarioId }"
+            :disabled="busy"
+            :data-testid="`md-sc-${s.id}`"
+            @click="switchScenario(s.id)"
+          >{{ s.label }}</button>
+        </div>
+        <p v-if="activeScenario" class="md-sc-desc">
+          <b>{{ activeScenario.title }}</b>：{{ activeScenario.desc }}
+        </p>
       </div>
 
       <!-- 双二维码认领区 -->
@@ -211,46 +208,28 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
       <div class="md-console">
         <div class="md-console-head">
           <strong>💻 Mac 总控（小稼）指挥台</strong>
-          <span class="md-phase">当前阶段：{{ phase }}</span>
+          <span class="md-phase">{{ activeScenario?.label ?? 'L1' }} · {{ phase }}</span>
+        </div>
+
+        <div v-if="macPrompt" class="md-prompt-box">
+          <b>{{ macPrompt.title }}</b>
+          <p>{{ macPrompt.body }}</p>
         </div>
 
         <div class="md-actions">
           <button
-            v-if="phase === 'idle' || phase === 'done'"
+            v-for="btn in macPrompt?.buttons ?? []"
+            :key="btn.id"
             type="button"
-            class="md-btn primary"
+            class="md-btn"
+            :class="btn.tone"
             :disabled="busy"
-            data-testid="md-dispatch-btn"
-            @click="macDispatch"
-          >📡 一键派单给 iPhone &amp; Android</button>
+            :data-testid="`md-step-${btn.id}`"
+            @click="runMacStep(btn.id)"
+          >{{ btn.label }}</button>
 
           <button
-            v-if="phase === 'replied'"
-            type="button"
-            class="md-btn primary"
-            :disabled="busy"
-            data-testid="md-arbitrate-btn"
-            @click="runAction({ action: 'mac_arbitrate' })"
-          >⚖️ 小稼仲裁并提交 VIP 岛审批</button>
-
-          <template v-if="phase === 'pending-approval'">
-            <button
-              type="button"
-              class="md-btn primary"
-              :disabled="busy"
-              data-testid="md-approve-btn"
-              @click="runAction({ action: 'mac_decide', decision: 'approved' })"
-            >✅ VIP 岛批准执行（推送双手机）</button>
-            <button
-              type="button"
-              class="md-btn ghost"
-              :disabled="busy"
-              @click="runAction({ action: 'mac_decide', decision: 'rejected' })"
-            >✕ 暂缓驳回</button>
-          </template>
-
-          <button
-            v-if="['dispatched', 'self-checked', 'consulted', 'approved'].includes(phase)"
+            v-if="hasPendingPhoneAction"
             type="button"
             class="md-btn warn"
             :disabled="busy"
@@ -264,7 +243,7 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
             class="md-btn ghost"
             :disabled="busy"
             @click="runAction({ action: 'reset' })"
-          >🔄 重置联机</button>
+          >🔄 重置当前场景</button>
         </div>
 
         <!-- 三端实时消息流 -->
@@ -292,6 +271,24 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
 .md-banner small { color: #64748b; }
 .md-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
 .md-dot.on { background: #22c55e; box-shadow: 0 0 8px rgba(34, 197, 94, 0.7); }
+
+.md-scenarios {
+  padding: 10px 12px; border-radius: 14px; background: #f8fafc;
+  border: 1px solid rgba(15, 23, 42, 0.08); display: grid; gap: 8px;
+}
+.md-scenario-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.md-sc-pill {
+  border: 1px solid rgba(15, 23, 42, 0.14); border-radius: 999px; padding: 6px 12px;
+  font-size: 12px; font-weight: 700; cursor: pointer; background: #fff; color: #334155;
+  transition: all 0.16s ease;
+}
+.md-sc-pill:hover { border-color: #0a6cff; color: #0a6cff; }
+.md-sc-pill.active { background: #0a6cff; color: #fff; border-color: #0a6cff; box-shadow: 0 4px 12px rgba(10, 108, 255, 0.24); }
+.md-sc-desc { margin: 0; font-size: 12px; color: #475569; line-height: 1.45; }
+.md-sc-desc b { color: #0f172a; }
+.md-prompt-box { padding: 8px 10px; border-radius: 10px; background: #f8fafc; border-left: 3px solid #0a6cff; }
+.md-prompt-box b { display: block; font-size: 12.5px; color: #0f172a; }
+.md-prompt-box p { margin: 3px 0 0; font-size: 12px; color: #475569; line-height: 1.45; }
 
 .md-qr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .md-card {

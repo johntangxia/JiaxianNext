@@ -40,8 +40,75 @@ class DeviceHubMessage {
       );
 }
 
+class DeviceActionButton {
+  const DeviceActionButton({
+    required this.id,
+    required this.label,
+    required this.tone,
+  });
+
+  final String id;
+  final String label;
+  final String tone;
+
+  factory DeviceActionButton.fromJson(Map<String, dynamic> j) => DeviceActionButton(
+        id: j['id'] as String? ?? '',
+        label: j['label'] as String? ?? '',
+        tone: j['tone'] as String? ?? 'primary',
+      );
+}
+
+class DevicePrompt {
+  const DevicePrompt({
+    required this.title,
+    required this.body,
+    required this.notify,
+    required this.categoryId,
+    required this.buttons,
+  });
+
+  final String title;
+  final String body;
+  final bool notify;
+  final String categoryId;
+  final List<DeviceActionButton> buttons;
+
+  factory DevicePrompt.fromJson(Map<String, dynamic> j) => DevicePrompt(
+        title: j['title'] as String? ?? '',
+        body: j['body'] as String? ?? '',
+        notify: j['notify'] == true,
+        categoryId: j['categoryId'] as String? ?? '',
+        buttons: (j['buttons'] as List<dynamic>? ?? const [])
+            .map((e) => DeviceActionButton.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class DeviceScenarioMeta {
+  const DeviceScenarioMeta({
+    required this.id,
+    required this.label,
+    required this.title,
+    required this.desc,
+  });
+
+  final String id;
+  final String label;
+  final String title;
+  final String desc;
+
+  factory DeviceScenarioMeta.fromJson(Map<String, dynamic> j) => DeviceScenarioMeta(
+        id: j['id'] as String? ?? 'l1',
+        label: j['label'] as String? ?? 'L1',
+        title: j['title'] as String? ?? '',
+        desc: j['desc'] as String? ?? '',
+      );
+}
+
 class DeviceHubState {
   const DeviceHubState({
+    required this.scenarioId,
+    required this.scenarios,
     required this.phase,
     required this.iphoneChecked,
     required this.androidChecked,
@@ -53,9 +120,12 @@ class DeviceHubState {
     required this.iphoneAgentId,
     required this.androidAgentId,
     required this.decision,
+    required this.prompts,
     required this.messages,
   });
 
+  final String scenarioId;
+  final List<DeviceScenarioMeta> scenarios;
   final String phase;
   final bool iphoneChecked;
   final bool androidChecked;
@@ -67,6 +137,7 @@ class DeviceHubState {
   final String iphoneAgentId;
   final String androidAgentId;
   final String? decision;
+  final Map<String, DevicePrompt> prompts;
   final List<DeviceHubMessage> messages;
 
   factory DeviceHubState.fromJson(Map<String, dynamic> j) {
@@ -77,7 +148,19 @@ class DeviceHubState {
     final msgs = (j['messages'] as List<dynamic>? ?? const [])
         .map((e) => DeviceHubMessage.fromJson(e as Map<String, dynamic>))
         .toList();
+    final scs = (j['scenarios'] as List<dynamic>? ?? const [])
+        .map((e) => DeviceScenarioMeta.fromJson(e as Map<String, dynamic>))
+        .toList();
+    final rawPrompts = j['prompts'] as Map<String, dynamic>? ?? const {};
+    final parsedPrompts = <String, DevicePrompt>{};
+    for (final entry in rawPrompts.entries) {
+      if (entry.value is Map<String, dynamic>) {
+        parsedPrompts[entry.key] = DevicePrompt.fromJson(entry.value as Map<String, dynamic>);
+      }
+    }
     return DeviceHubState(
+      scenarioId: j['scenarioId'] as String? ?? 'l1',
+      scenarios: scs,
       phase: j['phase'] as String? ?? 'idle',
       iphoneChecked: j['iphoneChecked'] == true,
       androidChecked: j['androidChecked'] == true,
@@ -89,6 +172,7 @@ class DeviceHubState {
       iphoneAgentId: ip['agentId'] as String? ?? 'semiconductor',
       androidAgentId: an['agentId'] as String? ?? 'compute',
       decision: j['decision'] as String?,
+      prompts: parsedPrompts,
       messages: msgs,
     );
   }
@@ -129,8 +213,26 @@ class AgentHubController extends ChangeNotifier {
   AgentChannelSpec get mySpec => channelSpecOf(agentId);
   AgentChannelStat? get myStat => stats[agentId];
   String get peerAgentId => role == 'iphone' ? (room?.androidAgentId ?? 'compute') : (room?.iphoneAgentId ?? 'semiconductor');
-  bool get myChecked => role == 'iphone' ? (room?.iphoneChecked ?? false) : (room?.androidChecked ?? false);
-  bool get myAcked => role == 'iphone' ? (room?.iphoneAcked ?? false) : (room?.androidAcked ?? false);
+  DeviceScenarioMeta? get activeScenario {
+    final r = room;
+    if (r == null || r.scenarios.isEmpty) return null;
+    for (final s in r.scenarios) {
+      if (s.id == r.scenarioId) return s;
+    }
+    return r.scenarios.first;
+  }
+
+  DevicePrompt get myPrompt {
+    final p = room?.prompts[role];
+    if (p != null) return p;
+    return const DevicePrompt(
+      title: '在岗值守中',
+      body: '已开启原生系统通知与语音值守。Mac 总控（小稼）或对端发起协同后，本机将立刻震动、响起神经网络语音并在系统消息中心弹出操作按钮。',
+      notify: false,
+      categoryId: '',
+      buttons: [],
+    );
+  }
 
   Future<void> ensureInitialized() async {
     if (_loaded) return;
@@ -323,47 +425,44 @@ class AgentHubController extends ChangeNotifier {
     return '呼叫 $peerName：我这边 $title 读者与你高度重合，能否在你的热帖详情页挂个互推入口帮我引流？';
   }
 
-  Future<void> sendSelfCheck() async {
-    final text = buildSelfCheckText();
-    await postAction({'action': 'device_self_check', 'device': role, 'text': text});
-    _speakAndShow(text);
+  Future<void> triggerStep(String buttonId) async {
+    final body = <String, dynamic>{
+      'action': 'step',
+      'device': role,
+      'buttonId': buttonId,
+    };
+    String? localSpeech;
+    if (buttonId == 'l1_check') {
+      localSpeech = buildSelfCheckText();
+      body['text'] = localSpeech;
+    } else if (buttonId == 'l1_consult') {
+      localSpeech = buildConsultText();
+      body['text'] = localSpeech;
+    }
+    final next = await postAction(body);
+    final spoken = localSpeech ?? (next != null && next.messages.isNotEmpty ? next.messages.last.text : null);
+    if (spoken != null && spoken.isNotEmpty) {
+      _speakAndShow(spoken);
+    }
   }
 
-  Future<void> sendConsult() async {
-    final text = buildConsultText();
-    await postAction({'action': 'iphone_consult', 'text': text});
-    _speakAndShow(text);
-  }
-
-  Future<void> sendAndroidReply(String choice) async {
-    final peerName = agentDisplayName(peerAgentId);
-    final text = choice == 'move'
-        ? '「${mySpec.name}」回复 $peerName：我可以帮你导流，但建议把你的硬核文章直接搬运发到「${mySpec.name}」频道，曝光会更大！'
-        : '「${mySpec.name}」回复 $peerName：完全支持！我今天就在头号热帖详情页挂上「$peerName」推荐链接，助你读者回流！';
-    await postAction({'action': 'android_reply', 'choice': choice, 'text': text});
-    _speakAndShow(text);
-  }
-
-  Future<void> sendAck() async {
-    final text = '「${mySpec.name}」已收到 VIP 岛审批指令，联合行动方案立即执行！';
-    await postAction({'action': 'device_ack', 'device': role, 'text': text});
-    _speakAndShow(text);
-  }
-
-  Future<void> postAction(Map<String, dynamic> body) async {
+  Future<DeviceHubState?> postAction(Map<String, dynamic> body) async {
     try {
-      await http
+      final res = await http
           .post(
             Uri.parse('http://$macHost:5192/action'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode(body),
           )
           .timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        return DeviceHubState.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+      }
     } catch (_) {}
+    return null;
   }
 
   void _handleRoomUpdate(DeviceHubState next) {
-    final prevPhase = room?.phase;
     room = next;
     final syncedAgent = role == 'iphone' ? next.iphoneAgentId : next.androidAgentId;
     if (syncedAgent.isNotEmpty && syncedAgent != agentId) {
@@ -384,9 +483,17 @@ class AgentHubController extends ChangeNotifier {
       }
     }
 
-    // 2. 阶段推进 → 推送 iOS / Android 原生可操作通知到系统消息中心
-    final key = '${next.phase}|${next.iphoneChecked}|${next.androidChecked}|${next.iphoneAcked}|${next.androidAcked}';
-    if (key == _lastNotifiedKey && prevPhase == next.phase) return;
+    // 2. 数据驱动原生系统通知：只要当前场景提示本机可操作，立刻向 iOS/Android 通知栏推送动态按钮
+    final prompt = next.prompts[role];
+    if (prompt == null || !prompt.notify || prompt.buttons.isEmpty) {
+      if (next.phase == 'idle' || next.phase == 'done') {
+        _lastNotifiedKey = '';
+      }
+      return;
+    }
+    final btnKey = prompt.buttons.map((b) => b.id).join(',');
+    final key = '${next.scenarioId}|${next.phase}|${prompt.categoryId}|$btnKey';
+    if (key == _lastNotifiedKey) return;
     _lastNotifiedKey = key;
 
     final payload = {
@@ -394,61 +501,25 @@ class AgentHubController extends ChangeNotifier {
       'selfCheckText': buildSelfCheckText(),
       'consultText': buildConsultText(),
     };
-
-    if (next.phase == 'dispatched' && !myChecked) {
-      unawaited(
-        AgentNotificationService.instance.showActionable(
-          id: 101,
-          title: '📡 小稼总控 · 三端派单（${mySpec.name}）',
-          body: '请立即基于真实快照完成「${mySpec.name}」自查并上报 Mac 总控。',
-          categoryId: kCatDispatch,
-          androidActions: const [
-            AndroidNotificationAction(kActionSelfCheck, '📊 上报真实自查', showsUserInterface: false, cancelNotification: true),
-          ],
-          payload: payload,
+    final androidActions = [
+      for (final b in prompt.buttons)
+        AndroidNotificationAction(
+          b.id,
+          b.label,
+          showsUserInterface: false,
+          cancelNotification: true,
         ),
-      );
-    } else if (next.phase == 'self-checked' && role == 'iphone') {
-      unawaited(
-        AgentNotificationService.instance.showActionable(
-          id: 102,
-          title: '💬 协同就绪 · 向 ${agentDisplayName(peerAgentId)} 发起咨询',
-          body: '双机自查已完成，点击下方按钮直接向 Android 发起互推咨询（自动抄送小稼）。',
-          categoryId: kCatSelfChecked,
-          androidActions: const [
-            AndroidNotificationAction(kActionConsult, '💬 发起互推咨询', showsUserInterface: false, cancelNotification: true),
-          ],
-          payload: payload,
-        ),
-      );
-    } else if (next.phase == 'consulted' && role == 'android') {
-      unawaited(
-        AgentNotificationService.instance.showActionable(
-          id: 103,
-          title: '🤝 来自 iPhone（${agentDisplayName(peerAgentId)}）的跨端咨询',
-          body: '请求在热帖详情页挂互推入口，请直接在通知栏二选一回复！',
-          categoryId: kCatConsulted,
-          androidActions: const [
-            AndroidNotificationAction(kActionReplyMutual, '🤝 同意互推', showsUserInterface: false, cancelNotification: true),
-            AndroidNotificationAction(kActionReplyMove, '📦 提议搬运', showsUserInterface: false, cancelNotification: true),
-          ],
-          payload: payload,
-        ),
-      );
-    } else if (next.phase == 'approved' && !myAcked) {
-      unawaited(
-        AgentNotificationService.instance.showActionable(
-          id: 104,
-          title: '🚀 VIP 岛已批准 · 下发执行（${mySpec.name}）',
-          body: '联合行动方案已生效，点击下方按钮立即向 Mac 小稼发送执行回执。',
-          categoryId: kCatApproved,
-          androidActions: const [
-            AndroidNotificationAction(kActionAck, '🫡 发送执行回执', showsUserInterface: false, cancelNotification: true),
-          ],
-          payload: payload,
-        ),
-      );
-    }
+    ];
+    unawaited(
+      AgentNotificationService.instance.showActionable(
+        id: 200 + (key.hashCode.abs() % 50),
+        title: prompt.title,
+        body: prompt.body,
+        categoryId: prompt.categoryId.isNotEmpty ? prompt.categoryId : 'jiaxian_ack',
+        androidActions: androidActions,
+        payload: payload,
+      ),
+    );
   }
 
   void _speakAndShow(String text) {

@@ -10,17 +10,6 @@ const String kPrefMacHost = 'agent_terminal_mac_host';
 const String kPrefDeviceRole = 'agent_terminal_role';
 const String kPrefAgentId = 'agent_terminal_agent_id';
 
-const String kActionSelfCheck = 'action_self_check';
-const String kActionConsult = 'action_consult';
-const String kActionReplyMutual = 'action_reply_mutual';
-const String kActionReplyMove = 'action_reply_move';
-const String kActionAck = 'action_ack';
-
-const String kCatDispatch = 'jiaxian_dispatch';
-const String kCatSelfChecked = 'jiaxian_self_checked';
-const String kCatConsulted = 'jiaxian_consulted';
-const String kCatApproved = 'jiaxian_approved';
-
 /// 后台静默处理系统通知栏按钮点击（不强制拉起 App，直接回传 Mac 协同中枢）。
 @pragma('vm:entry-point')
 Future<void> onBackgroundAgentNotification(NotificationResponse response) async {
@@ -45,28 +34,86 @@ class AgentNotificationService {
 
     final darwinCategories = <DarwinNotificationCategory>[
       DarwinNotificationCategory(
-        kCatDispatch,
+        'jiaxian_ack',
         actions: <DarwinNotificationAction>[
-          DarwinNotificationAction.plain(kActionSelfCheck, '📊 上报真实自查'),
+          DarwinNotificationAction.plain('ack', '🫡 发送执行回执'),
         ],
       ),
       DarwinNotificationCategory(
-        kCatSelfChecked,
+        'jiaxian_l1_check',
         actions: <DarwinNotificationAction>[
-          DarwinNotificationAction.plain(kActionConsult, '💬 向 Android 发起咨询'),
+          DarwinNotificationAction.plain('l1_check', '📊 上报真实自查'),
         ],
       ),
       DarwinNotificationCategory(
-        kCatConsulted,
+        'jiaxian_l1_consult',
         actions: <DarwinNotificationAction>[
-          DarwinNotificationAction.plain(kActionReplyMutual, '🤝 同意详情页互推'),
-          DarwinNotificationAction.plain(kActionReplyMove, '📦 提议搬运（触发仲裁）'),
+          DarwinNotificationAction.plain('l1_consult', '💬 发起互推咨询'),
         ],
       ),
       DarwinNotificationCategory(
-        kCatApproved,
+        'jiaxian_l1_reply',
         actions: <DarwinNotificationAction>[
-          DarwinNotificationAction.plain(kActionAck, '🫡 发送执行回执'),
+          DarwinNotificationAction.plain('l1_mutual', '🤝 同意互推'),
+          DarwinNotificationAction.plain('l1_move', '📦 提议搬运'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_l2_spot',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('l2_spot', '🔥 上报爆款苗头'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_l2_supply',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('l2_video', '🎬 授权实测视频'),
+          DarwinNotificationAction.plain('l2_live', '🎙️ 预约专家直播'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_l2_pack',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('l2_pack', '🚀 打包专题提交审批'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_l3_guard',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('l3_rewrite', '🛡️ 精准脱敏改写'),
+          DarwinNotificationAction.plain('l3_block', '⛔ 建议拦截下架'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_l3_apply',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('l3_apply', '✍️ 确认脱敏并报审'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_l4_pitch',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('l4_pitch', '⚡ 亮出车端算力诉求'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_l4_debate',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('l4_cloud', '❄️ 液冷云端蒸馏'),
+          DarwinNotificationAction.plain('l4_edge', '⚡ 轻量化端侧'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_l5_nom',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('l5_nominate', '🌟 举荐一线潜力作者'),
+        ],
+      ),
+      DarwinNotificationCategory(
+        'jiaxian_l5_audit',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('l5_pass', '✅ 核验通过授勋'),
+          DarwinNotificationAction.plain('l5_revise', '📝 退回补充脱敏'),
         ],
       ),
     ];
@@ -105,7 +152,7 @@ class AgentNotificationService {
     }
   }
 
-  /// 通知栏按钮点击 → 直接后台 HTTP POST 到 Mac 协同中枢。
+  /// 通知栏按钮点击 → 直接后台 HTTP POST 到 Mac 协同中枢（数据驱动 L1-L5 全场景通用）。
   static Future<void> handleActionResponse(NotificationResponse response) async {
     final actionId = response.actionId;
     if (actionId == null || actionId.isEmpty) return;
@@ -113,7 +160,6 @@ class AgentNotificationService {
     final prefs = await SharedPreferences.getInstance();
     final macHost = prefs.getString(kPrefMacHost) ?? '192.168.100.104';
     final role = prefs.getString(kPrefDeviceRole) ?? (Platform.isIOS ? 'iphone' : 'android');
-    final agentId = prefs.getString(kPrefAgentId) ?? (role == 'iphone' ? 'semiconductor' : 'compute');
 
     Map<String, dynamic>? payload;
     if (response.payload != null && response.payload!.isNotEmpty) {
@@ -121,36 +167,17 @@ class AgentNotificationService {
         payload = jsonDecode(response.payload!) as Map<String, dynamic>;
       } catch (_) {}
     }
-    final selfCheckText = payload?['selfCheckText'] as String? ?? '已从系统通知中心一键完成本频道真实快照自查并上报！';
-    final consultText = payload?['consultText'] as String? ?? '已从 iPhone 系统通知中心发起跨频道互推咨询（抄送 Mac 小稼）。';
-    final agentName = payload?['agentName'] as String? ?? agentId;
 
-    Map<String, dynamic>? body;
-    switch (actionId) {
-      case kActionSelfCheck:
-        body = {'action': 'device_self_check', 'device': role, 'text': selfCheckText};
-      case kActionConsult:
-        body = {'action': 'iphone_consult', 'text': consultText};
-      case kActionReplyMutual:
-        body = {
-          'action': 'android_reply',
-          'choice': 'mutual',
-          'text': '「$agentName」（从系统通知栏回复）：完全同意详情页互推，今天即刻上线推荐位！',
-        };
-      case kActionReplyMove:
-        body = {
-          'action': 'android_reply',
-          'choice': 'move',
-          'text': '「$agentName」（从系统通知栏回复）：建议把文章直接搬运发到我这边频道，曝光更大！',
-        };
-      case kActionAck:
-        body = {
-          'action': 'device_ack',
-          'device': role,
-          'text': '「$agentName」已从系统通知中心确认收到审批，立即启动执行！',
-        };
+    final body = <String, dynamic>{
+      'action': 'step',
+      'device': role,
+      'buttonId': actionId,
+    };
+    if (actionId == 'l1_check' && payload?['selfCheckText'] is String) {
+      body['text'] = payload!['selfCheckText'];
+    } else if (actionId == 'l1_consult' && payload?['consultText'] is String) {
+      body['text'] = payload!['consultText'];
     }
-    if (body == null) return;
 
     try {
       await http
