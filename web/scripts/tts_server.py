@@ -17,7 +17,7 @@ from pathlib import Path
 
 import edge_tts
 
-HOST = os.environ.get("TTS_HOST", "127.0.0.1")
+HOST = os.environ.get("TTS_HOST", "0.0.0.0")
 PORT = int(os.environ.get("TTS_PORT", "5191"))
 CACHE_DIR = Path(__file__).resolve().parent / ".tts-cache"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)

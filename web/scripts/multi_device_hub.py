@@ -17,7 +17,7 @@ import threading
 import time
 import urllib.parse
 
-HOST = os.environ.get("HUB_HOST", "127.0.0.1")
+HOST = os.environ.get("HUB_HOST", "0.0.0.0")
 PORT = int(os.environ.get("HUB_PORT", "5192"))
 
 

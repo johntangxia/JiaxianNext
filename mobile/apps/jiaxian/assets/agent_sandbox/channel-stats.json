@@ -1,0 +1,2111 @@
+{
+ "asOf": "2026-12-07",
+ "source": "OpenGauss 统一快照（帖子真实浏览/点赞/评论）",
+ "metricNote": "窗口浏览量 = 窗口内发布帖子的累计浏览量（pv_log），两窗口等长",
+ "window": {
+  "early": [
+   "2026-11-30",
+   "2026-12-03"
+  ],
+  "late": [
+   "2026-12-04",
+   "2026-12-07"
+  ]
+ },
+ "totals": {
+  "pv": 115147,
+  "uv": 1178,
+  "contents": 1616,
+  "realStories": 660,
+  "likes": 32866,
+  "comments": 10822,
+  "employees": 1181
+ },
+ "visitFlow": {
+  "sessions": 332,
+  "paths": 27,
+  "quickExitSessions": 4
+ },
+ "channels": {
+  "compute": {
+   "label": "计算",
+   "posts": 30,
+   "views": 3530,
+   "likes": 1495,
+   "replies": 497,
+   "early": {
+    "posts": 13,
+    "views": 1502
+   },
+   "late": {
+    "posts": 17,
+    "views": 2028
+   },
+   "viewChangePct": 35.0,
+   "lateSilentDays": 0,
+   "topPosts": [
+    {
+     "id": 348,
+     "title": "昇腾超节点 × 灵衢 2.0 万卡压测复盘：内存带宽利用率如何推至 91%",
+     "author": "苏婉清 · 昇腾计算系统专家",
+     "type": "ARTICLE",
+     "views": 188,
+     "likes": 85,
+     "replies": 24,
+     "publishedAt": "2026-12-06T07:55:00Z"
+    },
+    {
+     "id": 1016,
+     "title": "【排障实录】万卡训练梯度 NaN 异常 15 分钟定位：硬件静默错误（SDC）拦截机制",
+     "author": "昇腾长稳训练专班 · 官方专栏",
+     "type": "VIDEO",
+     "views": 162,
+     "likes": 72,
+     "replies": 8,
+     "publishedAt": "2026-12-03T21:19:00Z"
+    },
+    {
+     "id": 1011,
+     "title": "昇腾 910C 稀疏注意力算子融合实战：FlashAttention-3 流水掩盖与 SRAM 复用",
+     "author": "顾明轩 · 昇腾算子架构专家",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-12-05T02:46:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 348,
+     "title": "昇腾超节点 × 灵衢 2.0 万卡压测复盘：内存带宽利用率如何推至 91%",
+     "author": "苏婉清 · 昇腾计算系统专家",
+     "type": "ARTICLE",
+     "views": 188,
+     "likes": 85,
+     "replies": 24,
+     "publishedAt": "2026-12-06T07:55:00Z"
+    },
+    {
+     "id": 1011,
+     "title": "昇腾 910C 稀疏注意力算子融合实战：FlashAttention-3 流水掩盖与 SRAM 复用",
+     "author": "顾明轩 · 昇腾算子架构专家",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-12-05T02:46:00Z"
+    },
+    {
+     "id": 1006,
+     "title": "【实测现场】万卡集群故障自愈演练：单卡掉线 45 秒内无感续训架构拆解",
+     "author": "计算可靠性工程部 · 官方专栏",
+     "type": "VIDEO",
+     "views": 154,
+     "likes": 68,
+     "replies": 20,
+     "publishedAt": "2026-12-06T09:12:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1001,
+    "title": "昇腾超节点 × 灵衢 2.0 统一内存池化架构：万卡训练零拷贝调度实测",
+    "author": "陆景琛 · 昇腾集群系统架构师",
+    "type": "ARTICLE",
+    "views": 150,
+    "likes": 66,
+    "replies": 17,
+    "publishedAt": "2026-12-07T14:39:00Z"
+   },
+   "kol": {
+    "name": "苏弘远",
+    "points": 9303,
+    "segment": "STAR_KOL"
+   }
+  },
+  "terminal": {
+   "label": "终端",
+   "posts": 30,
+   "views": 3478,
+   "likes": 1469,
+   "replies": 500,
+   "early": {
+    "posts": 13,
+    "views": 1530
+   },
+   "late": {
+    "posts": 17,
+    "views": 1948
+   },
+   "viewChangePct": 27.3,
+   "lateSilentDays": 0,
+   "topPosts": [
+    {
+     "id": 1030,
+     "title": "三折叠屏幕天工铰链与多窗态流转架构：从单屏到 10.2 英寸无缝重排实录",
+     "author": "终端结构与交互实验室 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 20,
+     "publishedAt": "2026-12-07T07:21:00Z"
+    },
+    {
+     "id": 1052,
+     "title": "【现场测试】平板手写笔压感与倾角算法演进：如何把跟手时延压进 2 毫秒以内",
+     "author": "终端人机交互实验室 · 官方专栏",
+     "type": "VIDEO",
+     "views": 160,
+     "likes": 71,
+     "replies": 16,
+     "publishedAt": "2026-12-01T19:01:00Z"
+    },
+    {
+     "id": 1047,
+     "title": "星闪（NearLink）音频超高清无损传输：2.3Mbps 码率下的抗 Wi-Fi 干扰跳频算法",
+     "author": "谢婉清 · 短距音频协议专家",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 20,
+     "publishedAt": "2026-12-03T01:27:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1030,
+     "title": "三折叠屏幕天工铰链与多窗态流转架构：从单屏到 10.2 英寸无缝重排实录",
+     "author": "终端结构与交互实验室 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 20,
+     "publishedAt": "2026-12-07T07:21:00Z"
+    },
+    {
+     "id": 1042,
+     "title": "XMAGE 长焦微距防抖协同算法：OIS 光学防抖与传感器位移融合标定手记",
+     "author": "叶明珠 · 移动影像防抖算法专家",
+     "type": "ARTICLE",
+     "views": 152,
+     "likes": 67,
+     "replies": 10,
+     "publishedAt": "2026-12-04T06:54:00Z"
+    },
+    {
+     "id": 1037,
+     "title": "【动效深潜】鸿蒙物理弹簧动效体系：120Hz 高刷屏上的手势打断与跟手曲线",
+     "author": "终端 UX 动效工坊 · 官方专栏",
+     "type": "VIDEO",
+     "views": 148,
+     "likes": 65,
+     "replies": 20,
+     "publishedAt": "2026-12-05T13:20:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1029,
+    "title": "HarmonyOS 5/6 方舟引擎深度解析：ArkTS 并发模型与零卡顿渲染管线实战",
+    "author": "许嘉禾 · 鸿蒙方舟引擎首席专家",
+    "type": "ARTICLE",
+    "views": 122,
+    "likes": 52,
+    "replies": 20,
+    "publishedAt": "2026-12-07T12:39:00Z"
+   },
+   "kol": null
+  },
+  "wireless": {
+   "label": "无线",
+   "posts": 30,
+   "views": 3344,
+   "likes": 1402,
+   "replies": 474,
+   "early": {
+    "posts": 14,
+    "views": 1526
+   },
+   "late": {
+    "posts": 16,
+    "views": 1818
+   },
+   "viewChangePct": 19.1,
+   "lateSilentDays": 0,
+   "topPosts": [
+    {
+     "id": 1066,
+     "title": "室内分布式 LampSite X 数字化升级：地下车库与高铁枢纽千兆泛在覆盖实践",
+     "author": "罗明辉 · 室内数字化产品专家",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 20,
+     "publishedAt": "2026-12-05T05:03:00Z"
+    },
+    {
+     "id": 1061,
+     "title": "5G-A 上行大带宽直播专网方案：大型演唱会 5 万人并发零卡顿保障手记",
+     "author": "高远航 · 无线重保与容量规划专家",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 18,
+     "publishedAt": "2026-12-06T11:29:00Z"
+    },
+    {
+     "id": 1083,
+     "title": "基站射频功放（PA）氮化镓（GaN）宽带线性化：数字预失真（DPD）效率提升 9%",
+     "author": "钟若辰 · 射频硬件前沿实验室首席架构师",
+     "type": "ARTICLE",
+     "views": 154,
+     "likes": 68,
+     "replies": 20,
+     "publishedAt": "2026-11-30T23:09:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1066,
+     "title": "室内分布式 LampSite X 数字化升级：地下车库与高铁枢纽千兆泛在覆盖实践",
+     "author": "罗明辉 · 室内数字化产品专家",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 20,
+     "publishedAt": "2026-12-05T05:03:00Z"
+    },
+    {
+     "id": 1061,
+     "title": "5G-A 上行大带宽直播专网方案：大型演唱会 5 万人并发零卡顿保障手记",
+     "author": "高远航 · 无线重保与容量规划专家",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 18,
+     "publishedAt": "2026-12-06T11:29:00Z"
+    },
+    {
+     "id": 1068,
+     "title": "MetaAAU 超大规模天线阵子稀疏布阵优化：重量减 18% 同时覆盖增益提升 3dB",
+     "author": "钟承安 · 无线硬件架构部首席架构师",
+     "type": "ARTICLE",
+     "views": 142,
+     "likes": 62,
+     "replies": 12,
+     "publishedAt": "2026-12-04T17:28:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1057,
+    "title": "5G-A 三载波聚合（3CC）现网万兆实测：高密商圈频谱协同与干扰压制复盘",
+    "author": "赵景行 · 无线 5G-A 射频首席专家",
+    "type": "ARTICLE",
+    "views": 94,
+    "likes": 38,
+    "replies": 20,
+    "publishedAt": "2026-12-07T10:39:00Z"
+   },
+   "kol": {
+    "name": "任时蕴",
+    "points": 9395,
+    "segment": "STAR_KOL"
+   }
+  },
+  "core-net": {
+   "label": "云核",
+   "posts": 30,
+   "views": 3406,
+   "likes": 1433,
+   "replies": 469,
+   "early": {
+    "posts": 14,
+    "views": 1624
+   },
+   "late": {
+    "posts": 16,
+    "views": 1782
+   },
+   "viewChangePct": 9.7,
+   "lateSilentDays": 0,
+   "topPosts": [
+    {
+     "id": 1107,
+     "title": "卫星直连手机（NTN）核心网移动性管理演进：星地切换时延补偿与位置区重设计",
+     "author": "星地融合核心网专班 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 20,
+     "publishedAt": "2026-12-01T21:18:00Z"
+    },
+    {
+     "id": 1102,
+     "title": "电信级分布式数据库在 UDM 统一数据管理中的实践：跨城强一致与毫秒级鉴权",
+     "author": "钟沐泽 · 云核数据底座研发部高级系统工程师",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 11,
+     "publishedAt": "2026-12-03T02:45:00Z"
+    },
+    {
+     "id": 1097,
+     "title": "【实景演示】5G 新通话 AI 速记与金融远程双录：运营商原生智能入口架构拆解",
+     "author": "新通话业务创新部 · 官方专栏",
+     "type": "VIDEO",
+     "views": 154,
+     "likes": 68,
+     "replies": 20,
+     "publishedAt": "2026-12-04T09:11:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1097,
+     "title": "【实景演示】5G 新通话 AI 速记与金融远程双录：运营商原生智能入口架构拆解",
+     "author": "新通话业务创新部 · 官方专栏",
+     "type": "VIDEO",
+     "views": 154,
+     "likes": 68,
+     "replies": 20,
+     "publishedAt": "2026-12-04T09:11:00Z"
+    },
+    {
+     "id": 1092,
+     "title": "VoNR 高清语音 MOS 值端到端优化：弱场切换丢包补偿与编码自适应实测",
+     "author": "卢雅琴 · 语音与实时媒体专家",
+     "type": "ARTICLE",
+     "views": 150,
+     "likes": 66,
+     "replies": 6,
+     "publishedAt": "2026-12-05T14:38:00Z"
+    },
+    {
+     "id": 365,
+     "title": "【架构精讲】云核 N-Way 多活容灾演练：断纤与信令风暴下的秒级无感自愈",
+     "author": "徐子墨 · 核心网高可用专家",
+     "type": "VIDEO",
+     "views": 148,
+     "likes": 65,
+     "replies": 6,
+     "publishedAt": "2026-12-05T10:30:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1085,
+    "title": "5G-A AI Core 智能核心网演进：话务潮汐预测与网元算力弹性调度实测",
+    "author": "韩清岚 · 云核心网首席系统架构师",
+    "type": "ARTICLE",
+    "views": 66,
+    "likes": 24,
+    "replies": 12,
+    "publishedAt": "2026-12-07T08:39:00Z"
+   },
+   "kol": null
+  },
+  "storage": {
+   "label": "存储",
+   "posts": 30,
+   "views": 3468,
+   "likes": 1464,
+   "replies": 491,
+   "early": {
+    "posts": 14,
+    "views": 1624
+   },
+   "late": {
+    "posts": 16,
+    "views": 1844
+   },
+   "viewChangePct": 13.5,
+   "lateSilentDays": 0,
+   "topPosts": [
+    {
+     "id": 1121,
+     "title": "【一线排障】高并发小文件训练 IO 瓶颈排查：从客户端元数据缓存到元数据集群扩容",
+     "author": "存储性能调优专班 · 官方专栏",
+     "type": "VIDEO",
+     "views": 162,
+     "likes": 72,
+     "replies": 20,
+     "publishedAt": "2026-12-05T07:20:00Z"
+    },
+    {
+     "id": 1116,
+     "title": "金融核心交易双活与两地三中心容灾：跨 100 公里光网零数据丢失切换实录",
+     "author": "严思远 · 企业容灾架构首席专家",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-12-06T12:47:00Z"
+    },
+    {
+     "id": 1138,
+     "title": "AI 推理超长上下文 KV-Cache 多级卸载：HBM → DRAM → SSD 零感知调度压测",
+     "author": "推理记忆引擎专班 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 19,
+     "publishedAt": "2026-12-01T01:26:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1121,
+     "title": "【一线排障】高并发小文件训练 IO 瓶颈排查：从客户端元数据缓存到元数据集群扩容",
+     "author": "存储性能调优专班 · 官方专栏",
+     "type": "VIDEO",
+     "views": 162,
+     "likes": 72,
+     "replies": 20,
+     "publishedAt": "2026-12-05T07:20:00Z"
+    },
+    {
+     "id": 1116,
+     "title": "金融核心交易双活与两地三中心容灾：跨 100 公里光网零数据丢失切换实录",
+     "author": "严思远 · 企业容灾架构首席专家",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-12-06T12:47:00Z"
+    },
+    {
+     "id": 1123,
+     "title": "OceanStor Pacific AI 数据湖百万小文件并发读取：元数据分布式哈希与预取优化",
+     "author": "贺清风 · 分布式文件系统专家",
+     "type": "ARTICLE",
+     "views": 144,
+     "likes": 63,
+     "replies": 20,
+     "publishedAt": "2026-12-04T18:46:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1113,
+    "title": "AI 推理 KV-Cache 卸载存储引擎实战：打破显存墙，长上下文推理成本降 55%",
+    "author": "沈慕白 · AI 存储系统首席专家",
+    "type": "ARTICLE",
+    "views": 136,
+    "likes": 59,
+    "replies": 20,
+    "publishedAt": "2026-12-07T06:39:00Z"
+   },
+   "kol": null
+  },
+  "semiconductor": {
+   "label": "半导体",
+   "posts": 30,
+   "views": 3334,
+   "likes": 1397,
+   "replies": 480,
+   "early": {
+    "posts": 15,
+    "views": 1664
+   },
+   "late": {
+    "posts": 15,
+    "views": 1670
+   },
+   "viewChangePct": 0.4,
+   "lateSilentDays": 0,
+   "topPosts": [
+    {
+     "id": 1157,
+     "title": "氮化镓（GaN）高频功率器件驱动电路寄生电感抑制：兆赫级电源效率突破 97%",
+     "author": "周承志 · 功率半导体应用专家",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 20,
+     "publishedAt": "2026-12-03T05:02:00Z"
+    },
+    {
+     "id": 1152,
+     "title": "UCIe Chiplet 芯粒高速互连物理层演进：面向超大规模 AI 芯片的 Die-to-Die 带宽",
+     "author": "钟浩宇 · 芯粒互连标准研究组核心研发专家",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 6,
+     "publishedAt": "2026-12-04T11:28:00Z"
+    },
+    {
+     "id": 1147,
+     "title": "车规级 AEC-Q100 芯片可靠性加速老化验证：高温高湿偏压下的失效机理剖析",
+     "author": "黎书恒 · 车规芯片可靠性首席专家",
+     "type": "ARTICLE",
+     "views": 152,
+     "likes": 67,
+     "replies": 20,
+     "publishedAt": "2026-12-05T16:55:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1152,
+     "title": "UCIe Chiplet 芯粒高速互连物理层演进：面向超大规模 AI 芯片的 Die-to-Die 带宽",
+     "author": "钟浩宇 · 芯粒互连标准研究组核心研发专家",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 6,
+     "publishedAt": "2026-12-04T11:28:00Z"
+    },
+    {
+     "id": 1147,
+     "title": "车规级 AEC-Q100 芯片可靠性加速老化验证：高温高湿偏压下的失效机理剖析",
+     "author": "黎书恒 · 车规芯片可靠性首席专家",
+     "type": "ARTICLE",
+     "views": 152,
+     "likes": 67,
+     "replies": 20,
+     "publishedAt": "2026-12-05T16:55:00Z"
+    },
+    {
+     "id": 1142,
+     "title": "硅光引擎共封装（CPO）光电耦合损耗控制：面向 1.6T 交换芯片的封装探索",
+     "author": "硅光芯片前沿组 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 148,
+     "likes": 65,
+     "replies": 20,
+     "publishedAt": "2026-12-06T23:21:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1141,
+    "title": "Chiplet 2.5D/3D 先进封装热力电协同仿真：200W 级多 Die 翘曲与散热窗口实测",
+    "author": "季维安 · 先进封装首席科学家",
+    "type": "ARTICLE",
+    "views": 108,
+    "likes": 45,
+    "replies": 20,
+    "publishedAt": "2026-12-07T04:39:00Z"
+   },
+   "kol": {
+    "name": "肖沐墨",
+    "points": 8390,
+    "segment": "STAR_KOL"
+   }
+  },
+  "datacom": {
+   "label": "数通",
+   "posts": 30,
+   "views": 3396,
+   "likes": 1428,
+   "replies": 473,
+   "early": {
+    "posts": 15,
+    "views": 1734
+   },
+   "late": {
+    "posts": 15,
+    "views": 1662
+   },
+   "viewChangePct": -4.2,
+   "lateSilentDays": 0,
+   "topPosts": [
+    {
+     "id": 1171,
+     "title": "【压测实录】万卡训练 RoCEv2 4MB 切片流量模型：从微突发丢包到零重传演进",
+     "author": "智算无损网络实验室 · 官方专栏",
+     "type": "VIDEO",
+     "views": 160,
+     "likes": 71,
+     "replies": 15,
+     "publishedAt": "2026-12-06T15:04:00Z"
+    },
+    {
+     "id": 1193,
+     "title": "多分支门店零接触开局（ZTP）：扫码 5 分钟自动下发安全策略与无线调优模板",
+     "author": "彭子谦 · 商业市场网络工程组高级系统工程师",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-12-01T02:44:00Z"
+    },
+    {
+     "id": 1188,
+     "title": "【运维实录】网络数字地图自动故障溯源：50 跳复杂路由路径丢包 1 分钟精准定位",
+     "author": "数通智能运维工程部 · 官方专栏",
+     "type": "VIDEO",
+     "views": 154,
+     "likes": 68,
+     "replies": 14,
+     "publishedAt": "2026-12-02T09:10:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1171,
+     "title": "【压测实录】万卡训练 RoCEv2 4MB 切片流量模型：从微突发丢包到零重传演进",
+     "author": "智算无损网络实验室 · 官方专栏",
+     "type": "VIDEO",
+     "views": 160,
+     "likes": 71,
+     "replies": 15,
+     "publishedAt": "2026-12-06T15:04:00Z"
+    },
+    {
+     "id": 370,
+     "title": "超大规模 RoCEv2 无损以太网拥塞控制实测：万卡 AllReduce 集合通信零丢包调优",
+     "author": "潘启明 · 星河 AI 数据中心网络专家",
+     "type": "ARTICLE",
+     "views": 152,
+     "likes": 67,
+     "replies": 10,
+     "publishedAt": "2026-12-05T19:00:00Z"
+    },
+    {
+     "id": 1178,
+     "title": "零信任园区准入与物联终端指纹识别：十万级哑终端防私接防仿冒治理实践",
+     "author": "曹若琳 · 园区安全治理架构师",
+     "type": "ARTICLE",
+     "views": 146,
+     "likes": 64,
+     "replies": 8,
+     "publishedAt": "2026-12-04T21:03:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1169,
+    "title": "星河 AI 智算网络 NSLB 全局负载均衡实战：消除 RoCEv2 哈希冲突，吞吐拉升至 98.5%",
+    "author": "程远山 · 星河 AI 网络首席架构师",
+    "type": "ARTICLE",
+    "views": 80,
+    "likes": 31,
+    "replies": 6,
+    "publishedAt": "2026-12-07T02:39:00Z"
+   },
+   "kol": null
+  },
+  "optical": {
+   "label": "光",
+   "posts": 30,
+   "views": 3556,
+   "likes": 1508,
+   "replies": 499,
+   "early": {
+    "posts": 15,
+    "views": 1706
+   },
+   "late": {
+    "posts": 15,
+    "views": 1850
+   },
+   "viewChangePct": 8.4,
+   "lateSilentDays": 0,
+   "topPosts": [
+    {
+     "id": 347,
+     "title": "DWDM 800G 全光互联跨机柜实测：P99 尾延迟降低 31% 的光路权衡",
+     "author": "陈景行 · 光网络首席架构师",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 24,
+     "publishedAt": "2026-12-06T08:40:00Z"
+    },
+    {
+     "id": 1212,
+     "title": "【现场实拍】OXC 全光背板与微镜阵列（WSS）无阻塞光交叉调度工作原理全拆解",
+     "author": "全光交换器件技术堂 · 官方专栏",
+     "type": "VIDEO",
+     "views": 162,
+     "likes": 72,
+     "replies": 8,
+     "publishedAt": "2026-12-03T07:19:00Z"
+    },
+    {
+     "id": 1207,
+     "title": "空芯光纤（Hollow-Core Fiber）跨城现网实测：光速传播时延直降 31% 突破物理极限",
+     "author": "陆清源 · 下一代光纤传输专家",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-12-04T12:46:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 347,
+     "title": "DWDM 800G 全光互联跨机柜实测：P99 尾延迟降低 31% 的光路权衡",
+     "author": "陈景行 · 光网络首席架构师",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 24,
+     "publishedAt": "2026-12-06T08:40:00Z"
+    },
+    {
+     "id": 1207,
+     "title": "空芯光纤（Hollow-Core Fiber）跨城现网实测：光速传播时延直降 31% 突破物理极限",
+     "author": "陆清源 · 下一代光纤传输专家",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-12-04T12:46:00Z"
+    },
+    {
+     "id": 1202,
+     "title": "【硬核应用】光纤分布式声波感知（DAS）：输油管线与铁路周界全天候智能巡检",
+     "author": "光感知与工业视觉组 · 官方专栏",
+     "type": "VIDEO",
+     "views": 154,
+     "likes": 68,
+     "replies": 20,
+     "publishedAt": "2026-12-05T19:12:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1197,
+    "title": "单波 800G 超长距全光骨干实测：C+L 扩展波段非线性补偿与 OSNR 裕量优化",
+    "author": "彭星宇 · 光网络首席架构师",
+    "type": "ARTICLE",
+    "views": 150,
+    "likes": 66,
+    "replies": 16,
+    "publishedAt": "2026-12-07T00:39:00Z"
+   },
+   "kol": null
+  },
+  "cloud": {
+   "label": "华为云",
+   "posts": 30,
+   "views": 3514,
+   "likes": 1487,
+   "replies": 496,
+   "early": {
+    "posts": 16,
+    "views": 1888
+   },
+   "late": {
+    "posts": 14,
+    "views": 1626
+   },
+   "viewChangePct": -13.9,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 372,
+     "title": "CloudMatrix 384 超节点云化调度实践：训推一体弹性混部如何将 GPU/NPU 利用率提至 78%",
+     "author": "高远帆 · 华为云盘古与算力平台专家",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 13,
+     "publishedAt": "2026-12-05T18:45:00Z"
+    },
+    {
+     "id": 1226,
+     "title": "GaussDB 分布式事务与同城多活架构：核心银行系统去 O 平滑迁移百万 TPS 复盘",
+     "author": "GaussDB 内核架构堂 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 20,
+     "publishedAt": "2026-12-06T17:21:00Z"
+    },
+    {
+     "id": 1248,
+     "title": "【实景演练】华为云两地三中心数据库无损容灾切换：RPO=0、RTO<45 秒现场实测",
+     "author": "金融云高可用专班 · 官方专栏",
+     "type": "VIDEO",
+     "views": 160,
+     "likes": 71,
+     "replies": 16,
+     "publishedAt": "2026-12-01T05:01:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 372,
+     "title": "CloudMatrix 384 超节点云化调度实践：训推一体弹性混部如何将 GPU/NPU 利用率提至 78%",
+     "author": "高远帆 · 华为云盘古与算力平台专家",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 13,
+     "publishedAt": "2026-12-05T18:45:00Z"
+    },
+    {
+     "id": 1226,
+     "title": "GaussDB 分布式事务与同城多活架构：核心银行系统去 O 平滑迁移百万 TPS 复盘",
+     "author": "GaussDB 内核架构堂 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 20,
+     "publishedAt": "2026-12-06T17:21:00Z"
+    },
+    {
+     "id": 1233,
+     "title": "【架构公开课】基于华为云函数工作流构建低成本多 Agent 异步任务编排引擎",
+     "author": "Serverless 创新实验室 · 官方专栏",
+     "type": "VIDEO",
+     "views": 148,
+     "likes": 65,
+     "replies": 20,
+     "publishedAt": "2026-12-04T23:20:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1225,
+    "title": "CloudMatrix 超大规模智算云调度：万卡混部与多租户算力强隔离架构实战",
+    "author": "陶知远 · 华为云智算底座首席架构师",
+    "type": "ARTICLE",
+    "views": 122,
+    "likes": 52,
+    "replies": 20,
+    "publishedAt": "2026-12-06T22:39:00Z"
+   },
+   "kol": {
+    "name": "魏云祺",
+    "points": 7124,
+    "segment": "STAR_KOL"
+   }
+  },
+  "adn": {
+   "label": "ADN",
+   "posts": 30,
+   "views": 3412,
+   "likes": 1436,
+   "replies": 471,
+   "early": {
+    "posts": 16,
+    "views": 1734
+   },
+   "late": {
+    "posts": 14,
+    "views": 1678
+   },
+   "viewChangePct": -3.2,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 352,
+     "title": "ADN L4 高阶自智网络实战：电信 OSS 跨域故障根因秒级定界与工单自闭环",
+     "author": "贺明诚 · ADN 首席系统架构师",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 11,
+     "publishedAt": "2026-12-06T10:20:00Z"
+    },
+    {
+     "id": 1262,
+     "title": "从 L3 人机协同到 L4 无人值守：省级运营商自智运维组织与流程重构手记",
+     "author": "钱思语 · 自智运维转型顾问",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 20,
+     "publishedAt": "2026-12-04T15:03:00Z"
+    },
+    {
+     "id": 1257,
+     "title": "家宽光网质差主动预测：客户未报障前识别光衰劣化并自动派单修复实战",
+     "author": "自智接入网创新组 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 18,
+     "publishedAt": "2026-12-05T21:29:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 352,
+     "title": "ADN L4 高阶自智网络实战：电信 OSS 跨域故障根因秒级定界与工单自闭环",
+     "author": "贺明诚 · ADN 首席系统架构师",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 11,
+     "publishedAt": "2026-12-06T10:20:00Z"
+    },
+    {
+     "id": 1262,
+     "title": "从 L3 人机协同到 L4 无人值守：省级运营商自智运维组织与流程重构手记",
+     "author": "钱思语 · 自智运维转型顾问",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 20,
+     "publishedAt": "2026-12-04T15:03:00Z"
+    },
+    {
+     "id": 1257,
+     "title": "家宽光网质差主动预测：客户未报障前识别光衰劣化并自动派单修复实战",
+     "author": "自智接入网创新组 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 18,
+     "publishedAt": "2026-12-05T21:29:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1253,
+    "title": "迈向 L4 高阶自智网络：通信大模型 NetMaster 与数字孪生闭环架构深度解析",
+    "author": "林知行 · ADN 自动驾驶网络首席架构师",
+    "type": "ARTICLE",
+    "views": 94,
+    "likes": 38,
+    "replies": 20,
+    "publishedAt": "2026-12-06T20:39:00Z"
+   },
+   "kol": null
+  },
+  "ai-rd": {
+   "label": "AI研发",
+   "posts": 30,
+   "views": 3534,
+   "likes": 1497,
+   "replies": 478,
+   "early": {
+    "posts": 16,
+    "views": 1874
+   },
+   "late": {
+    "posts": 14,
+    "views": 1660
+   },
+   "viewChangePct": -11.4,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 350,
+     "title": "MoE 长思考稀疏推理反控热流：把电源峰值压进 185kW 红线",
+     "author": "陆星河 · AI研发算法专家",
+     "type": "ARTICLE",
+     "views": 226,
+     "likes": 104,
+     "replies": 24,
+     "publishedAt": "2026-12-05T16:10:00Z"
+    },
+    {
+     "id": 1303,
+     "title": "需求文档二义性自动审校：在写第一行代码前用大模型拦截 65% 的需求理解偏差",
+     "author": "需求工程智能化专班 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 20,
+     "publishedAt": "2026-12-01T07:18:00Z"
+    },
+    {
+     "id": 388,
+     "title": "【算法精讲】MoE 专家负载均衡与稀疏推理热流协同调度 Live Coding",
+     "author": "卢子谦 · AI研发算法专家",
+     "type": "VIDEO",
+     "views": 158,
+     "likes": 70,
+     "replies": 9,
+     "publishedAt": "2026-12-05T11:15:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 350,
+     "title": "MoE 长思考稀疏推理反控热流：把电源峰值压进 185kW 红线",
+     "author": "陆星河 · AI研发算法专家",
+     "type": "ARTICLE",
+     "views": 226,
+     "likes": 104,
+     "replies": 24,
+     "publishedAt": "2026-12-05T16:10:00Z"
+    },
+    {
+     "id": 388,
+     "title": "【算法精讲】MoE 专家负载均衡与稀疏推理热流协同调度 Live Coding",
+     "author": "卢子谦 · AI研发算法专家",
+     "type": "VIDEO",
+     "views": 158,
+     "likes": 70,
+     "replies": 9,
+     "publishedAt": "2026-12-05T11:15:00Z"
+    },
+    {
+     "id": 1288,
+     "title": "全自动故障复现与补丁验证沙箱：AI 修复线上 Bug 的端到端安全门禁设计",
+     "author": "可信研发工具链团队 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 150,
+     "likes": 66,
+     "replies": 6,
+     "publishedAt": "2026-12-05T00:38:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1281,
+    "title": "面向十万级研发的上下文工程治理：避开 90% 代码大模型上下文污染陷阱实战",
+    "author": "卢若辰 · AI 使能研发首席专家",
+    "type": "ARTICLE",
+    "views": 66,
+    "likes": 24,
+    "replies": 11,
+    "publishedAt": "2026-12-06T18:39:00Z"
+   },
+   "kol": null
+  },
+  "automotive": {
+   "label": "智能汽车",
+   "posts": 30,
+   "views": 3564,
+   "likes": 1512,
+   "replies": 511,
+   "early": {
+    "posts": 16,
+    "views": 1766
+   },
+   "late": {
+    "posts": 13,
+    "views": 1660
+   },
+   "viewChangePct": -6.0,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 351,
+     "title": "端到端世界模型万卡仿真训练：对 L3 存储与全光网络吞吐的反向牵引",
+     "author": "顾长风 · 乾崑智驾系统架构师",
+     "type": "ARTICLE",
+     "views": 182,
+     "likes": 82,
+     "replies": 24,
+     "publishedAt": "2026-12-05T14:20:00Z"
+    },
+    {
+     "id": 1317,
+     "title": "【云端工厂】每天千万公里自动驾驶仿真回放：如何用世界模型自动合成危险 Corner Case",
+     "author": "车云仿真数据工坊 · 官方专栏",
+     "type": "VIDEO",
+     "views": 162,
+     "likes": 72,
+     "replies": 19,
+     "publishedAt": "2026-12-04T17:20:00Z"
+    },
+    {
+     "id": 1312,
+     "title": "途灵数字底盘多域协同控制：路面预瞄与毫秒级空气悬架/扭矩矢量联合调校",
+     "author": "齐浩宇 · 智能车控与底盘专家",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-12-05T22:47:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 351,
+     "title": "端到端世界模型万卡仿真训练：对 L3 存储与全光网络吞吐的反向牵引",
+     "author": "顾长风 · 乾崑智驾系统架构师",
+     "type": "ARTICLE",
+     "views": 182,
+     "likes": 82,
+     "replies": 24,
+     "publishedAt": "2026-12-05T14:20:00Z"
+    },
+    {
+     "id": 1317,
+     "title": "【云端工厂】每天千万公里自动驾驶仿真回放：如何用世界模型自动合成危险 Corner Case",
+     "author": "车云仿真数据工坊 · 官方专栏",
+     "type": "VIDEO",
+     "views": 162,
+     "likes": 72,
+     "replies": 19,
+     "publishedAt": "2026-12-04T17:20:00Z"
+    },
+    {
+     "id": 1312,
+     "title": "途灵数字底盘多域协同控制：路面预瞄与毫秒级空气悬架/扭矩矢量联合调校",
+     "author": "齐浩宇 · 智能车控与底盘专家",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-12-05T22:47:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1309,
+    "title": "乾崑智驾 ADS 端到端世界模型实测：万卡云端仿真如何攻克长尾极端博弈场景",
+    "author": "卢舒白 · 智能驾驶系统首席架构师",
+    "type": "ARTICLE",
+    "views": 136,
+    "likes": 59,
+    "replies": 20,
+    "publishedAt": "2026-12-06T16:39:00Z"
+   },
+   "kol": null
+  },
+  "energy": {
+   "label": "能源",
+   "posts": 30,
+   "views": 3438,
+   "likes": 1449,
+   "replies": 517,
+   "early": {
+    "posts": 16,
+    "views": 1808
+   },
+   "late": {
+    "posts": 13,
+    "views": 1520
+   },
+   "viewChangePct": -15.9,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 346,
+     "title": "AI DC 跨五层联合复盘：昇腾超节点 × 200kW 液冷能效跃迁实测",
+     "author": "周明远 · 能源液冷首席专家",
+     "type": "ARTICLE",
+     "views": 178,
+     "likes": 80,
+     "replies": 24,
+     "publishedAt": "2026-12-06T09:15:00Z"
+    },
+    {
+     "id": 1353,
+     "title": "通信站点 48V 智能锂电混搭扩容：新旧电池混用不环流的直流升压均衡技术",
+     "author": "站点电源硬件研发部 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 20,
+     "publishedAt": "2026-12-02T15:02:00Z"
+    },
+    {
+     "id": 1348,
+     "title": "全液冷超充堆功率池化与智能矩阵调度：高峰时段车位周转率提升 2.4 倍复盘",
+     "author": "史知远 · 超充网络架构工程院首席架构师",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 6,
+     "publishedAt": "2026-12-03T21:28:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 346,
+     "title": "AI DC 跨五层联合复盘：昇腾超节点 × 200kW 液冷能效跃迁实测",
+     "author": "周明远 · 能源液冷首席专家",
+     "type": "ARTICLE",
+     "views": 178,
+     "likes": 80,
+     "replies": 24,
+     "publishedAt": "2026-12-06T09:15:00Z"
+    },
+    {
+     "id": 1343,
+     "title": "通信站点叠光叠储与 AI 削峰填谷：海外离网基站柴油消耗压降 75% 复盘",
+     "author": "康博远 · 站点能源系统架构师",
+     "type": "ARTICLE",
+     "views": 152,
+     "likes": 67,
+     "replies": 20,
+     "publishedAt": "2026-12-05T02:55:00Z"
+    },
+    {
+     "id": 1338,
+     "title": "构网型储能（Grid-Forming）实战：高比例新能源弱电网下的虚拟同步机惯量支撑",
+     "author": "谭振华 · 智能光储首席科学家",
+     "type": "ARTICLE",
+     "views": 148,
+     "likes": 65,
+     "replies": 20,
+     "publishedAt": "2026-12-06T09:21:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1337,
+    "title": "全液冷兆瓦级重卡超充架构实测：双枪 2,400A 持续稳流热管理与电网柔性增容",
+    "author": "数字能源超充研究院 · 官方专栏",
+    "type": "ARTICLE",
+    "views": 108,
+    "likes": 45,
+    "replies": 20,
+    "publishedAt": "2026-12-06T14:39:00Z"
+   },
+   "kol": {
+    "name": "涂彦瑞",
+    "points": 8425,
+    "segment": "STEADY"
+   }
+  },
+  "service-software": {
+   "label": "服务软件",
+   "posts": 30,
+   "views": 3362,
+   "likes": 1411,
+   "replies": 463,
+   "early": {
+    "posts": 16,
+    "views": 1728
+   },
+   "late": {
+    "posts": 13,
+    "views": 1480
+   },
+   "viewChangePct": -14.4,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 1374,
+     "title": "大模型赋能运营商客服中心：情绪识别、实时辅助应答与流失挽留闭环实测",
+     "author": "蒋宁静 · 智能交互与体验专家",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 7,
+     "publishedAt": "2026-12-04T00:46:00Z"
+    },
+    {
+     "id": 1369,
+     "title": "面向多国多租户的云化 CRM 国际化架构：时区、税制与多语言动态元数据设计",
+     "author": "全球 BSS 产品工程院 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 20,
+     "publishedAt": "2026-12-05T07:12:00Z"
+    },
+    {
+     "id": 1391,
+     "title": "跨国运营商并购整合 BSS 割接手记：两套异构计费系统 3,000 万用户平滑合库",
+     "author": "史舒白 · 全球 BSS 迁移专班高级系统工程师",
+     "type": "ARTICLE",
+     "views": 154,
+     "likes": 68,
+     "replies": 7,
+     "publishedAt": "2026-11-29T18:52:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1374,
+     "title": "大模型赋能运营商客服中心：情绪识别、实时辅助应答与流失挽留闭环实测",
+     "author": "蒋宁静 · 智能交互与体验专家",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 7,
+     "publishedAt": "2026-12-04T00:46:00Z"
+    },
+    {
+     "id": 1369,
+     "title": "面向多国多租户的云化 CRM 国际化架构：时区、税制与多语言动态元数据设计",
+     "author": "全球 BSS 产品工程院 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 20,
+     "publishedAt": "2026-12-05T07:12:00Z"
+    },
+    {
+     "id": 1371,
+     "title": "服务软件千万级工单并发调度：动态技能匹配与现场工程师最优路径规划算法",
+     "author": "潘致远 · 智能调度算法专家",
+     "type": "ARTICLE",
+     "views": 138,
+     "likes": 60,
+     "replies": 20,
+     "publishedAt": "2026-12-04T18:38:00Z"
+    }
+   ],
+   "latest": {
+    "id": 354,
+    "title": "面向 5G-A 多量纲体验经营的电信 BSS 实时计费与智能营销架构演进",
+    "author": "宋文澜 · 电信 BSS 首席架构师",
+    "type": "ARTICLE",
+    "views": 128,
+    "likes": 55,
+    "replies": 10,
+    "publishedAt": "2026-12-06T09:50:00Z"
+   },
+   "kol": {
+    "name": "聂引涵",
+    "points": 11869,
+    "segment": "STEADY"
+   }
+  },
+  "delivery": {
+   "label": "交付服务",
+   "posts": 30,
+   "views": 3422,
+   "likes": 1441,
+   "replies": 463,
+   "early": {
+    "posts": 16,
+    "views": 1914
+   },
+   "late": {
+    "posts": 12,
+    "views": 1296
+   },
+   "viewChangePct": -32.3,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 1415,
+     "title": "【现场实录】海岛跨海微波链路高空精确对准：激光辅助与接收电平微调全过程",
+     "author": "无线微波交付专班 · 官方专栏",
+     "type": "VIDEO",
+     "views": 162,
+     "likes": 72,
+     "replies": 20,
+     "publishedAt": "2026-11-30T17:01:00Z"
+    },
+    {
+     "id": 1410,
+     "title": "运营商核心机房“不停电”直流电源割接实战：双母线并机均流与风险分级管控",
+     "author": "史宁远 · 机房动力交付专班主任工程师",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 15,
+     "publishedAt": "2026-12-01T23:27:00Z"
+    },
+    {
+     "id": 1405,
+     "title": "跨省骨干 DWDM 800G 光网割接手记：多波道自动功率均衡与业务零闪断切换",
+     "author": "骨干光网交付工程院 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 154,
+     "likes": 68,
+     "replies": 20,
+     "publishedAt": "2026-12-03T04:54:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1400,
+     "title": "【复盘实录】跨海域岛屿光缆登陆站施工与长距光放调测一线纪实",
+     "author": "光网全球交付专班 · 官方专栏",
+     "type": "VIDEO",
+     "views": 150,
+     "likes": 66,
+     "replies": 9,
+     "publishedAt": "2026-12-04T11:20:00Z"
+    },
+    {
+     "id": 1395,
+     "title": "大型国际赛事 10 万人场馆通信保障手记：赛前容量仿真与赛中分钟级话务均衡",
+     "author": "重大活动保障专班 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 146,
+     "likes": 64,
+     "replies": 20,
+     "publishedAt": "2026-12-05T16:47:00Z"
+    },
+    {
+     "id": 375,
+     "title": "【一线纪实】中东高温沙漠环境 5G-A + 绿电微网极速交付与智能运维实战",
+     "author": "冯越洋 · 海外大网交付总监",
+     "type": "VIDEO",
+     "views": 128,
+     "likes": 55,
+     "replies": 6,
+     "publishedAt": "2026-12-04T12:10:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1392,
+    "title": "千万级用户核心网零感知平滑搬迁割接：4000 条倒换步骤的自动化防呆设计",
+    "author": "马骁勇 · 全球网络搬迁首席交付专家",
+    "type": "ARTICLE",
+    "views": 124,
+    "likes": 53,
+    "replies": 11,
+    "publishedAt": "2026-12-06T10:39:00Z"
+   },
+   "kol": {
+    "name": "唐沐瑛",
+    "points": 6224,
+    "segment": "STAR_KOL"
+   }
+  },
+  "strategy": {
+   "label": "战略",
+   "posts": 30,
+   "views": 3412,
+   "likes": 1436,
+   "replies": 484,
+   "early": {
+    "posts": 16,
+    "views": 1834
+   },
+   "late": {
+    "posts": 12,
+    "views": 1376
+   },
+   "viewChangePct": -25.0,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 1436,
+     "title": "后摩尔时代系统工程方法论：当单点工艺受限，如何用体系结构协同换取十倍红利",
+     "author": "汪书言 · 系统工程战略委员会主任工程师",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 17,
+     "publishedAt": "2026-12-02T02:45:00Z"
+    },
+    {
+     "id": 1431,
+     "title": "从“算力基建竞赛”到“推理能效与场景闭环”：AI 产业投资回报率（ROI）拐点洞察",
+     "author": "汪博谦 · 数字经济战略研究部主任工程师",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-12-03T09:11:00Z"
+    },
+    {
+     "id": 1426,
+     "title": "全球能源转型与 AI 耗电剪刀差：为何“比特管理瓦特”是未来十年的结构性机会",
+     "author": "能源与算力协同研究组 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 154,
+     "likes": 68,
+     "replies": 11,
+     "publishedAt": "2026-12-04T14:38:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1426,
+     "title": "全球能源转型与 AI 耗电剪刀差：为何“比特管理瓦特”是未来十年的结构性机会",
+     "author": "能源与算力协同研究组 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 154,
+     "likes": 68,
+     "replies": 11,
+     "publishedAt": "2026-12-04T14:38:00Z"
+    },
+    {
+     "id": 1421,
+     "title": "推理时代经济学：当 Token 成本下降 100 倍，企业软件与技术社区将如何被重写",
+     "author": "未来产业战略研究院 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 150,
+     "likes": 66,
+     "replies": 20,
+     "publishedAt": "2026-12-05T21:04:00Z"
+    },
+    {
+     "id": 359,
+     "title": "【战略讲堂】运营商从“流量经营”迈向“体验与智能体经营”的三年跃迁路线图",
+     "author": "汪知远 · 商业模式与生态战略专家",
+     "type": "VIDEO",
+     "views": 146,
+     "likes": 64,
+     "replies": 10,
+     "publishedAt": "2026-12-05T11:40:00Z"
+    }
+   ],
+   "latest": {
+    "id": 357,
+    "title": "2026–2030 算网融合战略研判：AI DC × 5G-A 智能体网络如何重塑全球 ICT 价值链",
+    "author": "方知行 · 产业战略洞察首席",
+    "type": "ARTICLE",
+    "views": 66,
+    "likes": 24,
+    "replies": 14,
+    "publishedAt": "2026-12-06T07:30:00Z"
+   },
+   "kol": {
+    "name": "秦善翊",
+    "points": 7395,
+    "segment": "STAR_KOL"
+   }
+  },
+  "supply-chain": {
+   "label": "供应链",
+   "posts": 30,
+   "views": 3498,
+   "likes": 1479,
+   "replies": 483,
+   "early": {
+    "posts": 16,
+    "views": 1876
+   },
+   "late": {
+    "posts": 12,
+    "views": 1378
+   },
+   "viewChangePct": -26.5,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 1450,
+     "title": "跨洲际海陆空多式联运数字控制塔：实时追踪在途风险与动态切航路线实战",
+     "author": "全球关务与国际物流部 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 6,
+     "publishedAt": "2026-12-05T12:47:00Z"
+    },
+    {
+     "id": 1472,
+     "title": "AI 辅助物料替代（AVL）智能推荐：结合器件参数图谱将替代认证周期缩减一半",
+     "author": "器件优选与替代专班 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 20,
+     "publishedAt": "2026-11-30T01:26:00Z"
+    },
+    {
+     "id": 1467,
+     "title": "逆向物流与高价值板件翻新循环体系：让退役通信设备 92% 材料重返绿色价值链",
+     "author": "汪朗月 · 循环经济供应链专班核心研发专家",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 20,
+     "publishedAt": "2026-12-01T06:53:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1450,
+     "title": "跨洲际海陆空多式联运数字控制塔：实时追踪在途风险与动态切航路线实战",
+     "author": "全球关务与国际物流部 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 6,
+     "publishedAt": "2026-12-05T12:47:00Z"
+    },
+    {
+     "id": 1452,
+     "title": "【硬核拆解】百万级物料条码与 RFID 一物一码全生命周期追溯系统架构",
+     "author": "供应链数字化平台组 · 官方专栏",
+     "type": "VIDEO",
+     "views": 144,
+     "likes": 63,
+     "replies": 13,
+     "publishedAt": "2026-12-05T01:12:00Z"
+    },
+    {
+     "id": 1447,
+     "title": "极端扰动下的全球供应连续性（BCM）实战：关键元器件多源备份与毫秒级风险预警",
+     "author": "崔明哲 · 全球供应链连续性首席专家",
+     "type": "ARTICLE",
+     "views": 140,
+     "likes": 61,
+     "replies": 20,
+     "publishedAt": "2026-12-06T06:39:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1447,
+    "title": "极端扰动下的全球供应连续性（BCM）实战：关键元器件多源备份与毫秒级风险预警",
+    "author": "崔明哲 · 全球供应链连续性首席专家",
+    "type": "ARTICLE",
+    "views": 140,
+    "likes": 61,
+    "replies": 20,
+    "publishedAt": "2026-12-06T06:39:00Z"
+   },
+   "kol": {
+    "name": "段善曦",
+    "points": 5985,
+    "segment": "STEADY"
+   }
+  },
+  "manufacturing": {
+   "label": "制造",
+   "posts": 30,
+   "views": 3450,
+   "likes": 1455,
+   "replies": 492,
+   "early": {
+    "posts": 16,
+    "views": 1768
+   },
+   "late": {
+    "posts": 11,
+    "views": 1362
+   },
+   "viewChangePct": -23.0,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 349,
+     "title": "200kW 液冷微流道量产良率边界：0.35mm 真空钎焊工艺窗口实测",
+     "author": "沈知微 · 精密制造首席工艺师",
+     "type": "ARTICLE",
+     "views": 200,
+     "likes": 91,
+     "replies": 24,
+     "publishedAt": "2026-12-05T19:30:00Z"
+    },
+    {
+     "id": 1486,
+     "title": "毫米波相控阵天线微米级贴装与金丝键合良率攻坚：焊盘微氧化在线等离子清洗",
+     "author": "汪宁远 · 射频制造工艺实验室首席架构师",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 12,
+     "publishedAt": "2026-12-03T11:28:00Z"
+    },
+    {
+     "id": 1481,
+     "title": "AI 服务器整柜液冷盲插快接头气密性 100% 在线氦检：杜绝机房漏液零风险",
+     "author": "智算装备测试工艺组 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 20,
+     "publishedAt": "2026-12-04T16:55:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 349,
+     "title": "200kW 液冷微流道量产良率边界：0.35mm 真空钎焊工艺窗口实测",
+     "author": "沈知微 · 精密制造首席工艺师",
+     "type": "ARTICLE",
+     "views": 200,
+     "likes": 91,
+     "replies": 24,
+     "publishedAt": "2026-12-05T19:30:00Z"
+    },
+    {
+     "id": 1481,
+     "title": "AI 服务器整柜液冷盲插快接头气密性 100% 在线氦检：杜绝机房漏液零风险",
+     "author": "智算装备测试工艺组 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 156,
+     "likes": 69,
+     "replies": 20,
+     "publishedAt": "2026-12-04T16:55:00Z"
+    },
+    {
+     "id": 1476,
+     "title": "超密主板 01005 微型元件 SMT 贴装良率攻坚：锡膏印刷与回流焊炉温曲线精控",
+     "author": "郭文涛 · SMT 工艺首席工程师",
+     "type": "ARTICLE",
+     "views": 152,
+     "likes": 67,
+     "replies": 6,
+     "publishedAt": "2026-12-05T23:21:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1475,
+    "title": "南方工厂黑灯产线架构揭秘：5G-A 专网 + 工业视觉如何实现整线 94% 无人化",
+    "author": "精密制造工程院 · 官方专栏",
+    "type": "ARTICLE",
+    "views": 112,
+    "likes": 47,
+    "replies": 20,
+    "publishedAt": "2026-12-06T04:39:00Z"
+   },
+   "kol": {
+    "name": "闫佳宇",
+    "points": 28730,
+    "segment": "STEADY"
+   }
+  },
+  "ip": {
+   "label": "知识产权",
+   "posts": 30,
+   "views": 3384,
+   "likes": 1422,
+   "replies": 485,
+   "early": {
+    "posts": 16,
+    "views": 1834
+   },
+   "late": {
+    "posts": 11,
+    "views": 1236
+   },
+   "viewChangePct": -32.6,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 1520,
+     "title": "芯片 2.5D/3D 先进封装与硅光互连（CPO）全球专利版图及关键技术壁垒分析",
+     "author": "半导体知产战略研究部 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 12,
+     "publishedAt": "2026-12-02T03:02:00Z"
+    },
+    {
+     "id": 1515,
+     "title": "【实务讲堂】欧洲统一专利法院（UPC）诉讼新规则与跨境禁令攻防实战拆解",
+     "author": "全球专利诉讼研究组 · 官方专栏",
+     "type": "VIDEO",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-12-03T09:28:00Z"
+    },
+    {
+     "id": 1510,
+     "title": "商业秘密与公开专利的黄金边界：核心工艺窗口、算法权重与芯片微架构保护策略",
+     "author": "颜清越 · 研发知产保护顾问",
+     "type": "ARTICLE",
+     "views": 154,
+     "likes": 68,
+     "replies": 6,
+     "publishedAt": "2026-12-04T14:55:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1510,
+     "title": "商业秘密与公开专利的黄金边界：核心工艺窗口、算法权重与芯片微架构保护策略",
+     "author": "颜清越 · 研发知产保护顾问",
+     "type": "ARTICLE",
+     "views": 154,
+     "likes": 68,
+     "replies": 6,
+     "publishedAt": "2026-12-04T14:55:00Z"
+    },
+    {
+     "id": 1505,
+     "title": "【专题讲堂】全球开源协议合规与许可证冲突治理：大模型训练语料与代码引用避坑",
+     "author": "开源合规法务工作组 · 官方专栏",
+     "type": "VIDEO",
+     "views": 150,
+     "likes": 66,
+     "replies": 20,
+     "publishedAt": "2026-12-05T21:21:00Z"
+    },
+    {
+     "id": 1512,
+     "title": "全球 FRAND 原则下的交叉许可谈判实务：以技术互认促成产业健康共赢生态",
+     "author": "孔婉仪 · 国际知产许可研究组核心研发专家",
+     "type": "ARTICLE",
+     "views": 136,
+     "likes": 59,
+     "replies": 14,
+     "publishedAt": "2026-12-04T03:20:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1503,
+    "title": "AI 时代系统级高价值专利挖掘方法论：如何从跨层协同实测中提炼不可绕开的权利要求",
+    "author": "知识产权战略堂 · 官方专栏",
+    "type": "ARTICLE",
+    "views": 70,
+    "likes": 26,
+    "replies": 12,
+    "publishedAt": "2026-12-06T08:56:00Z"
+   },
+   "kol": null
+  },
+  "quality": {
+   "label": "质量",
+   "posts": 30,
+   "views": 3380,
+   "likes": 1420,
+   "replies": 500,
+   "early": {
+    "posts": 16,
+    "views": 1802
+   },
+   "late": {
+    "posts": 11,
+    "views": 1270
+   },
+   "viewChangePct": -29.5,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 379,
+     "title": "万卡集群硬件亚健康提前 72 小时预警：基于多维遥测的静默数据错误（SDC）拦截体系",
+     "author": "曹清源 · 全面质量管理与可靠性专家",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 7,
+     "publishedAt": "2026-12-05T09:30:00Z"
+    },
+    {
+     "id": 1549,
+     "title": "消费类终端防水防尘（IP68/IP69K）全生命周期气密性保持：胶水老化与微压测试",
+     "author": "终端可靠性验证工程院 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 160,
+     "likes": 71,
+     "replies": 20,
+     "publishedAt": "2026-12-02T01:02:00Z"
+    },
+    {
+     "id": 1544,
+     "title": "【实验室直击】整机雷击浪涌（Surge）与 15kV 静电放电（ESD）暗室实测全过程",
+     "author": "电磁兼容与安规中心 · 官方专栏",
+     "type": "VIDEO",
+     "views": 156,
+     "likes": 69,
+     "replies": 6,
+     "publishedAt": "2026-12-03T07:28:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 379,
+     "title": "万卡集群硬件亚健康提前 72 小时预警：基于多维遥测的静默数据错误（SDC）拦截体系",
+     "author": "曹清源 · 全面质量管理与可靠性专家",
+     "type": "ARTICLE",
+     "views": 162,
+     "likes": 72,
+     "replies": 7,
+     "publishedAt": "2026-12-05T09:30:00Z"
+    },
+    {
+     "id": 1539,
+     "title": "器件失效分析（FA）显微侦探：通过 X-Ray 与切片扫描定位焊球微裂纹真凶",
+     "author": "材料与器件失效分析室 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 152,
+     "likes": 67,
+     "replies": 20,
+     "publishedAt": "2026-12-04T12:55:00Z"
+    },
+    {
+     "id": 1534,
+     "title": "【实验室直击】整机跌落、盐雾腐蚀与沙尘暴模拟：一部旗舰手机与一台基站的极限炼狱",
+     "author": "环境可靠性验证中心 · 官方专栏",
+     "type": "VIDEO",
+     "views": 148,
+     "likes": 65,
+     "replies": 20,
+     "publishedAt": "2026-12-05T19:21:00Z"
+    }
+   ],
+   "latest": {
+    "id": 1532,
+    "title": "硬件 HALT 高加速寿命试验实战：在 -70℃ 至 +150℃ 步进应力下提前暴露设计短板",
+    "author": "硬件可靠性工程院 · 官方专栏",
+    "type": "ARTICLE",
+    "views": 68,
+    "likes": 25,
+    "replies": 20,
+    "publishedAt": "2026-12-06T06:56:00Z"
+   },
+   "kol": {
+    "name": "汤瑞禾",
+    "points": 6133,
+    "segment": "STEADY"
+   }
+  },
+  "lab-2012": {
+   "label": "2012",
+   "posts": 30,
+   "views": 3426,
+   "likes": 1443,
+   "replies": 464,
+   "early": {
+    "posts": 16,
+    "views": 1792
+   },
+   "late": {
+    "posts": 10,
+    "views": 1154
+   },
+   "viewChangePct": -35.6,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 1563,
+     "title": "【前沿报告】高导热石墨烯复合相变材料揭秘：攻克 500W/cm² 芯片级热点散热难题",
+     "author": "中央硬件院材料实验室 · 官方专栏",
+     "type": "VIDEO",
+     "views": 160,
+     "likes": 71,
+     "replies": 13,
+     "publishedAt": "2026-12-05T11:04:00Z"
+    },
+    {
+     "id": 381,
+     "title": "【技术公开课】AI 原生编译器自动算子融合：如何把万卡训练通信掩盖率做到 96%",
+     "author": "孙致和 · 2012 欧拉与编译器架构师",
+     "type": "VIDEO",
+     "views": 158,
+     "likes": 70,
+     "replies": 10,
+     "publishedAt": "2026-12-05T08:25:00Z"
+    },
+    {
+     "id": 1585,
+     "title": "信息论视角的 AI 记忆压缩：如何用最小比特数无损表征百万轮 Agent 长期交互记忆",
+     "author": "舒书言 · 信息理论与智能记忆组资深技术专家",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-11-29T22:44:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1563,
+     "title": "【前沿报告】高导热石墨烯复合相变材料揭秘：攻克 500W/cm² 芯片级热点散热难题",
+     "author": "中央硬件院材料实验室 · 官方专栏",
+     "type": "VIDEO",
+     "views": 160,
+     "likes": 71,
+     "replies": 13,
+     "publishedAt": "2026-12-05T11:04:00Z"
+    },
+    {
+     "id": 381,
+     "title": "【技术公开课】AI 原生编译器自动算子融合：如何把万卡训练通信掩盖率做到 96%",
+     "author": "孙致和 · 2012 欧拉与编译器架构师",
+     "type": "VIDEO",
+     "views": 158,
+     "likes": 70,
+     "replies": 10,
+     "publishedAt": "2026-12-05T08:25:00Z"
+    },
+    {
+     "id": 1565,
+     "title": "光子矩阵计算原型芯片进展：用光干涉完成低功耗矩阵乘加的物理精度边界探讨",
+     "author": "前沿光子计算专班 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 142,
+     "likes": 62,
+     "replies": 20,
+     "publishedAt": "2026-12-04T23:29:00Z"
+    }
+   ],
+   "latest": {
+    "id": 380,
+    "title": "2012 实验室前沿探索：非冯诺依曼存算一体与近内存计算在稀疏大模型中的能效突破",
+    "author": "钱景行 · 2012 实验室基础研究专家",
+    "type": "ARTICLE",
+    "views": 118,
+    "likes": 50,
+    "replies": 15,
+    "publishedAt": "2026-12-06T07:10:00Z"
+   },
+   "kol": null
+  },
+  "overseas": {
+   "label": "海外研究所",
+   "posts": 30,
+   "views": 3488,
+   "likes": 1474,
+   "replies": 482,
+   "early": {
+    "posts": 16,
+    "views": 1834
+   },
+   "late": {
+    "posts": 10,
+    "views": 1188
+   },
+   "viewChangePct": -35.2,
+   "lateSilentDays": 1,
+   "topPosts": [
+    {
+     "id": 1604,
+     "title": "【北欧连线】瑞典无线架构中心：面向 6G 上行覆盖极限的无蜂窝（Cell-Free）MIMO 实测",
+     "author": "斯德哥尔摩无线前沿所 · 官方专栏",
+     "type": "VIDEO",
+     "views": 162,
+     "likes": 72,
+     "replies": 6,
+     "publishedAt": "2026-12-02T03:19:00Z"
+    },
+    {
+     "id": 1599,
+     "title": "法国巴黎数学所专题：大规模最优传输（Optimal Transport）算法加速智算流量调度",
+     "author": "巴黎数学与优化研究所 · 官方专栏",
+     "type": "ARTICLE",
+     "views": 158,
+     "likes": 70,
+     "replies": 20,
+     "publishedAt": "2026-12-03T08:46:00Z"
+    },
+    {
+     "id": 1594,
+     "title": "【新加坡视角】跨国金融云数据安全与机密计算（Confidential Computing）联合实践",
+     "author": "新加坡云与安全研究所 · 官方专栏",
+     "type": "VIDEO",
+     "views": 154,
+     "likes": 68,
+     "replies": 20,
+     "publishedAt": "2026-12-04T15:12:00Z"
+    }
+   ],
+   "lateTopPosts": [
+    {
+     "id": 1594,
+     "title": "【新加坡视角】跨国金融云数据安全与机密计算（Confidential Computing）联合实践",
+     "author": "新加坡云与安全研究所 · 官方专栏",
+     "type": "VIDEO",
+     "views": 154,
+     "likes": 68,
+     "replies": 20,
+     "publishedAt": "2026-12-04T15:12:00Z"
+    },
+    {
+     "id": 1589,
+     "title": "巴黎数学所算法突破：面向超大规模稀疏优化的非凸收敛理论与网络路由加速实践",
+     "author": "Dr. Henri Moreau · 巴黎数学研究所首席科学家",
+     "type": "ARTICLE",
+     "views": 150,
+     "likes": 66,
+     "replies": 15,
+     "publishedAt": "2026-12-05T20:39:00Z"
+    },
+    {
+     "id": 383,
+     "title": "【跨国研讨】数学基础理论驱动大模型推理加速：信息论视角下的最优 Token 剪枝边界",
+     "author": "Dr. Elena Rostova · 巴黎数学研究所专家",
+     "type": "VIDEO",
+     "views": 140,
+     "likes": 61,
+     "replies": 8,
+     "publishedAt": "2026-12-04T20:40:00Z"
+    }
+   ],
+   "latest": {
+    "id": 382,
+    "title": "慕尼黑 × 苏黎世联合实报：超低损耗氮化硅光波导在 1.6T 相干光模块中的量产可行性",
+    "author": "Dr. Lukas Weber · 慕尼黑研究所光芯片首席",
+    "type": "ARTICLE",
+    "views": 100,
+    "likes": 41,
+    "replies": 9,
+    "publishedAt": "2026-12-06T04:50:00Z"
+   },
+   "kol": {
+    "name": "纪熙茗",
+    "points": 6523,
+    "segment": "STAR_KOL"
+   }
+  }
+ },
+ "aiLearning": {
+  "topics": 2,
+  "resources": 42,
+  "topicLabels": [
+   "AI算力工厂",
+   "AI办公提效"
+  ]
+ }
+}

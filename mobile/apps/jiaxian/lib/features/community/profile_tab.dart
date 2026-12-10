@@ -7,6 +7,7 @@ import '../../data/jiaxian_store.dart';
 import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import '../agent_terminal/agent_terminal_screen.dart';
 import 'community_avatar.dart';
 import 'expert_tier.dart';
 import 'five_year_hub_screens.dart';
@@ -249,6 +250,58 @@ class _ProfileTabState extends State<ProfileTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // 三端真机多智能体协同终端入口卡片
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.of(context).push(
+                            CupertinoPageRoute<void>(
+                              builder: (_) => const AgentTerminalScreen(),
+                            ),
+                          );
+                        },
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 14),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF0A6CFF), Color(0xFF4F46E5)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF2563EB).withValues(alpha: 0.28),
+                                blurRadius: 18,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          child: const Row(
+                            children: [
+                              Text('📱', style: TextStyle(fontSize: 24)),
+                              SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '多智能体协同终端 · 三端真机联机',
+                                      style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
+                                    ),
+                                    SizedBox(height: 2),
+                                    Text(
+                                      '扫码直连 Mac 小稼 · 神经语音 + 系统通知中心操作',
+                                      style: TextStyle(color: Color(0xFFE0E7FF), fontSize: 12),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(CupertinoIcons.chevron_right, color: Colors.white, size: 18),
+                            ],
+                          ),
+                        ),
+                      ),
                       // Profile Identity Card (Apple Card-grade Expert Tier Card)
                       ValueListenableBuilder<ExpertTier>(
                         valueListenable: ExpertTierEngine.viewerDemoTier,

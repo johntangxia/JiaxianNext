@@ -7,6 +7,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'data/jiaxian_store.dart';
 import 'design/liquid_bottom_dock.dart';
 import 'design/liquid_glass_theme.dart';
+import 'features/agent_terminal/agent_notifications.dart';
+import 'features/agent_terminal/agent_terminal_screen.dart';
 import 'features/assistant/xiaojia_avatar.dart';
 import 'features/assistant/xiaojia_pet_room.dart';
 import 'features/assistant/xiaojia_store.dart';
@@ -44,6 +46,7 @@ class _JiaxianAppState extends State<JiaxianApp> {
   @override
   void initState() {
     super.initState();
+    AgentNotificationService.instance.onOpenTerminal = _openAgentTerminal;
     if (widget.xiaoJiaStore == null) {
       XiaoJiaStore.load(
         jiaxian: widget.store,
@@ -63,6 +66,16 @@ class _JiaxianAppState extends State<JiaxianApp> {
     _globalDockCollapsed.dispose();
     _ownedXiaoJia?.dispose();
     super.dispose();
+  }
+
+  void _openAgentTerminal() {
+    final nav = _navKey.currentState;
+    if (nav == null) return;
+    nav.push(
+      CupertinoPageRoute<void>(
+        builder: (_) => const AgentTerminalScreen(),
+      ),
+    );
   }
 
   void _openGlobalXiaoJia(XiaoJiaStore xj, {String? initialPrompt}) {
