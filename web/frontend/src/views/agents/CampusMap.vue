@@ -286,45 +286,114 @@ function anchorOf(id: string): Point {
   return pos ? [pos.x, pos.y - 18] : [PLAZA.x, PLAZA.y];
 }
 
-function drawTramCoach(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, isDusk: boolean, highlight: boolean) {
+/** 绘制单节练秋湖经典红色有轨电车车厢（可多节沿弯曲轨道铰接） */
+function drawTramCar(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  isDusk: boolean,
+  highlight: boolean,
+  role: 'head' | 'mid' | 'tail',
+) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  // 投影
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.36)';
+  const w = 27;
+  const h = 15;
+  const hw = w / 2;
+  const hh = h / 2;
+
+  // 底部柔影
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
   ctx.beginPath();
-  ctx.roundRect(-24, -6, 48, 16, 5);
+  ctx.roundRect(-hw - 1, -hh + 3, w + 2, h, 4);
   ctx.fill();
-  // 两节铰接橙红车身（还原练秋湖有轨电车）
-  const cars = [-22, 2];
-  for (const cx of cars) {
-    ctx.fillStyle = highlight ? '#ff5722' : '#ea580c';
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(cx, -8, 21, 14, 3.5);
-    ctx.fill();
-    ctx.stroke();
-    // 灰车顶
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(cx + 2, -6.5, 17, 4.5);
-    // 车窗（黄昏暖光）
-    ctx.fillStyle = isDusk ? '#fde68a' : '#e0f2fe';
-    ctx.fillRect(cx + 3, -1, 6, 4.5);
-    ctx.fillRect(cx + 11.5, -1, 6, 4.5);
+
+  // 车厢间黑色风琴铰接连接件
+  if (role !== 'tail') {
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-hw - 4, -hh + 2.5, 5, h - 5);
   }
-  // 车头大灯
-  if (isDusk || highlight) {
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.48)';
+
+  // 鲜艳正红车身（还原练秋湖华为红有轨电车）
+  const bodyGrad = ctx.createLinearGradient(0, -hh, 0, hh);
+  bodyGrad.addColorStop(0, highlight ? '#ff2d3b' : '#ef233c');
+  bodyGrad.addColorStop(0.55, highlight ? '#e11d2e' : '#dc2626');
+  bodyGrad.addColorStop(1, '#991b1b');
+  ctx.fillStyle = bodyGrad;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.25;
+  const radii: [number, number, number, number] =
+    role === 'head' ? [3, 6.5, 6.5, 3] : role === 'tail' ? [6.5, 3, 3, 6.5] : [2.5, 2.5, 2.5, 2.5];
+  ctx.beginPath();
+  ctx.roundRect(-hw, -hh, w, h, radii);
+  ctx.fill();
+  ctx.stroke();
+
+  // 浅银色车顶空调脊
+  ctx.fillStyle = '#e2e8f0';
+  ctx.beginPath();
+  ctx.roundRect(-hw + 2.5, -hh + 1.5, w - 5, 4.2, 2);
+  ctx.fill();
+
+  // 车身细白腰线
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.fillRect(-hw + 2, 4.5, w - 4, 1.1);
+
+  // 三联全景车窗（黄昏暖黄灯光 / 白天清爽反光）
+  ctx.fillStyle = isDusk ? '#fef08a' : '#dbeafe';
+  const winOffsets = [-9.5, -2.5, 4.5];
+  for (const wx of winOffsets) {
     ctx.beginPath();
-    ctx.moveTo(23, -3);
-    ctx.lineTo(44, -12);
-    ctx.lineTo(44, 8);
-    ctx.lineTo(23, 2);
-    ctx.closePath();
+    ctx.roundRect(wx, -1.2, 5.4, 4.8, 1.2);
     ctx.fill();
+  }
+
+  // 车头前挡风 & 双光束大灯
+  if (role === 'head') {
+    ctx.fillStyle = isDusk ? '#fef9c3' : '#93c5fd';
+    ctx.beginPath();
+    ctx.roundRect(hw - 3.6, -4.5, 2.4, 9, 1.2);
+    ctx.fill();
+    if (isDusk || highlight) {
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.52)';
+      ctx.beginPath();
+      ctx.moveTo(hw + 1, -4);
+      ctx.lineTo(hw + 26, -13);
+      ctx.lineTo(hw + 26, 13);
+      ctx.lineTo(hw + 1, 4);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
   ctx.restore();
+}
+
+/** 绘制 3 节编组红色长车身小火车（直线专列模式，总长约 88px） */
+function drawTramCoach(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, isDusk: boolean, highlight: boolean) {
+  const spacing = 30;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  drawTramCar(ctx, x - cos * spacing, y - sin * spacing, angle, isDusk, highlight, 'tail');
+  drawTramCar(ctx, x, y, angle, isDusk, highlight, 'mid');
+  drawTramCar(ctx, x + cos * spacing, y + sin * spacing, angle, isDusk, highlight, 'head');
+}
+
+/** 沿练秋湖环线轨道绘制 3 节自然过弯的红色长车身巡航电车 */
+function drawLoopTram(ctx: CanvasRenderingContext2D, headDist: number, isDusk: boolean, highlight: boolean) {
+  const spacing = 30;
+  const roles: Array<{ offset: number; role: 'tail' | 'mid' | 'head' }> = [
+    { offset: spacing * 2, role: 'tail' },
+    { offset: spacing, role: 'mid' },
+    { offset: 0, role: 'head' },
+  ];
+  for (const car of roles) {
+    const d = ((headDist - car.offset) % TRAM_LOOP_LENGTH + TRAM_LOOP_LENGTH) % TRAM_LOOP_LENGTH;
+    const [cx, cy] = pointAlong(SMOOTH_TRAM_LOOP, d);
+    const ca = angleAlong(SMOOTH_TRAM_LOOP, d);
+    drawTramCar(ctx, cx, cy, ca, isDusk, highlight, car.role);
+  }
 }
 
 function drawSpotlight(now: number) {
@@ -407,7 +476,7 @@ function drawTraces(now: number) {
 
   const isDusk = props.theme === 'dusk';
 
-  // 1. 练秋湖有轨电车环线高亮提示（有乘车时点亮橙红铁轨光带）
+  // 1. 练秋湖有轨电车环线高亮提示（有乘车时点亮红色铁轨光带）
   let anyTramRider = false;
   for (const motion of motions.values()) {
     if (motion.plan?.usesTram) anyTramRider = true;
@@ -415,19 +484,17 @@ function drawTraces(now: number) {
   ctx.save();
   ctx.beginPath();
   SMOOTH_TRAM_LOOP.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.strokeStyle = anyTramRider ? 'rgba(234, 88, 12, 0.55)' : isDusk ? 'rgba(251, 146, 60, 0.25)' : 'rgba(234, 88, 12, 0.16)';
+  ctx.strokeStyle = anyTramRider ? 'rgba(220, 38, 38, 0.62)' : isDusk ? 'rgba(248, 113, 113, 0.28)' : 'rgba(220, 38, 38, 0.20)';
   ctx.lineWidth = anyTramRider ? 4.5 : 2.5;
   ctx.setLineDash([8, 6]);
   ctx.lineDashOffset = props.paused ? 0 : -(now / 36);
   ctx.stroke();
   ctx.restore();
 
-  // 2. 常驻巡航橙红色小火车（顺时针环湖慢速行驶）
+  // 2. 常驻巡航红色三节编组长小火车（顺时针环湖弯曲过弯行驶）
   if (!reducedMotion) {
     const cruiseDist = ((now * 0.048) % TRAM_LOOP_LENGTH);
-    const [tx, ty] = pointAlong(SMOOTH_TRAM_LOOP, cruiseDist);
-    const ta = angleAlong(SMOOTH_TRAM_LOOP, cruiseDist);
-    drawTramCoach(ctx, tx, ty, ta, isDusk, false);
+    drawLoopTram(ctx, cruiseDist, isDusk, false);
   }
 
   // 3. 参与者楼宇高亮脉冲光圈
@@ -454,7 +521,7 @@ function drawTraces(now: number) {
     const color = agentProfile(id)?.color ?? '#ea580c';
     for (const seg of motion.plan.segments) {
       ctx.save();
-      ctx.strokeStyle = seg.mode === 'tram' ? '#ea580c' : color;
+      ctx.strokeStyle = seg.mode === 'tram' ? '#dc2626' : color;
       ctx.globalAlpha = seg.mode === 'tram' ? 0.85 : 0.72;
       ctx.lineWidth = seg.mode === 'tram' ? 4 : 2.5;
       ctx.setLineDash(seg.mode === 'tram' ? [10, 5] : [4, 5]);

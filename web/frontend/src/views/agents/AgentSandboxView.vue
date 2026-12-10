@@ -347,7 +347,7 @@ const isLink = (href?: string) => !!href && href.startsWith('/');
 const LEGEND = [
   { style: 'dispatch', label: '派单 / 广播 / 下发', color: '#2563eb' },
   { style: 'consult', label: '子 Agent 互相咨询（虚线，抄送小稼）', color: '#9333ea' },
-  { style: 'handoff', label: '跨街区乘橙红色环形小火车', color: '#ea580c' },
+  { style: 'handoff', label: '跨街区乘红色环形小火车', color: '#dc2626' },
   { style: 'report', label: '汇报 / 回执', color: '#16a34a' },
   { style: 'approval', label: 'VIP 岛人工审批', color: '#d97706' },
 ] as const;
