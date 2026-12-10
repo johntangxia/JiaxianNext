@@ -46,6 +46,7 @@ class JiaxianStore extends ChangeNotifier {
   JiaxianLiveApi? _liveApi;
   final Map<int, int> _liveLikeCountOverrides = {};
   Map<String, dynamic>? _opsSnapshot;
+  List<OpsPostStat> _opsPostStats = const [];
   List<CommunityComment> _comments = List.of(JiaxianDemoData.initialComments);
   List<CommunityDraft> _drafts = const [];
   List<CommunityMessageItem> _messages = List.of(
@@ -278,6 +279,7 @@ class JiaxianStore extends ChangeNotifier {
           .toList();
 
       final bundled = <CommunityPost>[];
+      final bundledStats = <OpsPostStat>[];
       final bundledComments = <CommunityComment>[];
       var accentSeed = 0;
       for (final chKey in channelKeys) {
@@ -287,6 +289,7 @@ class JiaxianStore extends ChangeNotifier {
           );
           final list = jsonDecode(raw) as List<dynamic>;
           for (final item in list.whereType<Map<String, dynamic>>()) {
+            bundledStats.add(OpsPostStat.fromJson(chKey, item));
             final isVideo = (item['type'] as String?) == 'VIDEO';
             final images = (item['imageUrls'] as List<dynamic>? ?? const [])
                 .whereType<String>()
@@ -353,6 +356,9 @@ class JiaxianStore extends ChangeNotifier {
         } catch (_) {}
       }
 
+      if (bundledStats.isNotEmpty) {
+        _opsPostStats = List.unmodifiable(bundledStats);
+      }
       if (bundled.isNotEmpty) {
         final userPosts = _posts.where((p) => p.isUserCreated).toList();
         final aiLearning = JiaxianDemoData.initialPosts
@@ -546,6 +552,21 @@ class JiaxianStore extends ChangeNotifier {
   Map<String, dynamic> get opsTotals {
     final m = _opsSnapshot?['totals'];
     return m is Map<String, dynamic> ? m : const {};
+  }
+
+  /// Real per-post engagement records (raw publish timestamps) from the
+  /// bundled community snapshot, used by 小稼 operations analytics.
+  List<OpsPostStat> get opsPostStats => _opsPostStats;
+
+  /// Test hook: seed the offline operations snapshot without an asset bundle.
+  @visibleForTesting
+  void debugSeedOpsData({
+    List<OpsPostStat>? postStats,
+    Map<String, dynamic>? snapshot,
+  }) {
+    if (postStats != null) _opsPostStats = List.unmodifiable(postStats);
+    if (snapshot != null) _opsSnapshot = snapshot;
+    notifyListeners();
   }
 
   List<CommunityComment> commentsForPost(int postId) =>

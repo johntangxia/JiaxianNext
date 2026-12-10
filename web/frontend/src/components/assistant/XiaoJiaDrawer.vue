@@ -1,24 +1,41 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useXiaoJia } from '../../assistant/useXiaoJia';
-import type { XiaoJiaTab } from '../../assistant/types';
+import { resolvePageContext } from '../../assistant/opsSkills';
+import type { XiaoJiaLink, XiaoJiaTab } from '../../assistant/types';
 import XiaoJiaAvatar from './XiaoJiaAvatar.vue';
 import XiaoJiaBrainPanel from './XiaoJiaBrainPanel.vue';
 import XiaoJiaTradeoffStudio from './XiaoJiaTradeoffStudio.vue';
 import XiaoJiaBackstageBriefing from './XiaoJiaBackstageBriefing.vue';
 
 const xj = useXiaoJia();
-const { state, currentAvatar, currentProvider, pendingApprovalCount, connectors } = xj;
+const { state, currentAvatar, currentProvider, pendingApprovalCount, connectors, isOpsPage, opsQuickPrompts } = xj;
+const route = useRoute();
+const router = useRouter();
+
+// 页面感知：把当前路由同步给小稼（运营平台页面解读 / 快捷技能 / LLM 系统提示词）
+watch(
+  () => route.fullPath,
+  () => xj.setPageContext(resolvePageContext(route)),
+  { immediate: true },
+);
+
+function openLink(link: XiaoJiaLink) {
+  xj.closeWorkbench();
+  void router.push(link.to);
+}
 
 const draftInput = ref('');
 const chatScrollRef = ref<HTMLElement | null>(null);
 
-const presetPrompts = [
+const communityPresetPrompts = [
   { label: '早间 3 分钟简报', prompt: '生成今日稼先社区 3 分钟早间简报，结合当前社区热门内容与我的关注频道' },
   { label: '收藏多帖对比', prompt: '把我收藏夹和社区里关于万卡训练与 Agent 工作流的核心帖子做个横向对比表，并沉淀到产物库' },
   { label: '笔记转专栏草稿', prompt: '帮我把这段零散笔记整理成一篇发到计算频道的专栏草稿：RoCE 网络 4MB 切片优化使 P99 尾延迟降低 38%' },
   { label: '运营大盘异动诊断', prompt: '诊断当前运营大盘的核心异常频道，给出 3 个一键处置方案并起草增长任务' },
 ];
+const presetPrompts = computed(() => (isOpsPage.value ? opsQuickPrompts.value : communityPresetPrompts));
 
 const mainTabs = computed<Array<{ id: XiaoJiaTab; label: string; badge?: number }>>(() => {
   const base: Array<{ id: XiaoJiaTab; label: string; badge?: number }> = [
@@ -214,6 +231,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                   </div>
                 </section>
 
+                <section v-if="isOpsPage && state.pageContext" class="xj-section-box xj-ops-context" data-testid="xiaojia-ops-context">
+                  <div class="xj-box-title">
+                    当前看板 · {{ state.pageContext.title }}<template v-if="state.pageContext.groupLabel"> · {{ state.pageContext.groupLabel }}</template>
+                  </div>
+                  <div class="xj-ops-chips">
+                    <button
+                      v-for="p in opsQuickPrompts"
+                      :key="p.label"
+                      type="button"
+                      class="xj-preset-pill"
+                      @click="xj.openWorkbench({ tab: 'chat', prompt: p.prompt })"
+                    >
+                      {{ p.label }}
+                    </button>
+                  </div>
+                </section>
+
                 <article v-for="item in state.feed" :key="item.id" class="xj-feed-card">
                   <div class="xj-feed-top">
                     <span class="xj-feed-badge" :class="`is-${item.tone}`">{{ item.badge }}</span>
@@ -294,6 +328,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                         </button>
                       </div>
 
+                      <!-- 站内跳转（如多智能体协同沙盘） -->
+                      <div v-if="msg.links?.length" class="xj-links">
+                        <button
+                          v-for="link in msg.links"
+                          :key="link.to"
+                          type="button"
+                          class="xj-link-btn"
+                          @click="openLink(link)"
+                        >
+                          <span>{{ link.label }}</span>
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      </div>
+
                       <!-- Human-in-the-Loop Approval Card -->
                       <div v-if="msg.approvalId && xj.getApproval(msg.approvalId)" class="xj-approval-box">
                         <template v-for="apr in [xj.getApproval(msg.approvalId)!]" :key="apr.id">
@@ -332,7 +380,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                   <input
                     v-model="draftInput"
                     type="text"
-                    placeholder="问小稼：早报、多帖对比、整理草稿、诊断运营异动…"
+                    :placeholder="isOpsPage ? '问小稼：解读看板、诊断频道异常、全频道晨报、运营周报…' : '问小稼：早报、多帖对比、整理草稿、诊断运营异动…'"
                     :disabled="state.busy"
                   />
                   <button type="submit" class="xj-send-btn" :disabled="!draftInput.trim() || state.busy" aria-label="发送">
@@ -741,8 +789,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
 }
 .xj-preset-strip {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
   padding-bottom: 2px;
   flex-shrink: 0;
 }
@@ -898,6 +946,34 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
   background: rgba(0, 122, 255, 0.1);
   border-color: var(--apple-blue, #007aff);
   color: var(--apple-blue, #007aff);
+}
+
+.xj-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.xj-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: none;
+  background: var(--apple-blue, #007aff);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.xj-link-btn:hover {
+  filter: brightness(1.08);
+}
+.xj-ops-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .xj-approval-box {

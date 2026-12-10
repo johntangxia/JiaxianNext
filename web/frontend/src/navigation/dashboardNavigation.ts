@@ -24,6 +24,7 @@ export const dashboardGroups = [
     { path: "/kol", label: "KOL 管理" },
     { path: "/dikw", label: "DIKW 知识图谱" },
     { path: "/warroom", label: "跨频道作战沙盘" },
+    { path: "/agent-sandbox", label: "多智能体协同沙盘" },
     { path: "/operations/settings/simulation", label: "运营设置" },
   ] },
   { id: "system", label: "系统管理", links: [

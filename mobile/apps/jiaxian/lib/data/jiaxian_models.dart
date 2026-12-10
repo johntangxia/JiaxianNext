@@ -612,3 +612,38 @@ class OpsSimulationBatch {
   final double pvMultiplier;
   final String summary;
 }
+
+/// Lightweight per-post engagement record parsed from the bundled real
+/// community snapshot (`assets/community_data/<channel>.json`). Keeps the raw
+/// ISO `publishedAt` (with year) so operations analytics can build exact
+/// day windows.
+@immutable
+class OpsPostStat {
+  const OpsPostStat({
+    required this.channelKey,
+    required this.publishedAt,
+    required this.views,
+    required this.likes,
+    required this.replies,
+    this.title = '',
+  });
+
+  factory OpsPostStat.fromJson(String channelKey, Map<String, dynamic> json) =>
+      OpsPostStat(
+        channelKey: channelKey,
+        publishedAt: (json['publishedAt'] as String?) ?? '',
+        views: (json['views'] as num?)?.toInt() ?? 0,
+        likes: (json['likes'] as num?)?.toInt() ?? 0,
+        replies: (json['replies'] as num?)?.toInt() ?? 0,
+        title: (json['title'] as String?) ?? '',
+      );
+
+  final String channelKey;
+
+  /// Raw ISO timestamp, e.g. `2026-12-07T14:39:00`.
+  final String publishedAt;
+  final int views;
+  final int likes;
+  final int replies;
+  final String title;
+}

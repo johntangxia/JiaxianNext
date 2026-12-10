@@ -10,6 +10,7 @@ import '../community/five_year_hub_screens.dart';
 import 'xiaojia_avatar.dart';
 import 'xiaojia_brain_views.dart';
 import 'xiaojia_models.dart';
+import 'xiaojia_ops_insights.dart';
 import 'xiaojia_store.dart';
 
 /// Fullscreen iOS 27 Liquid Glass「小稼」Personal Assistant Workbench.
@@ -258,6 +259,15 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
                                         children: [
+                                          if (widget.store.hasOpsContext) ...[
+                                            _OpsSkillsCard(
+                                              tabTitle:
+                                                  widget.store.opsTabTitle ??
+                                                  '',
+                                              onRunPrompt: _sendPrompt,
+                                            ),
+                                            const SizedBox(height: 12),
+                                          ],
                                           const XiaoJiaTradeoffMobileCard(),
                                           const SizedBox(height: 12),
                                           XiaoJiaSkillsView(
@@ -505,6 +515,13 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (widget.store.hasOpsContext) ...[
+                        _OpsContextChips(
+                          tabTitle: widget.store.opsTabTitle ?? '',
+                          onRunPrompt: _sendPrompt,
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       // WorkBuddy-style quick scenario chips
                       SizedBox(
                         height: 34,
@@ -930,5 +947,154 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
       spans.add(TextSpan(text: raw.substring(start)));
     }
     return Text.rich(TextSpan(style: baseStyle, children: spans));
+  }
+}
+
+/// Ops quick-skill chips shown in the chat while an ops cockpit tab is active.
+class _OpsContextChips extends StatelessWidget {
+  const _OpsContextChips({required this.tabTitle, required this.onRunPrompt});
+
+  final String tabTitle;
+  final ValueChanged<String> onRunPrompt;
+
+  @override
+  Widget build(BuildContext context) {
+    const skills = XiaoJiaOpsInsights.opsSkills;
+    return Column(
+      key: const Key('xiaojia.ops_context'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(
+              CupertinoIcons.chart_bar_alt_fill,
+              size: 13,
+              color: JiaxianColors.primary,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                '运营分析 · 当前看板「$tabTitle」',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: JiaxianColors.primary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 34,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: skills.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 7),
+            itemBuilder: (_, i) => GestureDetector(
+              key: Key('xiaojia.ops_skill.${skills[i].id}'),
+              onTap: () => onRunPrompt(skills[i].prompt),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: JiaxianColors.primarySoft,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  skills[i].label,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: JiaxianColors.primary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Ops skills card shown on the 技能 tab while an ops cockpit tab is active.
+class _OpsSkillsCard extends StatelessWidget {
+  const _OpsSkillsCard({required this.tabTitle, required this.onRunPrompt});
+
+  final String tabTitle;
+  final ValueChanged<String> onRunPrompt;
+
+  @override
+  Widget build(BuildContext context) {
+    return JiaxianCard(
+      key: const Key('xiaojia.ops_skills_card'),
+      padding: const EdgeInsets.all(14),
+      borderColor: JiaxianColors.primary.withValues(alpha: 0.25),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '运营分析技能 · 当前看板「$tabTitle」',
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            '基于离线真实快照（帖子浏览/点赞/评论、访问流向、KOL 榜）即时计算',
+            style: TextStyle(fontSize: 11.5, color: JiaxianColors.inkMuted),
+          ),
+          const SizedBox(height: 8),
+          for (final s in XiaoJiaOpsInsights.opsSkills)
+            OpticalWaterRipple(
+              borderRadius: BorderRadius.circular(12),
+              scrollSafe: false,
+              onTap: () => onRunPrompt(s.prompt),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(
+                        CupertinoIcons.sparkles,
+                        size: 14,
+                        color: JiaxianColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.label,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            s.description,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              height: 1.4,
+                              color: JiaxianColors.inkSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }

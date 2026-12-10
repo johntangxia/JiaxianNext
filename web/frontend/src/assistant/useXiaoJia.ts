@@ -14,7 +14,9 @@ import {
   fetchTasks,
   updateAlertStatus,
 } from '../api/growth';
+import { loadSandboxDataset, type SandboxDataset } from '../agents/sandboxData';
 import { callXiaoJiaLlm, getProviderPreset } from './llmClient';
+import { OPS_QUICK_PROMPTS, buildOpsReply, describePageContext, detectOpsIntent } from './opsSkills';
 import {
   LLM_PROVIDER_PRESETS,
   XIAOJIA_AVATAR_PRESETS,
@@ -30,7 +32,9 @@ import {
   type XiaoJiaGuidePosition,
   type XiaoJiaMessage,
   type XiaoJiaMood,
+  type XiaoJiaPageContext,
   type XiaoJiaPetMode,
+  type XiaoJiaReplyDraft,
   type XiaoJiaSkill,
   type XiaoJiaSoul,
   type XiaoJiaTab,
@@ -323,6 +327,9 @@ const state = reactive({
     },
   ] as XiaoJiaActivityLog[],
 
+  /** 当前路由页面（由 XiaoJiaDrawer 监听路由写入） */
+  pageContext: null as XiaoJiaPageContext | null,
+
   snapshot: {
     channelsCount: 28,
     hotPosts: [],
@@ -515,17 +522,28 @@ function buildSystemPrompt(): string {
     `用户偏好记忆：\n${state.memories.map((m) => `- ${m}`).join('\n')}`,
     `当前社区热点：\n${hotLines || '（使用本地演示样本）'}`,
     `当前运营开放预警：\n${alertLines || '无线频道自主分发率低于 58% 基准线'}`,
+    describePageContext(state.pageContext),
     '回答请直接用简洁中文 Markdown，结论先行，不要输出英文思维链。',
   ].join('\n\n');
 }
 
-function buildOfflineReply(prompt: string): {
-  content: string;
-  thinkingSummary: string;
-  decisions?: XiaoJiaMessage['decisions'];
-  approval?: Omit<XiaoJiaApprovalRequest, 'id' | 'status' | 'createdAt'>;
-  artifact?: Omit<XiaoJiaArtifact, 'id' | 'createdAt'>;
-} {
+/** 运营意图优先：命中则读取沙盘真实频道数据生成回复；未命中或缺数据时返回 null。 */
+async function buildOpsOfflineReply(prompt: string): Promise<XiaoJiaReplyDraft | null> {
+  const intent = detectOpsIntent(prompt, state.pageContext);
+  if (!intent) return null;
+  let data: SandboxDataset | null = null;
+  if (intent !== 'crossChannel') {
+    data = await loadSandboxDataset().catch(() => null);
+  }
+  return buildOpsReply(intent, state.pageContext, data, {
+    departmentsSummary: state.snapshot.departmentsSummary,
+    openAlertCount: state.snapshot.openAlerts.length,
+    taskCount: state.snapshot.taskCount,
+    syncedAt: state.snapshot.syncedAt,
+  });
+}
+
+function buildOfflineReply(prompt: string): XiaoJiaReplyDraft {
   const q = prompt.toLowerCase();
 
   // Scenario 3: Scattered notes -> Structured Draft + Approval Card
@@ -761,6 +779,9 @@ export function useXiaoJia() {
     if (state.snapshot.openAlerts.length > 0) {
       return `监测到 ${state.snapshot.openAlerts.length} 条运营预警，要看看吗？`;
     }
+    if (state.pageContext?.isOps) {
+      return `要我解读「${state.pageContext.title}」吗？`;
+    }
     return '汪！今日 3 分钟稼先早报已备好~';
   });
 
@@ -782,6 +803,13 @@ export function useXiaoJia() {
 
   function toggleExpanded() {
     state.expanded = !state.expanded;
+  }
+
+  const isOpsPage = computed(() => state.pageContext?.isOps === true);
+  const opsQuickPrompts = computed(() => (isOpsPage.value ? OPS_QUICK_PROMPTS : []));
+
+  function setPageContext(ctx: XiaoJiaPageContext | null) {
+    state.pageContext = ctx;
   }
 
   function setActiveTab(tab: XiaoJiaTab) {
@@ -924,7 +952,7 @@ export function useXiaoJia() {
     await syncLiveContext();
 
     // Always prepare structured offline analysis + actionable approvals/artifacts
-    const offline = buildOfflineReply(text);
+    const offline = (await buildOpsOfflineReply(text)) ?? buildOfflineReply(text);
     let finalContent = offline.content;
     let engineLabel = '内置离线智能引擎';
     let thinkingSummary = offline.thinkingSummary;
@@ -987,6 +1015,7 @@ export function useXiaoJia() {
       engineLabel,
       decisions: offline.decisions,
       approvalId,
+      links: offline.links,
       createdAt: nowTimeLabel(),
     });
 
@@ -1107,6 +1136,7 @@ export function useXiaoJia() {
     state.messages = createInitialMessages();
     state.approvals = [];
     state.artifacts = createInitialArtifacts();
+    state.pageContext = null;
   }
 
   return {
@@ -1118,6 +1148,9 @@ export function useXiaoJia() {
     pendingApprovalCount,
     connectors,
     peekBubbleText,
+    isOpsPage,
+    opsQuickPrompts,
+    setPageContext,
     syncLiveContext,
     openWorkbench,
     closeWorkbench,

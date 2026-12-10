@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useXiaoJia } from './useXiaoJia';
+import { resolvePageContext } from './opsSkills';
+import { mockDatasetFetch } from './opsSkills.fixture';
 
 vi.mock('../api/community', () => ({
   communityChannels: vi.fn().mockResolvedValue([
@@ -78,5 +80,35 @@ describe('useXiaoJia web assistant store', () => {
     expect(xj.state.selectedModel).toBe('deepseek-reasoner');
     expect(xj.apiKeyFor('deepseek')).toBe('sk-demo-key');
     expect(xj.state.memories[0]).toBe('每周五自动对比计算与无线频道');
+  });
+
+  it('ops pages: page context, real-data channel diagnosis with sandbox link + growth task approval', async () => {
+    vi.stubGlobal('fetch', mockDatasetFetch());
+    const xj = useXiaoJia();
+    expect(xj.isOpsPage.value).toBe(false);
+    expect(xj.opsQuickPrompts.value).toEqual([]);
+
+    xj.setPageContext(resolvePageContext({ path: '/channels', name: 'channels', meta: { title: '频道驾驶舱' } }));
+    expect(xj.isOpsPage.value).toBe(true);
+    expect(xj.opsQuickPrompts.value.map((p) => p.label)).toContain('诊断频道异常');
+
+    await xj.sendPrompt('诊断频道异常');
+    const reply = xj.state.messages[xj.state.messages.length - 1]!;
+    expect(reply.content).toContain('「2012」');
+    expect(reply.links).toEqual([{ label: '在沙盘中查看协同过程', to: '/agent-sandbox?scenario=s1' }]);
+    const approval = xj.getApproval(reply.approvalId);
+    expect(approval?.payload).toMatchObject({ entityType: 'CHANNEL', entityId: 122 });
+    expect(await xj.approveAction(approval!.id)).toContain('增长任务');
+
+    await xj.sendPrompt('解读当前看板');
+    expect(xj.state.messages[xj.state.messages.length - 1]!.content).toContain('解读「频道驾驶舱」');
+
+    // Community pages keep the original diagnosis scenario
+    xj.setPageContext(resolvePageContext({ path: '/community', meta: { community: true } }));
+    await xj.sendPrompt('诊断当前运营大盘的核心异常频道，帮我起草增长任务');
+    const legacy = xj.state.messages[xj.state.messages.length - 1]!;
+    expect(legacy.content).toContain('运营大盘异动诊断');
+    expect(legacy.links).toBeUndefined();
+    vi.unstubAllGlobals();
   });
 });

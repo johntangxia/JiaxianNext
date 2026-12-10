@@ -192,6 +192,12 @@ export interface XiaoJiaApprovalRequest {
   resultNote?: string;
 }
 
+/** 消息内的站内跳转按钮（router.push） */
+export interface XiaoJiaLink {
+  label: string;
+  to: string;
+}
+
 export interface XiaoJiaMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -200,7 +206,30 @@ export interface XiaoJiaMessage {
   engineLabel?: string;
   decisions?: XiaoJiaDecisionOption[];
   approvalId?: string;
+  links?: XiaoJiaLink[];
   createdAt: string;
+}
+
+/** 小稼当前所在页面（运营分析平台页面感知） */
+export interface XiaoJiaPageContext {
+  path: string;
+  fullPath: string;
+  routeName: string;
+  title: string;
+  groupId: string | null;
+  groupLabel: string | null;
+  /** true = 运营分析平台页面；false = 社区页面 */
+  isOps: boolean;
+}
+
+/** 离线规则引擎的一次结构化回复 */
+export interface XiaoJiaReplyDraft {
+  content: string;
+  thinkingSummary: string;
+  decisions?: XiaoJiaDecisionOption[];
+  approval?: Omit<XiaoJiaApprovalRequest, 'id' | 'status' | 'createdAt'>;
+  artifact?: Omit<XiaoJiaArtifact, 'id' | 'createdAt'>;
+  links?: XiaoJiaLink[];
 }
 
 export interface XiaoJiaSkill {

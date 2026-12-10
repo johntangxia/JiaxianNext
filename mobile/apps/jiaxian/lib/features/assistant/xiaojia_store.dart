@@ -7,6 +7,7 @@ import '../../data/jiaxian_models.dart';
 import '../../data/jiaxian_store.dart';
 import 'xiaojia_llm_client.dart';
 import 'xiaojia_models.dart';
+import 'xiaojia_ops_insights.dart';
 
 /// Unified controller for「小稼」Personal Assistant across all 5 killer scenarios.
 ///
@@ -51,6 +52,12 @@ class XiaoJiaStore extends ChangeNotifier {
   String engineStatusNote = '当前使用稼先内置离线引擎（免配置，完整跑通 5 大场景）';
   bool thinking = false;
   String thinkingStep = '';
+
+  // Operations page context (in-memory only, never persisted): which ops
+  // cockpit tab the user is looking at when talking to 小稼.
+  String? opsTabId;
+  String? opsTabTitle;
+  bool get hasOpsContext => opsTabId != null;
 
   // Core 5-Scenario State
   late List<XiaoJiaFeedItem> _feedItems = _buildInitialFeed();
@@ -482,6 +489,48 @@ class XiaoJiaStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Called by the operations cockpit so 小稼 knows the current ops tab.
+  void setOpsContext(String tabId, {String? title}) {
+    if (_disposed) return;
+    final nextTitle = title ?? XiaoJiaOpsInsights.tabTitle(tabId);
+    if (opsTabId == tabId && opsTabTitle == nextTitle) return;
+    opsTabId = tabId;
+    opsTabTitle = nextTitle;
+    notifyListeners();
+  }
+
+  void clearOpsContext() {
+    if (_disposed || opsTabId == null) return;
+    opsTabId = null;
+    opsTabTitle = null;
+    notifyListeners();
+  }
+
+  /// Real two-window channel comparison from the bundled snapshot.
+  OpsChannelWindowReport? get opsChannelWindows =>
+      XiaoJiaOpsInsights.computeChannelWindows(jiaxian.opsPostStats);
+
+  /// Facts for「解读当前看板」.
+  OpsBoardFacts get opsBoardFacts {
+    final open = jiaxian.alerts.where((a) => a.status == 'OPEN').toList();
+    final visits = jiaxian.opsVisitFlowSnapshot?['visits'];
+    return OpsBoardFacts(
+      totals: jiaxian.opsTotals,
+      visits: visits is List
+          ? visits.whereType<Map<String, dynamic>>().toList()
+          : const [],
+      kolTop: jiaxian.opsKolTop,
+      usersTop: jiaxian.opsUsersTop,
+      openAlertCount: open.length,
+      openAlertChannels: open.map((a) => a.channelName).toList(),
+      doingTaskCount: jiaxian.growthTasks
+          .where((t) => t.status == 'DOING')
+          .length,
+      totalTaskCount: jiaxian.growthTasks.length,
+      batchName: jiaxian.activeBatch.name,
+    );
+  }
+
   @override
   void dispose() {
     _disposed = true;
@@ -589,24 +638,7 @@ class XiaoJiaStore extends ChangeNotifier {
     // Brief realistic optical transition for single-line thinking capsule
     await Future<void>.delayed(const Duration(milliseconds: 360));
 
-    final lower = trimmed.toLowerCase();
-    final isDraftReq =
-        trimmed.contains('成稿') ||
-        trimmed.contains('草稿') ||
-        trimmed.contains('笔记') ||
-        trimmed.contains('写一篇');
-    final isTaskOrOpsAlert =
-        trimmed.contains('增长任务') ||
-        trimmed.contains('起草') ||
-        trimmed.contains('诊断') ||
-        trimmed.contains('预警') ||
-        trimmed.contains('无线');
-    final isWeeklyReport = trimmed.contains('周报') || trimmed.contains('经营');
-    final isCompare =
-        trimmed.contains('对比') ||
-        trimmed.contains('收藏') ||
-        lower.contains('agent');
-    final isBrief = trimmed.contains('晨报') || trimmed.contains('简报');
+    final intent = classifyXiaoJiaIntent(trimmed);
 
     // If user configured a real external LLM provider + API Key, call it with real Jiaxian live context!
     String? llmAnswer;
@@ -631,20 +663,47 @@ class XiaoJiaStore extends ChangeNotifier {
       }
     }
 
-    late final XiaoJiaMessage reply;
-    if (isDraftReq) {
-      reply = await _handleDraftScenario(trimmed, llmAnswer, engineUsed);
-    } else if (isWeeklyReport) {
-      reply = await _handleWeeklyReportScenario(llmAnswer, engineUsed);
-    } else if (isTaskOrOpsAlert) {
-      reply = _handleOpsDiagnosisScenario(trimmed, llmAnswer, engineUsed);
-    } else if (isCompare) {
-      reply = await _handleCompareScenario(llmAnswer, engineUsed);
-    } else if (isBrief) {
-      reply = _handleMorningBriefScenario(llmAnswer, engineUsed);
-    } else {
-      reply = _handleGeneralCommunityAnswer(trimmed, llmAnswer, engineUsed);
-    }
+    final XiaoJiaMessage reply = switch (intent) {
+      XiaoJiaIntent.draft => await _handleDraftScenario(
+        trimmed,
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.opsBoardExplain => _handleOpsBoardExplainScenario(
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.channelAnomaly => _handleChannelAnomalyScenario(
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.allChannelBrief => _handleAllChannelBriefScenario(
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.weeklyReport => await _handleWeeklyReportScenario(
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.opsDiagnosis => _handleOpsDiagnosisScenario(
+        trimmed,
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.compare => await _handleCompareScenario(
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.morningBrief => _handleMorningBriefScenario(
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.general => _handleGeneralCommunityAnswer(
+        trimmed,
+        llmAnswer,
+        engineUsed,
+      ),
+    };
 
     _messages = [..._messages, reply];
     thinking = false;
@@ -670,7 +729,14 @@ class XiaoJiaStore extends ChangeNotifier {
         .take(4)
         .map((k) => '${k.label}=${k.valueText}')
         .join('，');
-    return '【社区热帖】$topPosts\n【运营KPI】$kpis\n【待处理告警】$openAlerts';
+    final windows = opsChannelWindows;
+    final opsLine = windows == null || windows.channels.isEmpty
+        ? ''
+        : '\n【频道浏览双窗口】${windows.earlyLabel} vs ${windows.lateLabel}：'
+              '跌幅最大 ${windows.largestDrop.label} ${XiaoJiaOpsInsights.fmtPct(windows.largestDrop.changePct)}，'
+              '涨幅最大 ${windows.biggestRiser.label} ${XiaoJiaOpsInsights.fmtPct(windows.biggestRiser.changePct)}';
+    final ctxLine = hasOpsContext ? '\n【当前运营页签】$opsTabTitle' : '';
+    return '【社区热帖】$topPosts\n【运营KPI】$kpis\n【待处理告警】$openAlerts$opsLine$ctxLine';
   }
 
   Future<XiaoJiaMessage> _handleDraftScenario(
@@ -716,6 +782,132 @@ class XiaoJiaStore extends ChangeNotifier {
       artifactId: artifact.id,
       text:
           '我已把你的零散笔记加工为可直接发布的专栏草稿，并通过了**发布前脱敏自检**：\n\n**推荐标题**：《$draftTitle》\n**推荐投递频道**：计算 · 标签：`#实战复盘` `#性能优化`\n\n$draftBody\n\n请审阅下方审核卡，点击「批准执行」即可一键写入你的「发布 → 草稿箱」：',
+    );
+  }
+
+  XiaoJiaMessage _handleOpsBoardExplainScenario(
+    String? llmAnswer,
+    String engineUsed,
+  ) {
+    final tabId = opsTabId ?? 'management';
+    final title = opsTabTitle ?? XiaoJiaOpsInsights.tabTitle(tabId);
+    final text = XiaoJiaOpsInsights.explainBoard(
+      tabId,
+      opsBoardFacts,
+      windows: opsChannelWindows,
+    );
+    _addLog('解读运营看板', '页签：$title');
+    return XiaoJiaMessage(
+      id: 'a-${DateTime.now().millisecondsSinceEpoch}',
+      isUser: false,
+      timeLabel: '刚刚',
+      traceSummary: hasOpsContext
+          ? '已读取「$title」页签上下文 + 离线真实运营快照'
+          : '未检测到运营页签，默认解读「$title」',
+      engineBadge: engineUsed,
+      text: llmAnswer ?? text,
+      decisions: const [
+        XiaoJiaDecisionOption(
+          label: '诊断频道异常并起草任务',
+          prompt: '诊断频道异常：对比全部频道前后两个等长窗口的浏览量',
+        ),
+        XiaoJiaDecisionOption(
+          label: '看全频道涨跌晨报',
+          prompt: '生成全频道晨报：各频道浏览涨跌 Top 3',
+        ),
+      ],
+    );
+  }
+
+  XiaoJiaMessage _handleChannelAnomalyScenario(
+    String? llmAnswer,
+    String engineUsed,
+  ) {
+    final windows = opsChannelWindows;
+    final text = XiaoJiaOpsInsights.channelAnomalyText(windows);
+    String? approvalId;
+    if (windows != null && windows.channels.isNotEmpty) {
+      final drop = windows.largestDrop;
+      final peer = windows.peerDrop;
+      int? alertId;
+      for (final a in jiaxian.alerts) {
+        if (a.status == 'OPEN' && a.channelName == drop.label) {
+          alertId = a.id;
+          break;
+        }
+      }
+      approvalId = 'apr-task-${DateTime.now().millisecondsSinceEpoch}';
+      final target = drop.earlyViews.toDouble();
+      _approvals.insert(
+        0,
+        XiaoJiaApprovalAction(
+          id: approvalId,
+          type: XiaoJiaApprovalType.createGrowthTask,
+          title: '创建运营增长任务：${drop.label}频道浏览回升',
+          summary:
+              '任务：《${drop.label}频道浏览回升约稿专项》· 目标浏览 ${XiaoJiaOpsInsights.fmtInt(drop.earlyViews)}'
+              '（后窗口 ${XiaoJiaOpsInsights.fmtInt(drop.lateViews)}，${XiaoJiaOpsInsights.fmtPct(drop.changePct)}）'
+              '${alertId != null ? ' · 同步确认${drop.label}告警' : ''}',
+          payload: {
+            'title': '${drop.label}频道浏览回升约稿专项',
+            'channelName': drop.label,
+            'taskType': 'ENCOURAGE_POSTING',
+            'targetValue': target,
+            'alertId': alertId,
+          },
+        ),
+      );
+      _addLog(
+        '完成频道异动双窗口诊断',
+        '${drop.label} ${XiaoJiaOpsInsights.fmtPct(drop.changePct)}'
+            '${peer != null ? '、${peer.label} ${XiaoJiaOpsInsights.fmtPct(peer.changePct)}' : ''}，'
+            '已起草增长任务待人工批准',
+      );
+    }
+    return XiaoJiaMessage(
+      id: 'a-${DateTime.now().millisecondsSinceEpoch}',
+      isUser: false,
+      timeLabel: '刚刚',
+      traceSummary: windows == null
+          ? '离线快照未就绪'
+          : '已对比 ${windows.channels.length} 个频道 ${windows.earlyLabel} vs ${windows.lateLabel} 真实浏览量',
+      engineBadge: engineUsed,
+      approvalId: approvalId,
+      text: llmAnswer ?? text,
+      decisions: const [
+        XiaoJiaDecisionOption(
+          label: '生成本周运营周报',
+          prompt: '生成运营周报并归档到产物库',
+        ),
+        XiaoJiaDecisionOption(
+          label: '看全频道涨跌晨报',
+          prompt: '生成全频道晨报：各频道浏览涨跌 Top 3',
+        ),
+      ],
+    );
+  }
+
+  XiaoJiaMessage _handleAllChannelBriefScenario(
+    String? llmAnswer,
+    String engineUsed,
+  ) {
+    final windows = opsChannelWindows;
+    _addLog('生成全频道晨报', '覆盖全部领域频道浏览涨跌 Top 3');
+    return XiaoJiaMessage(
+      id: 'a-${DateTime.now().millisecondsSinceEpoch}',
+      isUser: false,
+      timeLabel: '刚刚',
+      traceSummary: windows == null
+          ? '离线快照未就绪'
+          : '已扫描 ${windows.channels.length} 个领域频道双窗口真实浏览量',
+      engineBadge: engineUsed,
+      text: llmAnswer ?? XiaoJiaOpsInsights.allChannelBriefText(windows),
+      decisions: const [
+        XiaoJiaDecisionOption(
+          label: '诊断频道异常并起草任务',
+          prompt: '诊断频道异常：对比全部频道前后两个等长窗口的浏览量',
+        ),
+      ],
     );
   }
 
@@ -791,7 +983,8 @@ class XiaoJiaStore extends ChangeNotifier {
             '3) ${top3[2].name}（${top3[2].healthScore.toStringAsFixed(1)} 分）\n\n'
             '**3. 下周重点抓手**\n'
             '• 重点扶持「无线」「服务软件」补齐深度实战稿件；\n'
-            '• 复盘已完成的计算频道沉默读者召回任务（达成率 109.2%），推广至供应链频道。';
+            '• 复盘已完成的计算频道沉默读者召回任务（达成率 109.2%），推广至供应链频道。'
+            '${XiaoJiaOpsInsights.weeklyOpsSection(opsChannelWindows, tabTitle: opsTabTitle)}';
     final artifact = await _saveArtifact(
       category: '经营周报',
       title: '稼先社区本周经营周报（${jiaxian.activeBatch.id}）',
@@ -802,7 +995,9 @@ class XiaoJiaStore extends ChangeNotifier {
       id: 'a-${DateTime.now().millisecondsSinceEpoch}',
       isUser: false,
       timeLabel: '刚刚',
-      traceSummary: '已聚合 6 项核心 KPI、23 频道健康榜与增长任务进展',
+      traceSummary: hasOpsContext
+          ? '已聚合核心 KPI、23 频道健康榜与真实浏览涨跌（来自「$opsTabTitle」）'
+          : '已聚合 6 项核心 KPI、23 频道健康榜与增长任务进展',
       engineBadge: engineUsed,
       artifactId: artifact.id,
       text: '$report\n\n✅ 已自动归档到「大脑 → 交付产物库」，随时可复制或导出。',
@@ -964,7 +1159,11 @@ class XiaoJiaStore extends ChangeNotifier {
         if (alertId != null) {
           await jiaxian.updateAlertStatus(alertId, 'ACK');
         }
-        resultMsg = '✅ 已批准！新增长任务已写入「运营分析平台 → 增长与KOL」，无线高优告警已同步置为「已确认」。';
+        final taskChannel =
+            (action.payload['channelName'] as String?) ?? '无线';
+        resultMsg = alertId != null
+            ? '✅ 已批准！新增长任务已写入「运营分析平台 → 增长与KOL」，$taskChannel高优告警已同步置为「已确认」。'
+            : '✅ 已批准！「$taskChannel」增长任务已写入「运营分析平台 → 增长与KOL」。';
       case XiaoJiaApprovalType.ackAlert:
         final alertId = action.payload['alertId'] as int?;
         if (alertId != null) {

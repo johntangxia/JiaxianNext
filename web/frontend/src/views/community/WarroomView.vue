@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import ChannelAgentBar from './ChannelAgentBar.vue';
 
 type MissionId = 'aidc' | 'agentnet' | 'ads';
 
@@ -77,11 +76,6 @@ function switchMission(id: MissionId) {
         <button type="button" class="wr-tab" :class="{ active: activeMission === 'ads' }" data-testid="f07-tab-ads" @click="switchMission('ads')">乾崑智驾</button>
       </div>
     </header>
-
-    <ChannelAgentBar
-      :channel-key="activeMission === 'aidc' ? 'energy' : activeMission === 'agentnet' ? 'adn' : 'service-software'"
-      :channel-label="activeMission === 'aidc' ? '能源' : activeMission === 'agentnet' ? 'ADN' : '服务软件'"
-    />
 
     <div class="wr-layers">
       <article

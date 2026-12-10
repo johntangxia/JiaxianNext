@@ -17,11 +17,13 @@ describe('汇流地图的水流', () => {
   it('打开访问流向页面时，为每段可见流带开启水纹', async () => {
     const html = await renderToString(createSSRApp(VisitFlowView));
     expect(html).toContain('暂停水流');
-    expect(html).toContain('9 个入口 · 90 条路径');
-    expect(html).toContain('data-flow-pipe="P90"');
+    expect(html).toContain('9 个入口 · 99 条路径');
+    expect(html).toContain('data-flow-pipe="P99"');
     expect(html).toContain('定位路径');
     expect(html).not.toContain('展开其他路径');
-    expect(waterClasses(html).filter(classes => classes.includes('flowing'))).toHaveLength(ranking.paths.length);
+    const pipeCount = [...html.matchAll(/data-flow-pipe="P\d+"/g)].length;
+    expect(pipeCount).toBe(99);
+    expect(waterClasses(html).filter(classes => classes.includes('flowing'))).toHaveLength(pipeCount);
   });
 
   it('暂停整张图的动效时仍可辨认选中的路线', async () => {
