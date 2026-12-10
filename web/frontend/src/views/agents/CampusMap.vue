@@ -286,7 +286,7 @@ function anchorOf(id: string): Point {
   return pos ? [pos.x, pos.y - 18] : [PLAZA.x, PLAZA.y];
 }
 
-/** 绘制单节练秋湖经典红色有轨电车车厢（可多节沿弯曲轨道铰接） */
+/** 绘制单节练秋湖 2.5D 写实风格鲜红有轨电车（4 节编组中的单节，无卡通白边，具立体车顶与连续熏黑全景窗带） */
 function drawTramCar(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -294,98 +294,152 @@ function drawTramCar(
   angle: number,
   isDusk: boolean,
   highlight: boolean,
-  role: 'head' | 'mid' | 'tail',
+  role: 'head' | 'mid1' | 'mid2' | 'tail',
 ) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  const w = 27;
-  const h = 15;
+
+  const w = 23.5;
+  const h = 11.6;
   const hw = w / 2;
   const hh = h / 2;
 
-  // 底部柔影
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+  // 1. 贴轨 2.5D 接地柔影（偏向右下，融入等距光照）
+  ctx.save();
+  ctx.fillStyle = isDusk ? 'rgba(2, 6, 23, 0.58)' : 'rgba(15, 23, 42, 0.36)';
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.32)';
+  ctx.shadowBlur = 4;
   ctx.beginPath();
-  ctx.roundRect(-hw - 1, -hh + 3, w + 2, h, 4);
+  ctx.roundRect(-hw + 1, -hh + 3.2, w, h, 3.5);
   ctx.fill();
+  ctx.restore();
 
-  // 车厢间黑色风琴铰接连接件
+  // 2. 车厢间黑色橡胶风琴铰接囊（紧贴衔接，带微弱褶皱感）
   if (role !== 'tail') {
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(-hw - 4, -hh + 2.5, 5, h - 5);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-hw - 3.6, -hh + 1.4, 4.4, h - 2.8);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-hw - 2.2, -hh + 1.6, 1.1, h - 3.2);
   }
 
-  // 鲜艳正红车身（还原练秋湖华为红有轨电车）
-  const bodyGrad = ctx.createLinearGradient(0, -hh, 0, hh);
-  bodyGrad.addColorStop(0, highlight ? '#ff2d3b' : '#ef233c');
-  bodyGrad.addColorStop(0.55, highlight ? '#e11d2e' : '#dc2626');
-  bodyGrad.addColorStop(1, '#991b1b');
-  ctx.fillStyle = bodyGrad;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 1.25;
-  const radii: [number, number, number, number] =
-    role === 'head' ? [3, 6.5, 6.5, 3] : role === 'tail' ? [6.5, 3, 3, 6.5] : [2.5, 2.5, 2.5, 2.5];
+  // 3. 深色底盘裙边（压实车体贴地感）
+  ctx.fillStyle = '#1e293b';
   ctx.beginPath();
-  ctx.roundRect(-hw, -hh, w, h, radii);
+  ctx.roundRect(-hw + 0.4, -hh + 1.2, w - 0.8, h - 0.4, 3);
   ctx.fill();
+
+  // 4. 高饱和华为鲜红流线车身（去除假白边，用顶部高光与底部暗面塑造 2.5D 漆面质感）
+  const bodyGrad = ctx.createLinearGradient(0, -hh, 0, hh);
+  bodyGrad.addColorStop(0, highlight ? '#ff333d' : '#ff1e27');
+  bodyGrad.addColorStop(0.32, '#e60012');
+  bodyGrad.addColorStop(0.78, '#cc0010');
+  bodyGrad.addColorStop(1, '#8f000b');
+  ctx.fillStyle = bodyGrad;
+  const radii: [number, number, number, number] =
+    role === 'head' ? [2, 6.2, 6.2, 2] : role === 'tail' ? [6.2, 2, 2, 6.2] : [1.8, 1.8, 1.8, 1.8];
+  ctx.beginPath();
+  ctx.roundRect(-hw, -hh, w, h - 0.8, radii);
+  ctx.fill();
+
+  // 极细深红轮廓压边（比白边真实得多）
+  ctx.strokeStyle = 'rgba(105, 0, 8, 0.72)';
+  ctx.lineWidth = 0.75;
   ctx.stroke();
 
-  // 浅银色车顶空调脊
-  ctx.fillStyle = '#e2e8f0';
+  // 5. 连续熏黑全景玻璃窗带（真实现代有轨电车的标志性黑窗带 + 细微玻璃反光）
+  const winX = role === 'tail' ? -hw + 3.2 : -hw + 1.2;
+  const winW = role === 'head' || role === 'tail' ? w - 4.6 : w - 2.4;
+  ctx.fillStyle = isDusk ? '#1e293b' : '#0f172a';
   ctx.beginPath();
-  ctx.roundRect(-hw + 2.5, -hh + 1.5, w - 5, 4.2, 2);
+  ctx.roundRect(winX, -hh + 4.4, winW, 3.8, 1.2);
   ctx.fill();
 
-  // 车身细白腰线
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-  ctx.fillRect(-hw + 2, 4.5, w - 4, 1.1);
-
-  // 三联全景车窗（黄昏暖黄灯光 / 白天清爽反光）
-  ctx.fillStyle = isDusk ? '#fef08a' : '#dbeafe';
-  const winOffsets = [-9.5, -2.5, 4.5];
-  for (const wx of winOffsets) {
-    ctx.beginPath();
-    ctx.roundRect(wx, -1.2, 5.4, 4.8, 1.2);
-    ctx.fill();
+  // 车窗内景：白天为细微天空斜反光，黄昏为温暖车厢内灯光
+  if (isDusk) {
+    ctx.fillStyle = '#fde047';
+    for (let sx = winX + 1.2; sx < winX + winW - 3; sx += 5.4) {
+      ctx.fillRect(sx, -hh + 5.1, 3.8, 2.3);
+    }
+  } else {
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.34)';
+    for (let sx = winX + 1.5; sx < winX + winW - 2.5; sx += 6) {
+      ctx.fillRect(sx, -hh + 4.8, 2.4, 1.3);
+    }
   }
 
-  // 车头前挡风 & 双光束大灯
-  if (role === 'head') {
-    ctx.fillStyle = isDusk ? '#fef9c3' : '#93c5fd';
+  // 6. 鲜红弧面车顶 + 细微高光脊 + 中间车厢深灰空调机组/受电弓细节
+  ctx.fillStyle = 'rgba(255, 130, 135, 0.55)';
+  ctx.fillRect(-hw + 2.5, -hh + 1.1, w - 5, 1.1);
+  if (role === 'mid1' || role === 'mid2') {
+    ctx.fillStyle = '#334155';
     ctx.beginPath();
-    ctx.roundRect(hw - 3.6, -4.5, 2.4, 9, 1.2);
+    ctx.roundRect(-5.5, -hh + 1.3, 11, 2.5, 1);
     ctx.fill();
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(-4, -hh + 1.7, 8, 0.9);
+  }
+
+  // 7. 车头流线黑色前挡风玻璃 + 双 LED 车灯；车尾红色尾灯
+  if (role === 'head') {
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(hw - 4.2, -hh + 1.6, 3.1, h - 4, [1, 3.2, 3.2, 1]);
+    ctx.fill();
+    // 车头双白 LED 灯珠
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillRect(hw - 1.2, -hh + 2.2, 1.3, 1.7);
+    ctx.fillRect(hw - 1.2, hh - 4.6, 1.3, 1.7);
     if (isDusk || highlight) {
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.52)';
+      const beam = ctx.createLinearGradient(hw, 0, hw + 28, 0);
+      beam.addColorStop(0, 'rgba(254, 249, 195, 0.62)');
+      beam.addColorStop(1, 'rgba(254, 249, 195, 0)');
+      ctx.fillStyle = beam;
       ctx.beginPath();
-      ctx.moveTo(hw + 1, -4);
-      ctx.lineTo(hw + 26, -13);
-      ctx.lineTo(hw + 26, 13);
-      ctx.lineTo(hw + 1, 4);
+      ctx.moveTo(hw, -3.2);
+      ctx.lineTo(hw + 28, -11);
+      ctx.lineTo(hw + 28, 11);
+      ctx.lineTo(hw, 3.2);
       ctx.closePath();
       ctx.fill();
     }
+  } else if (role === 'tail') {
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(-hw + 1.1, -hh + 1.8, 2.6, h - 4.4, [2.8, 1, 1, 2.8]);
+    ctx.fill();
+    // 微弱红尾灯
+    ctx.fillStyle = '#ff4d4f';
+    ctx.fillRect(-hw + 0.1, -hh + 2.3, 1.1, 1.6);
+    ctx.fillRect(-hw + 0.1, hh - 4.7, 1.1, 1.6);
   }
+
   ctx.restore();
 }
 
-/** 绘制 3 节编组红色长车身小火车（直线专列模式，总长约 88px） */
+/** 绘制 4 节编组鲜红写实长小火车（直线专列模式，总长约 98px） */
 function drawTramCoach(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, isDusk: boolean, highlight: boolean) {
-  const spacing = 30;
+  const spacing = 25;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  drawTramCar(ctx, x - cos * spacing, y - sin * spacing, angle, isDusk, highlight, 'tail');
-  drawTramCar(ctx, x, y, angle, isDusk, highlight, 'mid');
-  drawTramCar(ctx, x + cos * spacing, y + sin * spacing, angle, isDusk, highlight, 'head');
+  const offsets: Array<{ mul: number; role: 'tail' | 'mid2' | 'mid1' | 'head' }> = [
+    { mul: -1.5, role: 'tail' },
+    { mul: -0.5, role: 'mid2' },
+    { mul: 0.5, role: 'mid1' },
+    { mul: 1.5, role: 'head' },
+  ];
+  for (const item of offsets) {
+    drawTramCar(ctx, x + cos * spacing * item.mul, y + sin * spacing * item.mul, angle, isDusk, highlight, item.role);
+  }
 }
 
-/** 沿练秋湖环线轨道绘制 3 节自然过弯的红色长车身巡航电车 */
+/** 沿练秋湖环线轨道绘制 4 节自然过弯的鲜红写实巡航电车 */
 function drawLoopTram(ctx: CanvasRenderingContext2D, headDist: number, isDusk: boolean, highlight: boolean) {
-  const spacing = 30;
-  const roles: Array<{ offset: number; role: 'tail' | 'mid' | 'head' }> = [
-    { offset: spacing * 2, role: 'tail' },
-    { offset: spacing, role: 'mid' },
+  const spacing = 25;
+  const roles: Array<{ offset: number; role: 'tail' | 'mid2' | 'mid1' | 'head' }> = [
+    { offset: spacing * 3, role: 'tail' },
+    { offset: spacing * 2, role: 'mid2' },
+    { offset: spacing, role: 'mid1' },
     { offset: 0, role: 'head' },
   ];
   for (const car of roles) {
