@@ -15,6 +15,7 @@ import { advanceRun, canAdvance, currentSnapshot, decideRun, downstreamOf, start
 import { SCENARIOS, SCENARIO_TABS, windowLabel } from '../../agents/scenarios';
 import { formatNumber, formatPct, loadSandboxDataset, rankChannels, selectS1Cast, type SandboxDataset } from '../../agents/sandboxData';
 import AgentBadge from './AgentBadge.vue';
+import BuildingInteriorStage from './BuildingInteriorStage.vue';
 import CampusMap from './CampusMap.vue';
 import XiaoJiaAvatar from '../../components/assistant/XiaoJiaAvatar.vue';
 
@@ -40,6 +41,8 @@ const speed = ref<'slow' | 'normal' | 'fast'>('normal');
 const mapTheme = ref<'day' | 'dusk'>('day');
 const spotlightOn = ref(true);
 const selected = ref<AgentId | null>(XIAOJIA_ID);
+const interiorAgentId = ref<AgentId | null>(null);
+let enterTimer: ReturnType<typeof setTimeout> | null = null;
 const follow = ref(false);
 const tab = ref<'scene' | 'agent' | 'evidence'>('scene');
 const detailEventId = ref<string | null>(null);
@@ -215,6 +218,39 @@ function selectAgent(id: AgentId) {
   tab.value = 'agent';
 }
 
+function enterBuilding(id: AgentId) {
+  selected.value = id;
+  tab.value = 'agent';
+  if (enterTimer) clearTimeout(enterTimer);
+  mapRef.value?.focusAgent(id);
+  // 镜头平滑推近 220ms 后无缝推门进入室内 2.5D 工位舞台
+  enterTimer = setTimeout(() => {
+    interiorAgentId.value = id;
+    enterTimer = null;
+  }, 220);
+}
+
+function closeInterior() {
+  if (enterTimer) {
+    clearTimeout(enterTimer);
+    enterTimer = null;
+  }
+  interiorAgentId.value = null;
+  mapRef.value?.resetView();
+}
+
+function switchInterior(id: AgentId) {
+  selected.value = id;
+  interiorAgentId.value = id;
+}
+
+function locateFromInterior(id: AgentId) {
+  interiorAgentId.value = null;
+  selected.value = id;
+  follow.value = true;
+  mapRef.value?.focusAgent(id);
+}
+
 function openEvent(id: string) {
   detailEventId.value = id;
 }
@@ -242,6 +278,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   stop();
   if (noticeTimer) clearTimeout(noticeTimer);
+  if (enterTimer) clearTimeout(enterTimer);
 });
 
 /* ---------------- 派生 ---------------- */
@@ -478,7 +515,19 @@ function kindTone(event: AgentEvent): string {
             :follow="follow"
             :paused="userPaused"
             :animate="mapAnimate"
-            @select="selectAgent"
+            @select="enterBuilding"
+            @open-event="openEvent"
+          />
+          <BuildingInteriorStage
+            v-if="snapshot && interiorAgentId"
+            :agent-id="interiorAgentId"
+            :snapshot="snapshot"
+            :dataset="data"
+            :theme="mapTheme"
+            :paused="userPaused"
+            @close="closeInterior"
+            @switch="switchInterior"
+            @locate="locateFromInterior"
             @open-event="openEvent"
           />
         </div>
@@ -734,7 +783,7 @@ function kindTone(event: AgentEvent): string {
 .sb-live-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2); }
 .sb-live-dot.replay { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2); }
 .sb-map-tools { display: flex; gap: 6px; }
-.sb-map { width: 100%; aspect-ratio: 16 / 9; max-height: 620px; border-top: 1px solid rgba(15, 23, 42, 0.06); border-bottom: 1px solid rgba(15, 23, 42, 0.06); }
+.sb-map { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 620px; border-top: 1px solid rgba(15, 23, 42, 0.06); border-bottom: 1px solid rgba(15, 23, 42, 0.06); overflow: hidden; }
 .sb-transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; }
 .sandbox-page button:not(.sb-message):not(.sb-link):not([role='tab']) {
   border: 1px solid rgba(15, 23, 42, 0.12); border-radius: 10px; background: #fff; color: #1e293b;

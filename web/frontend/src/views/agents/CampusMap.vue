@@ -220,7 +220,13 @@ function focusBuilding(id: string) {
   emit('select', id);
 }
 
-defineExpose({ zoomBy, resetView, focusBuilding });
+function focusAgent(id: AgentId) {
+  const pos = positions[id] ?? { x: PLAZA.x, y: PLAZA.y };
+  camera.manual = true;
+  centerOn([pos.x, pos.y], Math.max(camera.zoom, 1.7));
+}
+
+defineExpose({ zoomBy, resetView, focusBuilding, focusAgent });
 
 let drag: { id: number; startX: number; startY: number; x: number; y: number; active: boolean } | null = null;
 let blockClickUntil = 0;
@@ -474,22 +480,47 @@ function drawAmbientWater(now: number) {
   const isDusk = props.theme === 'dusk';
   const t = reducedMotion ? 0 : now * 0.001;
 
-  // 1. 湖水微澜与日光/晚霞波光
+  // 1. 湖水微澜与日光/晚霞波光粼粼
   ctx.save();
   ctx.lineCap = 'round';
   for (const g of WATER_GLINTS) {
     const wave = Math.sin(t * g.speed + g.phase);
-    const alpha = 0.14 + 0.22 * (0.5 + 0.5 * wave);
+    const alpha = isDusk ? 0.28 + 0.42 * (0.5 + 0.5 * wave) : 0.14 + 0.22 * (0.5 + 0.5 * wave);
     const dx = Math.cos(t * 0.45 + g.phase) * 7;
     const dy = Math.sin(t * 0.35 + g.phase) * 1.6;
     ctx.strokeStyle = isDusk
-      ? `rgba(254, 240, 138, ${(alpha * 0.95).toFixed(3)})`
+      ? `rgba(254, 243, 199, ${alpha.toFixed(3)})`
       : `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = isDusk ? 2.1 : 1.6;
     ctx.beginPath();
     ctx.moveTo(g.x + dx - g.len / 2, g.y + dy);
-    ctx.quadraticCurveTo(g.x + dx, g.y + dy - 1.5, g.x + dx + g.len / 2, g.y + dy);
+    ctx.quadraticCurveTo(g.x + dx, g.y + dy - 1.6, g.x + dx + g.len / 2, g.y + dy);
     ctx.stroke();
+
+    // 黄昏/夜景模式：叠加细碎暖金与星光水花闪烁，营造「波光粼粼」效果
+    if (isDusk) {
+      const sparkle = Math.pow(0.5 + 0.5 * Math.sin(t * (2.2 + g.speed) + g.phase * 2.3), 3);
+      if (sparkle > 0.22) {
+        const sx = g.x + dx * 0.6 + Math.sin(g.phase * 5) * 16;
+        const sy = g.y + dy + Math.cos(g.phase * 4) * 10;
+        const r = 1.4 + sparkle * 2.4;
+        ctx.fillStyle = `rgba(255, 251, 235, ${(sparkle * 0.92).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, r * 2.2, r * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  // 夜景湖面柔和晚霞/月色水光漫反射（提亮湖面，确保晚上绝不发暗）
+  if (isDusk) {
+    const lakeSheen = ctx.createRadialGradient(670, 485, 30, 670, 485, 290);
+    lakeSheen.addColorStop(0, 'rgba(253, 224, 71, 0.16)');
+    lakeSheen.addColorStop(0.55, 'rgba(125, 211, 252, 0.12)');
+    lakeSheen.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = lakeSheen;
+    ctx.beginPath();
+    ctx.ellipse(670, 485, 295, 130, -0.06, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 
@@ -724,6 +755,27 @@ function drawSpotlight(now: number) {
   }
   if (hasHumanEvent.value) {
     punchLight(VIP_ISLAND[0], VIP_ISLAND[1], 42, 128, 0.98);
+  }
+
+  // 黄昏/夜间模式：湖面不压暗，保持通透与波光粼粼的视觉呼吸感
+  if (isDusk) {
+    const punchLake = (cx: number, cy: number, rx: number, ry: number, strength = 0.88) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ry / rx);
+      const grad = ctx.createRadialGradient(0, 0, rx * 0.28, 0, 0, rx);
+      grad.addColorStop(0, `rgba(0, 0, 0, ${strength})`);
+      grad.addColorStop(0.7, `rgba(0, 0, 0, ${(strength * 0.65).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    punchLake(655, 488, 285, 135, 0.9);
+    punchLake(995, 248, 125, 78, 0.84);
+    punchLake(1380, 795, 185, 88, 0.8);
   }
 
   // 3. 在小稼穹顶外缘叠一层极柔和的暖金环境晕光，强化总控中枢视觉重心
