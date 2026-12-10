@@ -15,6 +15,7 @@ const router = createRouter({
     { path: "/dikw", name: "dikw-graph", component: () => import("../views/community/DikwGraphView.vue"), meta: { title: "DIKW 知识图谱" } },
     { path: "/warroom", name: "warroom", component: () => import("../views/community/WarroomView.vue"), meta: { title: "跨频道作战沙盘" } },
     { path: "/agent-sandbox", name: "agent-sandbox", component: () => import("../views/agents/AgentSandboxView.vue"), meta: { title: "多智能体协同沙盘" } },
+    { path: "/agent-device", name: "agent-device", component: () => import("../views/agents/AgentDeviceView.vue"), meta: { title: "频道子 Agent 移动终端", community: true } },
     { path: "/admin/security-center", name: "security-center", component: () => import("../views/community/SecurityCenterView.vue"), meta: { title: "L5 分身与安全审计" } },
     { path: "/visit-flow", name: "visit-flow", component: () => import("../views/VisitFlowView.vue"), meta: { title: "访问流向" } },
     { path: "/", name: "overview", component: () => import("../views/OverviewView.vue"), meta: { title: "总览看板" } },

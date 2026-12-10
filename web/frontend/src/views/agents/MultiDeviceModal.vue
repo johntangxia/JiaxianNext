@@ -1,0 +1,334 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import QRCode from 'qrcode';
+import { agentName, type AgentId } from '../../agents/roster';
+import { formatNumber, formatPct, type SandboxDataset } from '../../agents/sandboxData';
+import {
+  postDeviceAction,
+  subscribeDeviceHub,
+  type DeviceRole,
+  type MultiDeviceRoomState,
+} from '../../agents/multiDeviceClient';
+
+const props = defineProps<{
+  modelValue: boolean;
+  dataset: SandboxDataset | null;
+}>();
+
+const emit = defineEmits<{
+  (e: 'update:modelValue', value: boolean): void;
+  (e: 'highlight-agent', id: AgentId): void;
+}>();
+
+const open = computed({
+  get: () => props.modelValue,
+  set: v => emit('update:modelValue', v),
+});
+
+const room = ref<MultiDeviceRoomState | null>(null);
+const connected = ref(false);
+const busy = ref(false);
+const iphoneQr = ref('');
+const androidQr = ref('');
+let unsub: (() => void) | null = null;
+let lastMsgId = '';
+
+const iphoneAgent = computed(() => room.value?.devices.iphone.agentId ?? 'semiconductor');
+const androidAgent = computed(() => room.value?.devices.android.agentId ?? 'compute');
+const phase = computed(() => room.value?.phase ?? 'idle');
+
+const baseOrigin = computed(() => {
+  const ip = room.value?.lanIp || window.location.hostname || '127.0.0.1';
+  const port = window.location.port ? `:${window.location.port}` : '';
+  return `${window.location.protocol}//${ip}${port}`;
+});
+
+const iphoneUrl = computed(() => `${baseOrigin.value}/agent-device?role=iphone&agent=${iphoneAgent.value}`);
+const androidUrl = computed(() => `${baseOrigin.value}/agent-device?role=android&agent=${androidAgent.value}`);
+
+async function refreshQrs() {
+  try {
+    iphoneQr.value = await QRCode.toDataURL(iphoneUrl.value, { width: 176, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } });
+    androidQr.value = await QRCode.toDataURL(androidUrl.value, { width: 176, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } });
+  } catch {
+    // 忽略二维码生成异常
+  }
+}
+
+watch([iphoneUrl, androidUrl], () => void refreshQrs(), { immediate: true });
+
+watch(
+  () => props.modelValue,
+  visible => {
+    if (visible && !unsub) {
+      unsub = subscribeDeviceHub(
+        'mac',
+        'xiaojia',
+        next => {
+          room.value = next;
+          const latest = next.messages[next.messages.length - 1];
+          if (latest && latest.id !== lastMsgId) {
+            lastMsgId = latest.id;
+            emit('highlight-agent', latest.fromAgent);
+          }
+        },
+        ok => {
+          connected.value = ok;
+        },
+      );
+      void refreshQrs();
+    } else if (!visible && unsub) {
+      unsub();
+      unsub = null;
+    }
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  unsub?.();
+  unsub = null;
+});
+
+async function runAction(payload: Record<string, unknown>) {
+  busy.value = true;
+  await postDeviceAction(payload);
+  busy.value = false;
+}
+
+function macDispatch() {
+  const ipName = agentName(iphoneAgent.value);
+  const anName = agentName(androidAgent.value);
+  const ipStat = props.dataset?.channels[iphoneAgent.value];
+  const anStat = props.dataset?.channels[androidAgent.value];
+  const ipHint = ipStat ? `（窗口浏览 ${formatNumber(ipStat.late.views)}，${formatPct(ipStat.viewChangePct)}）` : '';
+  const anHint = anStat ? `（窗口浏览 ${formatNumber(anStat.late.views)}，${formatPct(anStat.viewChangePct)}）` : '';
+  void runAction({
+    action: 'mac_dispatch',
+    text: `Mac 总控小稼派单：请 iPhone（${ipName}${ipHint}）与 Android（${anName}${anHint}）立即各自开展本频道真实数据自查并汇报！`,
+  });
+}
+
+function assistPhoneStep() {
+  if (!room.value) return;
+  if (phase.value === 'dispatched') {
+    if (!room.value.iphoneChecked) {
+      void runAction({
+        action: 'device_self_check',
+        device: 'iphone',
+        text: `「${agentName(iphoneAgent.value)}」（iPhone 代答）已完成自查，准备向 Android 发起互推咨询。`,
+      });
+      return;
+    }
+    if (!room.value.androidChecked) {
+      void runAction({
+        action: 'device_self_check',
+        device: 'android',
+        text: `「${agentName(androidAgent.value)}」（Android 代答）已完成自查，等待跨端协商。`,
+      });
+      return;
+    }
+  }
+  if (phase.value === 'self-checked') {
+    void runAction({
+      action: 'iphone_consult',
+      text: `呼叫 ${agentName(androidAgent.value)}：读者高度重合，能否在你的热帖详情页挂个互推入口？`,
+    });
+    return;
+  }
+  if (phase.value === 'consulted') {
+    void runAction({
+      action: 'android_reply',
+      choice: 'move',
+      text: `「${agentName(androidAgent.value)}」回复：建议把文章搬运发到我这边频道，曝光更大！`,
+    });
+    return;
+  }
+  if (phase.value === 'approved') {
+    if (!room.value.iphoneAcked) {
+      void runAction({ action: 'device_ack', device: 'iphone', text: `「${agentName(iphoneAgent.value)}」（iPhone）已收到审批，立即执行！` });
+      return;
+    }
+    if (!room.value.androidAcked) {
+      void runAction({ action: 'device_ack', device: 'android', text: `「${agentName(androidAgent.value)}」（Android）已收到审批，详情页互推已上线！` });
+    }
+  }
+}
+
+function deviceBadge(d: DeviceRole): string {
+  return d === 'mac' ? '💻 Mac' : d === 'iphone' ? '🍎 iPhone' : '🤖 Android';
+}
+
+const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
+</script>
+
+<template>
+  <el-dialog
+    v-model="open"
+    width="820px"
+    title="📱 三端真机多 Agent 协同联机（Mac 总控 × iPhone × Android）"
+    append-to-body
+  >
+    <div class="md-wrap" data-testid="multi-device-modal">
+      <div class="md-banner">
+        <span class="md-dot" :class="{ on: connected }" />
+        <b>{{ connected ? '局域网实时协同中枢已就绪' : '正在连接本地协同中枢…' }}</b>
+        <small>同一 Wi-Fi 下，用 iPhone 和华为 Mate XT Android 手机扫码即可 3 秒直连</small>
+      </div>
+
+      <!-- 双二维码认领区 -->
+      <div class="md-qr-grid">
+        <article class="md-card">
+          <div class="md-card-head">
+            <strong>🍎 iPhone · 子 Agent 1</strong>
+            <span class="md-status" :class="{ on: room?.devices.iphone.online }">
+              {{ room?.devices.iphone.online ? '● 已联机' : '○ 待扫码' }}
+            </span>
+          </div>
+          <p class="md-role">默认认领：<b>{{ agentName(iphoneAgent) }}</b>（支持手机端随时切换）</p>
+          <div class="md-qr-box">
+            <img v-if="iphoneQr" :src="iphoneQr" alt="iPhone 扫码认领二维码" />
+          </div>
+          <a :href="iphoneUrl" target="_blank" rel="noopener" class="md-url">{{ iphoneUrl }} ↗</a>
+        </article>
+
+        <article class="md-card">
+          <div class="md-card-head">
+            <strong>🤖 Android · 子 Agent 2</strong>
+            <span class="md-status" :class="{ on: room?.devices.android.online }">
+              {{ room?.devices.android.online ? '● 已联机' : '○ 待扫码' }}
+            </span>
+          </div>
+          <p class="md-role">默认认领：<b>{{ agentName(androidAgent) }}</b>（适配三折叠横竖屏）</p>
+          <div class="md-qr-box">
+            <img v-if="androidQr" :src="androidQr" alt="Android 扫码认领二维码" />
+          </div>
+          <a :href="androidUrl" target="_blank" rel="noopener" class="md-url">{{ androidUrl }} ↗</a>
+        </article>
+      </div>
+
+      <!-- Mac 总控操作台 -->
+      <div class="md-console">
+        <div class="md-console-head">
+          <strong>💻 Mac 总控（小稼）指挥台</strong>
+          <span class="md-phase">当前阶段：{{ phase }}</span>
+        </div>
+
+        <div class="md-actions">
+          <button
+            v-if="phase === 'idle' || phase === 'done'"
+            type="button"
+            class="md-btn primary"
+            :disabled="busy"
+            data-testid="md-dispatch-btn"
+            @click="macDispatch"
+          >📡 一键派单给 iPhone &amp; Android</button>
+
+          <button
+            v-if="phase === 'replied'"
+            type="button"
+            class="md-btn primary"
+            :disabled="busy"
+            data-testid="md-arbitrate-btn"
+            @click="runAction({ action: 'mac_arbitrate' })"
+          >⚖️ 小稼仲裁并提交 VIP 岛审批</button>
+
+          <template v-if="phase === 'pending-approval'">
+            <button
+              type="button"
+              class="md-btn primary"
+              :disabled="busy"
+              data-testid="md-approve-btn"
+              @click="runAction({ action: 'mac_decide', decision: 'approved' })"
+            >✅ VIP 岛批准执行（推送双手机）</button>
+            <button
+              type="button"
+              class="md-btn ghost"
+              :disabled="busy"
+              @click="runAction({ action: 'mac_decide', decision: 'rejected' })"
+            >✕ 暂缓驳回</button>
+          </template>
+
+          <button
+            v-if="['dispatched', 'self-checked', 'consulted', 'approved'].includes(phase)"
+            type="button"
+            class="md-btn warn"
+            :disabled="busy"
+            data-testid="md-assist-btn"
+            @click="assistPhoneStep"
+          >🤖 代答下一步（单人演示兜底）</button>
+
+          <button
+            v-if="phase !== 'idle'"
+            type="button"
+            class="md-btn ghost"
+            :disabled="busy"
+            @click="runAction({ action: 'reset' })"
+          >🔄 重置联机</button>
+        </div>
+
+        <!-- 三端实时消息流 -->
+        <div class="md-feed">
+          <div v-if="feed.length" class="md-feed-list">
+            <div v-for="m in feed" :key="m.id" class="md-msg">
+              <b>{{ deviceBadge(m.fromDevice) }} · {{ agentName(m.fromAgent) }}</b>
+              <em>{{ m.topic }}</em>
+              <p>{{ m.text }}</p>
+            </div>
+          </div>
+          <p v-else class="md-empty">点击「一键派单给 iPhone &amp; Android」，三台设备将实时同步开始协同！</p>
+        </div>
+      </div>
+    </div>
+  </el-dialog>
+</template>
+
+<style scoped>
+.md-wrap { display: grid; gap: 14px; color: #0f172a; }
+.md-banner {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 9px 12px; border-radius: 12px; background: #f1f5f9; font-size: 12.5px;
+}
+.md-banner small { color: #64748b; }
+.md-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+.md-dot.on { background: #22c55e; box-shadow: 0 0 8px rgba(34, 197, 94, 0.7); }
+
+.md-qr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.md-card {
+  padding: 12px 14px; border-radius: 14px; background: #f8fafc;
+  border: 1px solid rgba(15, 23, 42, 0.08); display: grid; gap: 6px; justify-items: center;
+}
+.md-card-head { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; }
+.md-status { font-size: 11.5px; font-weight: 700; color: #64748b; }
+.md-status.on { color: #16a34a; }
+.md-role { margin: 0; font-size: 12px; color: #475569; }
+.md-qr-box {
+  padding: 8px; border-radius: 12px; background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+.md-qr-box img { display: block; width: 152px; height: 152px; }
+.md-url { font-size: 11px; color: #2563eb; word-break: break-all; text-align: center; text-decoration: none; }
+.md-url:hover { text-decoration: underline; }
+
+.md-console {
+  padding: 12px 14px; border-radius: 14px; background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.1); display: grid; gap: 10px;
+}
+.md-console-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.md-phase { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-weight: 700; }
+.md-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.md-btn {
+  border: 1px solid rgba(15, 23, 42, 0.14); border-radius: 10px; padding: 8px 13px;
+  font-size: 12.5px; font-weight: 700; cursor: pointer; background: #fff; color: #0f172a;
+}
+.md-btn.primary { background: #0a6cff; color: #fff; border-color: #0a6cff; }
+.md-btn.warn { background: #fff7ed; color: #c2410c; border-color: rgba(234, 88, 12, 0.4); }
+.md-btn:disabled { opacity: 0.5; cursor: default; }
+
+.md-feed-list { display: grid; gap: 6px; max-height: 190px; overflow: auto; }
+.md-msg { padding: 7px 10px; border-radius: 9px; background: #f8fafc; font-size: 12px; }
+.md-msg b { color: #0f172a; margin-right: 8px; }
+.md-msg em { font-style: normal; font-size: 11px; color: #2563eb; }
+.md-msg p { margin: 3px 0 0; color: #334155; line-height: 1.45; }
+.md-empty { margin: 0; font-size: 12px; color: #94a3b8; }
+</style>

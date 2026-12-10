@@ -17,6 +17,7 @@ import { formatNumber, formatPct, loadSandboxDataset, rankChannels, selectS1Cast
 import AgentBadge from './AgentBadge.vue';
 import BuildingInteriorStage from './BuildingInteriorStage.vue';
 import CampusMap from './CampusMap.vue';
+import MultiDeviceModal from './MultiDeviceModal.vue';
 import XiaoJiaAvatar from '../../components/assistant/XiaoJiaAvatar.vue';
 
 const route = useRoute();
@@ -42,6 +43,7 @@ const mapTheme = ref<'day' | 'dusk'>('day');
 const spotlightOn = ref(true);
 const selected = ref<AgentId | null>(XIAOJIA_ID);
 const interiorAgentId = ref<AgentId | null>(null);
+const multiDeviceOpen = ref(false);
 let enterTimer: ReturnType<typeof setTimeout> | null = null;
 const follow = ref(false);
 const tab = ref<'scene' | 'agent' | 'evidence'>('scene');
@@ -486,6 +488,13 @@ function kindTone(event: AgentEvent): string {
           <div class="sb-map-tools">
             <button
               type="button"
+              class="sb-theme-btn active"
+              data-testid="sb-multi-device-btn"
+              title="Mac 总控 + iPhone（半导体）+ Android（计算）三端真机实时协同"
+              @click="multiDeviceOpen = true"
+            >📱 三端联机</button>
+            <button
+              type="button"
               class="sb-theme-btn"
               :class="{ active: spotlightOn }"
               data-testid="sb-spotlight-toggle"
@@ -743,6 +752,12 @@ function kindTone(event: AgentEvent): string {
         <p v-else>当前没有已记录的后续消息。</p>
       </template>
     </el-dialog>
+
+    <MultiDeviceModal
+      v-model="multiDeviceOpen"
+      :dataset="data"
+      @highlight-agent="id => { selected = id; }"
+    />
 
     <div v-if="notice" class="sb-notice" role="status" aria-live="polite">{{ notice }}</div>
   </section>

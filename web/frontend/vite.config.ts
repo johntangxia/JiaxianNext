@@ -10,6 +10,7 @@ import { ElementPlusResolver } from "unplugin-vue-components/resolvers";
 const apiTarget = process.env.VITE_API_TARGET ?? "http://localhost:8080";
 const communityApiTarget = process.env.VITE_COMMUNITY_API_TARGET;
 const ttsApiTarget = process.env.VITE_TTS_API_TARGET ?? "http://127.0.0.1:5191";
+const deviceHubTarget = process.env.VITE_DEVICE_HUB_TARGET ?? "http://127.0.0.1:5192";
 
 function dualBackendPlugin() {
   if (!communityApiTarget) return null;
@@ -59,6 +60,7 @@ export default defineConfig({
     dualBackendPlugin(),
   ].filter(Boolean),
   server: {
+    host: true,
     port: 5173,
     proxy: {
       ...(communityApiTarget ? { "/api/community": { target: communityApiTarget, changeOrigin: true } } : {}),
@@ -66,6 +68,11 @@ export default defineConfig({
         target: ttsApiTarget,
         changeOrigin: true,
         rewrite: (path: string) => path.replace(/^\/tts-api/, ""),
+      },
+      "/device-hub": {
+        target: deviceHubTarget,
+        changeOrigin: true,
+        rewrite: (path: string) => path.replace(/^\/device-hub/, ""),
       },
       "/api": { target: apiTarget, changeOrigin: true },
       "/oauth2/authorization": communityApiTarget ?? apiTarget,
