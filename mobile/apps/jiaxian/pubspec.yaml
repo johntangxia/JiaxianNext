@@ -78,3 +78,29 @@ flutter:
     - assets/agent_sandbox/sprites/
     - assets/agent_sandbox/interiors/
     - assets/agent_sandbox/habitats/
+    - assets/agent_sandbox/habitats/adn/
+    - assets/agent_sandbox/habitats/ai-learning/
+    - assets/agent_sandbox/habitats/ai-rd/
+    - assets/agent_sandbox/habitats/automotive/
+    - assets/agent_sandbox/habitats/cloud/
+    - assets/agent_sandbox/habitats/compute/
+    - assets/agent_sandbox/habitats/core-net/
+    - assets/agent_sandbox/habitats/datacom/
+    - assets/agent_sandbox/habitats/delivery/
+    - assets/agent_sandbox/habitats/energy/
+    - assets/agent_sandbox/habitats/ip/
+    - assets/agent_sandbox/habitats/lab-2012/
+    - assets/agent_sandbox/habitats/live/
+    - assets/agent_sandbox/habitats/manufacturing/
+    - assets/agent_sandbox/habitats/optical/
+    - assets/agent_sandbox/habitats/overseas/
+    - assets/agent_sandbox/habitats/quality/
+    - assets/agent_sandbox/habitats/semiconductor/
+    - assets/agent_sandbox/habitats/service-software/
+    - assets/agent_sandbox/habitats/storage/
+    - assets/agent_sandbox/habitats/strategy/
+    - assets/agent_sandbox/habitats/supply-chain/
+    - assets/agent_sandbox/habitats/terminal/
+    - assets/agent_sandbox/habitats/trending/
+    - assets/agent_sandbox/habitats/videos/
+    - assets/agent_sandbox/habitats/wireless/

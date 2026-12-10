@@ -288,6 +288,7 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
 
   XiaoJiaHabitatSpec? _currentHabitat;
   String _lastAvatarId = '';
+  final DomainHabitatDeck _domainHabitatDeck = DomainHabitatDeck();
   final Set<String> _guidedAnchorIds = <String>{};
   int _guidedCountInViewport = 0;
 
@@ -574,7 +575,7 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
           _jumpLiftY = 0;
           _crouchScaleY = 0.88;
           if (spot.isCard && spot.anchorId != null) {
-            final nextHab = domainHabitatFor(AgentHubController.instance.mySpec);
+            final nextHab = _domainHabitatDeck.nextFor(AgentHubController.instance.mySpec);
             _isPerchedCard = true;
             _perchedAnchorId = spot.anchorId;
             _perchedLabel = spot.label;
@@ -784,7 +785,7 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
           if (_isPerchedCard &&
               (_currentHabitat == null ||
                   _currentHabitat!.petId != currentDomainSpec.id)) {
-            _currentHabitat = domainHabitatFor(currentDomainSpec);
+            _currentHabitat = _domainHabitatDeck.nextFor(currentDomainSpec);
           }
         }
         final persona = _persona;

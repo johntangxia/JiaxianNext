@@ -47,28 +47,176 @@ class XiaoJiaHabitatSpec {
   final String sceneCue;
 }
 
-/// 7 大练秋湖街区专属 3D 透明微缩科技栖息地底座（覆盖全部 26 个领域子 Agent）。
-XiaoJiaHabitatSpec domainHabitatFor(AgentChannelSpec spec) {
-  final (name, motion, glyph, cue) = switch (spec.district) {
-    'ict' => ('G区 · 超算数据实验室微景观', XiaoJiaHabitatMotion.circuit, '⚡', '${spec.name}超算工位就绪'),
-    'cloud-ai' => ('D区 · 云与AI中庭科研室微景观', XiaoJiaHabitatMotion.shimmer, '✦', '${spec.name}模型推演中'),
-    'device-auto' => ('F区 · 智造芯片设计工坊微景观', XiaoJiaHabitatMotion.sparks, '◈', '${spec.name}洁净工位就绪'),
-    'media' => ('H区 · 全媒演播厅微景观', XiaoJiaHabitatMotion.shimmer, '🎬', '${spec.name}演播台已点亮'),
-    'energy-mfg' => ('E区 · 森林液冷智造实验室微景观', XiaoJiaHabitatMotion.bubbles, '💧', '${spec.name}液冷产线巡检'),
-    'service' => ('C区 · 全球服务作战室微景观', XiaoJiaHabitatMotion.circuit, '🌐', '${spec.name}作战屏已就绪'),
-    _ => ('A区 · 山顶前沿研究书房微景观', XiaoJiaHabitatMotion.petals, '🔬', '${spec.name}前沿课题推演中'),
-  };
-  return XiaoJiaHabitatSpec(
-    id: 'domain.${spec.id}',
-    petId: spec.id,
-    slot: 1,
-    name: name,
-    assetPath: 'assets/agent_sandbox/habitats/${spec.district}.webp',
-    motionStyle: motion,
-    particleGlyph: glyph,
-    matchedAction: XiaoJiaAction.happy,
-    sceneCue: cue,
-  );
+List<XiaoJiaHabitatSpec> _makeDomainHabitats(
+  String agentId,
+  List<(String, XiaoJiaHabitatMotion, String, XiaoJiaAction, String)> defs,
+) {
+  return [
+    for (var i = 0; i < defs.length; i++)
+      XiaoJiaHabitatSpec(
+        id: 'domain.$agentId.h${i + 1}',
+        petId: agentId,
+        slot: i + 1,
+        name: defs[i].$1,
+        assetPath: 'assets/agent_sandbox/habitats/$agentId/h${i + 1}.webp',
+        motionStyle: defs[i].$2,
+        particleGlyph: defs[i].$3,
+        matchedAction: defs[i].$4,
+        sceneCue: defs[i].$5,
+      ),
+  ];
+}
+
+/// 26 个领域频道子 Agent × 2 套专属 3D 透明微缩栖息地 = 52 套不复用微景观。
+final Map<String, List<XiaoJiaHabitatSpec>> domainHabitatCatalog = {
+  'semiconductor': _makeDomainHabitats('semiconductor', const [
+    ('炫彩硅晶圆洁净无尘台', XiaoJiaHabitatMotion.shimmer, '◈', XiaoJiaAction.happy, '晶圆洁净台就绪'),
+    ('极地光刻冰晶微缩底座', XiaoJiaHabitatMotion.sparks, '❄️', XiaoJiaAction.think, '光刻冰晶校准中'),
+  ]),
+  'compute': _makeDomainHabitats('compute', const [
+    ('迷你昇腾超节点机柜台', XiaoJiaHabitatMotion.circuit, '⚡', XiaoJiaAction.happy, '超节点算力满格'),
+    ('蓝色全息算力矩阵充电座', XiaoJiaHabitatMotion.circuit, '✦', XiaoJiaAction.think, '算力矩阵巡检中'),
+  ]),
+  'lab-2012': _makeDomainHabitats('lab-2012', const [
+    ('紫晶前沿物理微缩实验台', XiaoJiaHabitatMotion.sparks, '🔬', XiaoJiaAction.think, '前沿实验推演中'),
+    ('经典木质草稿书桌微缩台', XiaoJiaHabitatMotion.petals, '📐', XiaoJiaAction.idle, '手稿蓝图已铺开'),
+  ]),
+  'terminal': _makeDomainHabitats('terminal', const [
+    ('三折叠旗舰极简展台', XiaoJiaHabitatMotion.shimmer, '📱', XiaoJiaAction.happy, '旗舰展台已点亮'),
+    ('鸿蒙全场景桌面生态坞', XiaoJiaHabitatMotion.breeze, '🌿', XiaoJiaAction.idle, '全场景生态互联'),
+  ]),
+  'trending': _makeDomainHabitats('trending', const [
+    ('炽焰热榜红毯播报台', XiaoJiaHabitatMotion.sparks, '🔥', XiaoJiaAction.happy, '全站热榜播报中'),
+  ]),
+  'videos': _makeDomainHabitats('videos', const [
+    ('紫调微缩电影片场导演台', XiaoJiaHabitatMotion.shimmer, '🎬', XiaoJiaAction.happy, '导演片场开机啦'),
+    ('复古胶片放映机剪辑台', XiaoJiaHabitatMotion.sparks, '🎞️', XiaoJiaAction.think, '精选片单剪辑中'),
+  ]),
+  'live': _makeDomainHabitats('live', const [
+    ('柔光环形灯微缩直播间', XiaoJiaHabitatMotion.shimmer, '🎙️', XiaoJiaAction.happy, '直播柔光灯就位'),
+    ('霓虹声卡麦克风演播台', XiaoJiaHabitatMotion.bubbles, '🎧', XiaoJiaAction.happy, '演播声卡调音完毕'),
+  ]),
+  'cloud': [
+    const XiaoJiaHabitatSpec(
+      id: 'domain.cloud.h2',
+      petId: 'cloud',
+      slot: 2,
+      name: '红色云端数据胶囊基站',
+      assetPath: 'assets/agent_sandbox/habitats/cloud/h2.webp',
+      motionStyle: XiaoJiaHabitatMotion.circuit,
+      particleGlyph: '🚀',
+      matchedAction: XiaoJiaAction.think,
+      sceneCue: '云端数据同步中',
+    ),
+  ],
+  'ai-rd': _makeDomainHabitats('ai-rd', const [
+    ('紫光神经节点全息工作台', XiaoJiaHabitatMotion.circuit, '🧠', XiaoJiaAction.think, '神经网络推理中'),
+    ('极客代码终端暖灯毯台', XiaoJiaHabitatMotion.shimmer, '⌨️', XiaoJiaAction.idle, '代码工位已就绪'),
+  ]),
+  'ai-learning': _makeDomainHabitats('ai-learning', const [
+    ('极地书架学士微缩讲台', XiaoJiaHabitatMotion.breeze, '🎓', XiaoJiaAction.happy, '极地讲台开课啦'),
+  ]),
+  'wireless': _makeDomainHabitats('wireless', const [
+    ('5G-A 毫米波绿荫基站台', XiaoJiaHabitatMotion.breeze, '📡', XiaoJiaAction.happy, '5G-A 信号满格'),
+    ('翠绿射频天线微缩天台', XiaoJiaHabitatMotion.circuit, '📶', XiaoJiaAction.think, '射频频谱巡检中'),
+  ]),
+  'storage': _makeDomainHabitats('storage', const [
+    ('闪存阵列黄金坚果仓台', XiaoJiaHabitatMotion.cushion, '💾', XiaoJiaAction.happy, '闪存坚果仓满载'),
+    ('冰蓝固态盘金库微缩垫', XiaoJiaHabitatMotion.circuit, '🔐', XiaoJiaAction.think, '冷热数据校验中'),
+  ]),
+  'datacom': _makeDomainHabitats('datacom', const [
+    ('蓝紫交换机端口跳线台', XiaoJiaHabitatMotion.circuit, '🔀', XiaoJiaAction.happy, '核心交换低时延'),
+    ('彩虹光纤路由微缩码头', XiaoJiaHabitatMotion.shimmer, '🌈', XiaoJiaAction.idle, '光纤路由通畅中'),
+  ]),
+  'optical': _makeDomainHabitats('optical', const [
+    ('彩虹光学棱镜折射台', XiaoJiaHabitatMotion.shimmer, '💎', XiaoJiaAction.happy, '光棱镜折射就绪'),
+    ('晶莹海底光缆珊瑚座', XiaoJiaHabitatMotion.bubbles, '🫧', XiaoJiaAction.idle, '海底光缆稳态中'),
+  ]),
+  'core-net': _makeDomainHabitats('core-net', const [
+    ('云朵中枢流量调度台', XiaoJiaHabitatMotion.cushion, '☁️', XiaoJiaAction.happy, '云核流量均衡中'),
+    ('星际信号枢纽控制台', XiaoJiaHabitatMotion.circuit, '✦', XiaoJiaAction.think, '核心网信令巡检'),
+  ]),
+  'adn': _makeDomainHabitats('adn', const [
+    ('智驾网络全景雷达台', XiaoJiaHabitatMotion.circuit, '🦉', XiaoJiaAction.think, '自智网络雷达扫描'),
+    ('紫罗兰夜间巡检瞭望枝', XiaoJiaHabitatMotion.sparks, '🌙', XiaoJiaAction.idle, '夜间巡检零告警'),
+  ]),
+  'automotive': [
+    const XiaoJiaHabitatSpec(
+      id: 'domain.automotive.h2',
+      petId: 'automotive',
+      slot: 2,
+      name: '迷你快充桩与赛道停机坪',
+      assetPath: 'assets/agent_sandbox/habitats/automotive/h2.webp',
+      motionStyle: XiaoJiaHabitatMotion.sparks,
+      particleGlyph: '⚡',
+      matchedAction: XiaoJiaAction.happy,
+      sceneCue: '超充赛道已点亮',
+    ),
+  ],
+  'energy': _makeDomainHabitats('energy', const [
+    ('琥珀光伏板储能阳光台', XiaoJiaHabitatMotion.shimmer, '☀️', XiaoJiaAction.happy, '光伏储能满电中'),
+    ('绿色液冷超充能源站', XiaoJiaHabitatMotion.breeze, '⚡', XiaoJiaAction.happy, '绿电液冷高效运行'),
+  ]),
+  'manufacturing': _makeDomainHabitats('manufacturing', const [
+    ('精工机械臂微缩产线台', XiaoJiaHabitatMotion.circuit, '🦾', XiaoJiaAction.happy, '精工机械臂就位'),
+    ('暖木精加工机床工作台', XiaoJiaHabitatMotion.sparks, '⚙️', XiaoJiaAction.think, '精密工艺巡检中'),
+  ]),
+  'supply-chain': _makeDomainHabitats('supply-chain', const [
+    ('智慧分拣传送带栈板台', XiaoJiaHabitatMotion.breeze, '📦', XiaoJiaAction.happy, '智慧分拣高效运转'),
+    ('迷你集装箱全球货运码头', XiaoJiaHabitatMotion.shimmer, '⚓', XiaoJiaAction.think, '全球货运准点调度'),
+  ]),
+  'quality': _makeDomainHabitats('quality', const [
+    ('黄金放大镜质检档案台', XiaoJiaHabitatMotion.shimmer, '🔍', XiaoJiaAction.think, '零缺陷质检核验中'),
+    ('暖灯精密天平检测台', XiaoJiaHabitatMotion.cushion, '⚖️', XiaoJiaAction.idle, '精密天平已校准'),
+  ]),
+  'service-software': _makeDomainHabitats('service-software', const [
+    ('翡翠全栈代码极客工位台', XiaoJiaHabitatMotion.circuit, '💻', XiaoJiaAction.happy, '服务软件全栈在线'),
+    ('绿光云原生终端咖啡角', XiaoJiaHabitatMotion.breeze, '☕', XiaoJiaAction.idle, '云原生咖啡角待命'),
+  ]),
+  'delivery': _makeDomainHabitats('delivery', const [
+    ('橄榄绿全球交付工具箱台', XiaoJiaHabitatMotion.breeze, '🧰', XiaoJiaAction.happy, '一线交付装备齐备'),
+    ('现场勘测蓝图沙盘台', XiaoJiaHabitatMotion.shimmer, '🗺️', XiaoJiaAction.think, '交付蓝图精准落地'),
+  ]),
+  'strategy': _makeDomainHabitats('strategy', const [
+    ('玫瑰金航海罗盘舵轮台', XiaoJiaHabitatMotion.shimmer, '🧭', XiaoJiaAction.think, '战略罗盘定向中'),
+    ('旗舰舰桥全景沙盘甲板', XiaoJiaHabitatMotion.sparks, '⚓', XiaoJiaAction.happy, '全景舰桥洞察大势'),
+  ]),
+  'ip': [
+    const XiaoJiaHabitatSpec(
+      id: 'domain.ip.h2',
+      petId: 'ip',
+      slot: 2,
+      name: '玉玺火漆珍藏展柜台',
+      assetPath: 'assets/agent_sandbox/habitats/ip/h2.webp',
+      motionStyle: XiaoJiaHabitatMotion.shimmer,
+      particleGlyph: '📜',
+      matchedAction: XiaoJiaAction.think,
+      sceneCue: '知识产权档案核验',
+    ),
+  ],
+  'overseas': _makeDomainHabitats('overseas', const [
+    ('樱花粉复古地球仪书桌台', XiaoJiaHabitatMotion.petals, '🌍', XiaoJiaAction.happy, '全球情报同步中'),
+    ('欧洲古堡拱窗明信片台', XiaoJiaHabitatMotion.breeze, '✉️', XiaoJiaAction.idle, '海外研究所早茶时光'),
+  ]),
+};
+
+List<XiaoJiaHabitatSpec> getDomainHabitats(AgentChannelSpec spec) =>
+    domainHabitatCatalog[spec.id] ?? domainHabitatCatalog['semiconductor']!;
+
+/// 兼容单次获取默认栖息地。
+XiaoJiaHabitatSpec domainHabitatFor(AgentChannelSpec spec) =>
+    getDomainHabitats(spec).first;
+
+/// 领域子 Agent 双栖息地交替轮换器（h1 ↔ h2 每次点击/落座不重复）。
+class DomainHabitatDeck {
+  final Map<String, int> _cursor = {};
+
+  XiaoJiaHabitatSpec nextFor(AgentChannelSpec spec) {
+    final list = getDomainHabitats(spec);
+    final idx = (_cursor[spec.id] ?? 0) % list.length;
+    _cursor[spec.id] = idx + 1;
+    return list[idx];
+  }
 }
 
 List<XiaoJiaHabitatSpec> _makeHabitats(
