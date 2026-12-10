@@ -131,18 +131,34 @@ export const XIAOJIA_PROFILE: AgentProfile = {
   duty: '总 Agent：坐镇练秋湖畔蛋形穹顶中枢，派单、仲裁、汇总，写操作提交人工审批',
 };
 
-/** 已具备专属 4 姿势（2×2 切帧）动作精灵图的核心主角与独立节奏 */
+/** 全部 26 个频道子 Agent 的专属 4 姿势（2×2 切帧）动作精灵图与错峰节奏 */
 const SPRITE_CADENCE_MS: Record<string, number> = {
   compute: 2000,
-  'lab-2012': 2250,
-  overseas: 2400,
+  storage: 2180,
+  datacom: 1920,
+  optical: 2340,
+  wireless: 2100,
+  'core-net': 2260,
+  adn: 2040,
+  cloud: 2500,
+  'ai-rd': 1880,
+  'ai-learning': 2220,
+  terminal: 2300,
+  automotive: 1820,
+  semiconductor: 2380,
   trending: 1750,
   videos: 2150,
   live: 1950,
-  wireless: 2100,
   energy: 1850,
-  terminal: 2300,
-  cloud: 2500,
+  manufacturing: 2080,
+  'supply-chain': 1900,
+  quality: 2280,
+  'service-software': 1980,
+  delivery: 2120,
+  strategy: 2360,
+  ip: 2440,
+  'lab-2012': 2250,
+  overseas: 2400,
 };
 
 const channelProfiles: AgentProfile[] = CHANNEL_AGENTS.map(agent => ({
