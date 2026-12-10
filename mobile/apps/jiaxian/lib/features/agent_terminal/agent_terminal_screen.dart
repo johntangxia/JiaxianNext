@@ -281,13 +281,36 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
                 ),
               ),
             ),
-            // 中央 4 姿势精灵主角
+            // 中央 4 姿势精灵主角（无白框、接地阴影、常驻舒缓活态 + 播报活泼加速）
             Align(
-              alignment: const Alignment(0, 0.42),
-              child: AgentSpriteAvatar(
-                assetPath: spec.spriteAsset,
-                size: 132,
-                animated: _hub.speaking,
+              alignment: const Alignment(0, 0.36),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AgentSpriteAvatar(
+                    assetPath: spec.spriteAsset,
+                    size: 92,
+                    animated: true,
+                    cycleMs: _hub.speaking ? 1450 : 3200,
+                  ),
+                  Transform.translate(
+                    offset: const Offset(0, -8),
+                    child: Container(
+                      width: 58,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        gradient: RadialGradient(
+                          colors: [
+                            Colors.black.withValues(alpha: 0.36),
+                            Colors.black.withValues(alpha: 0.12),
+                            Colors.transparent,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             // 底部液态玻璃电影字幕条（说完自动隐藏）

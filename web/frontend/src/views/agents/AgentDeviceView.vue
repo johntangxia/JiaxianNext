@@ -240,7 +240,8 @@ onBeforeUnmount(() => {
           </b>
         </div>
         <div class="dev-mascot">
-          <AgentBadge :agent-id="myAgentId" :size="126" :animated="speaking" />
+          <AgentBadge :agent-id="myAgentId" :size="86" standalone :animated="true" :pace="speaking ? 'active' : 'idle'" />
+          <div class="dev-floor-shadow" aria-hidden="true" />
         </div>
         <Transition name="dev-sub">
           <div v-if="subtitleVisible" class="dev-subtitle" @click="subtitleVisible = false; speaking = false; voiceEngine.stop()">
@@ -412,8 +413,17 @@ onBeforeUnmount(() => {
 .dev-mascot {
   position: absolute;
   left: 50%;
-  bottom: 44px;
+  bottom: 24%;
   transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+}
+.dev-floor-shadow {
+  width: 56px;
+  height: 13px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(15, 23, 42, 0.42) 0%, rgba(15, 23, 42, 0.14) 50%, rgba(15, 23, 42, 0) 78%);
 }
 .dev-subtitle {
   position: absolute;

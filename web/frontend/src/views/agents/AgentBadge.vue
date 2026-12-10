@@ -9,18 +9,28 @@ const props = withDefaults(
     ring?: boolean;
     /** 地图大头针模式：破框 3D 圆形棋子 + 底部小尖角 */
     pin?: boolean;
+    /** 室内实景去框模式：去掉白底圆框，直接以透明底 4 姿势精灵融入房间地板 */
+    standalone?: boolean;
+    /** 室内动作节奏：idle 舒缓在岗活态 / active 活泼演说高能态 */
+    pace?: 'idle' | 'active';
     /** 仅当角色参与当前演练且未暂停时播放专属 4 姿势动作精灵帧 */
     animated?: boolean;
     theme?: 'day' | 'dusk';
   }>(),
-  { size: 32, ring: false, pin: false, animated: false, theme: 'day' },
+  { size: 32, ring: false, pin: false, standalone: false, pace: 'active', animated: false, theme: 'day' },
 );
 
 const failed = ref(false);
 const profile = computed(() => agentProfile(props.agentId));
 const mascotUrl = computed(() => (failed.value ? undefined : profile.value?.mascotUrl));
-const useSprite = computed(() => props.animated && !failed.value && !!profile.value?.spriteUrl);
-const spriteDuration = computed(() => `${profile.value?.spriteDurationMs ?? 2100}ms`);
+const useSprite = computed(() => (props.animated || props.standalone) && !failed.value && !!profile.value?.spriteUrl);
+const spriteDuration = computed(() => {
+  const base = profile.value?.spriteDurationMs ?? 2100;
+  if (props.standalone) {
+    return props.pace === 'active' ? `${Math.round(base * 0.72)}ms` : `${Math.round(base * 1.55)}ms`;
+  }
+  return `${base}ms`;
+});
 const path = computed(() => AGENT_ICONS[profile.value?.icon ?? 'hub']);
 </script>
 
@@ -28,8 +38,11 @@ const path = computed(() => AGENT_ICONS[profile.value?.icon ?? 'hub']);
   <span
     class="agent-badge"
     :class="{
-      'has-ring': ring && !pin,
+      'has-ring': ring && !pin && !standalone,
       'is-pin': pin,
+      'is-standalone': standalone,
+      'is-paused': standalone && !animated,
+      'is-active-pace': standalone && pace === 'active',
       'is-dusk': theme === 'dusk',
       'is-sprite': useSprite,
     }"
@@ -117,6 +130,43 @@ const path = computed(() => AGENT_ICONS[profile.value?.icon ?? 'hub']);
   background: transparent;
   border: 0;
   box-shadow: none;
+}
+
+/* 室内实景去框模式：完全透明无圆框，直接以实体萌宠站在 2.5D 房间地板上 */
+.agent-badge.is-standalone {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.agent-badge.is-standalone .agent-sprite-frame,
+.agent-badge.is-standalone .agent-mascot-img {
+  filter: drop-shadow(0 5px 8px rgba(15, 23, 42, 0.24));
+  animation:
+    sprite-4pose var(--sprite-duration, 3100ms) steps(4, end) infinite,
+    standalone-breathe 2.8s ease-in-out infinite;
+}
+.agent-badge.is-standalone.is-active-pace .agent-sprite-frame,
+.agent-badge.is-standalone.is-active-pace .agent-mascot-img {
+  animation:
+    sprite-4pose var(--sprite-duration, 1500ms) steps(4, end) infinite,
+    standalone-bounce 0.95s ease-in-out infinite;
+}
+.agent-badge.is-standalone.is-paused .agent-sprite-frame,
+.agent-badge.is-standalone.is-paused .agent-mascot-img {
+  animation-play-state: paused;
+}
+.agent-badge.is-standalone.is-dusk .agent-sprite-frame,
+.agent-badge.is-standalone.is-dusk .agent-mascot-img {
+  filter: brightness(0.92) saturate(1.06) drop-shadow(0 6px 10px rgba(2, 6, 23, 0.48));
+}
+@keyframes standalone-breathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-2.5px) scaleY(1.018); }
+}
+@keyframes standalone-bounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-5px) scale(1.03); }
 }
 
 .pin-disc {

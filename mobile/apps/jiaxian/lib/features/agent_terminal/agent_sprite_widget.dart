@@ -37,6 +37,10 @@ class _AgentSpriteAvatarState extends State<AgentSpriteAvatar>
   @override
   void didUpdateWidget(covariant AgentSpriteAvatar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.cycleMs != widget.cycleMs) {
+      _controller.duration = Duration(milliseconds: widget.cycleMs);
+      if (widget.animated) _controller.repeat();
+    }
     if (widget.animated && !_controller.isAnimating) {
       _controller.repeat();
     } else if (!widget.animated && _controller.isAnimating) {

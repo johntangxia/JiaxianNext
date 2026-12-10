@@ -91,6 +91,38 @@ const topics = computed<BroadcastTopic[]>(() =>
 
 /* ---------------- 电影字幕流式播报 + 音画严格同步 + 多音色神经网络语音 ---------------- */
 
+// 室内安全菱形地板区域内的自然走位（百分比坐标，让萌宠真正“活在房间里”）
+const spotX = ref(50);
+const spotY = ref(25);
+const facingLeft = ref(false);
+const isWalking = ref(false);
+let strollTimer: ReturnType<typeof setInterval> | null = null;
+let walkEndTimer: ReturnType<typeof setTimeout> | null = null;
+
+function walkTo(nextX: number, nextY: number) {
+  const clampedX = Math.max(30, Math.min(70, nextX));
+  const clampedY = Math.max(18, Math.min(36, nextY));
+  if (Math.abs(clampedX - spotX.value) > 1.2) {
+    facingLeft.value = clampedX < spotX.value;
+  }
+  spotX.value = clampedX;
+  spotY.value = clampedY;
+  isWalking.value = true;
+  if (walkEndTimer) clearTimeout(walkEndTimer);
+  walkEndTimer = setTimeout(() => { isWalking.value = false; }, 1150);
+}
+
+function onFloorClick(event: MouseEvent) {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('button, a, .int-hud-wall, .int-topic-picker, .int-subtitle-bar')) return;
+  const el = event.currentTarget as HTMLElement;
+  const rect = el.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const xPct = ((event.clientX - rect.left) / rect.width) * 100;
+  const yPct = ((rect.bottom - event.clientY) / rect.height) * 100;
+  walkTo(xPct, yPct);
+}
+
 const subtitleFullText = ref('');
 const subtitleShownText = ref('');
 const subtitleTopicLabel = ref('');
@@ -248,10 +280,20 @@ function onKeydown(event: KeyboardEvent) {
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
   playOpening();
+  const STROLL_SPOTS: [number, number][] = [[44, 24], [56, 26], [50, 22], [46, 29], [54, 23]];
+  let idx = 0;
+  strollTimer = setInterval(() => {
+    if (props.paused || isSpeaking.value || isAway.value) return;
+    const [nx, ny] = STROLL_SPOTS[idx % STROLL_SPOTS.length]!;
+    idx += 1;
+    walkTo(nx, ny);
+  }, 7600);
 });
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
   stopBroadcast(true);
+  if (strollTimer) clearInterval(strollTimer);
+  if (walkEndTimer) clearTimeout(walkEndTimer);
 });
 </script>
 
@@ -307,8 +349,8 @@ onBeforeUnmount(() => {
 
     <!-- 主体区：宽屏「左 62% 完整 2.5D 舞台 + 右 38% 纵向详情栏」，窄屏自动上下堆叠 -->
     <div class="int-body">
-      <!-- 2.5D 等距室内工位舞台（零裁切完整展示 + 氛围延展融合） -->
-      <div class="int-scene">
+      <!-- 2.5D 等距室内工位舞台（零裁切完整展示 + 氛围延展融合 + 点击地板走动） -->
+      <div class="int-scene" @click="onFloorClick">
         <img :src="interiorBgUrl" alt="" aria-hidden="true" class="int-bg-ambient" draggable="false" />
         <img :src="interiorBgUrl" :alt="`${profile.name} 室内场景`" class="int-bg" draggable="false" />
       <div class="int-color-wash" aria-hidden="true" />
@@ -339,8 +381,12 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 中央工位主角（点击动物直接呼出 4 个播报话题） -->
-      <div class="int-mascot-spot" :class="{ 'is-away': isAway, 'is-performing': isPerforming }">
+      <!-- 中央工位主角（去框透明实景融入房间地板，常驻 4 姿势活态 + 播报高能律动 + 室内轻巡步） -->
+      <div
+        class="int-mascot-spot"
+        :class="{ 'is-away': isAway, 'is-performing': isPerforming || isWalking, 'is-flipped': facingLeft }"
+        :style="{ left: `${spotX}%`, bottom: `${spotY}%` }"
+      >
         <template v-if="isAway">
           <div class="int-away-sign">
             <span class="int-away-icon">🚃</span>
@@ -351,7 +397,7 @@ onBeforeUnmount(() => {
             <button type="button" class="int-track-btn" @click="emit('locate', agentId)">追踪行程</button>
           </div>
           <div class="int-ghost-avatar">
-            <AgentBadge :agent-id="agentId" :size="96" :theme="theme" :animated="false" />
+            <AgentBadge :agent-id="agentId" :size="76" standalone :theme="theme" :animated="false" />
           </div>
         </template>
 
@@ -361,14 +407,30 @@ onBeforeUnmount(() => {
             class="int-podium"
             :class="{ 'is-hub': isXiaoJia }"
             data-testid="int-mascot-btn"
-            :title="`点击 ${profile.name} 选择播报内容`"
+            :title="`点击 ${profile.name} 选择播报内容（点击地板空白处可让它走过去）`"
             @click="onMascotClick"
           >
+            <span v-if="isPerforming" class="int-speak-ripple" aria-hidden="true" />
             <span v-if="isXiaoJia" class="int-hub-ring" aria-hidden="true" />
-            <XiaoJiaAvatar v-if="isXiaoJia" :size="114" :animated="isPerforming" />
-            <AgentBadge v-else :agent-id="agentId" :size="118" :theme="theme" :animated="isPerforming" />
+            <XiaoJiaAvatar
+              v-if="isXiaoJia"
+              :size="86"
+              :animated="!paused"
+              :action="isPerforming ? 'happy' : 'idle'"
+              :flip-x="facingLeft"
+              class="int-xj-grounded"
+            />
+            <AgentBadge
+              v-else
+              :agent-id="agentId"
+              :size="82"
+              standalone
+              :theme="theme"
+              :animated="!paused"
+              :pace="isPerforming || isWalking ? 'active' : 'idle'"
+            />
           </button>
-          <div class="int-floor-shadow" aria-hidden="true" />
+          <div class="int-floor-shadow" :class="{ active: isPerforming || isWalking }" aria-hidden="true" />
         </template>
       </div>
 
@@ -702,47 +764,76 @@ onBeforeUnmount(() => {
 .int-mascot-spot {
   position: absolute;
   left: 50%;
-  bottom: 24%;
+  bottom: 25%;
   z-index: 4;
   transform: translateX(-50%);
   display: grid;
   justify-items: center;
-  gap: 4px;
+  gap: 0;
+  transition: left 1.15s cubic-bezier(0.32, 0.72, 0.24, 1), bottom 1.15s cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+.int-mascot-spot.is-flipped :deep(.agent-badge.is-standalone) {
+  transform: scaleX(-1);
 }
 .int-podium {
   position: relative;
   display: grid;
   place-items: center;
-  padding: 6px;
+  padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
   transition: transform 0.22s ease;
 }
-.int-podium:hover { transform: translateY(-4px) scale(1.04); }
+.int-podium:hover { transform: translateY(-3px) scale(1.04); }
 .int-podium.is-hub {
-  padding: 10px;
-  border-radius: 999px;
-  background: radial-gradient(circle, rgba(255, 247, 237, 0.92) 45%, rgba(254, 215, 170, 0.45) 100%);
-  box-shadow: 0 0 28px rgba(249, 115, 22, 0.42);
+  padding: 2px;
+  background: transparent;
+  box-shadow: none;
+}
+.int-xj-grounded {
+  filter: drop-shadow(0 5px 8px rgba(15, 23, 42, 0.25));
 }
 .int-hub-ring {
   position: absolute;
-  inset: -6px;
-  border-radius: 999px;
-  border: 2px dashed rgba(245, 158, 11, 0.88);
-  animation: int-spin 18s linear infinite;
+  left: 50%;
+  bottom: -4px;
+  width: 78px;
+  height: 22px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  border: 1.8px dashed rgba(245, 158, 11, 0.78);
+  background: radial-gradient(ellipse, rgba(251, 191, 36, 0.22) 0%, transparent 72%);
+  pointer-events: none;
 }
-@keyframes int-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+.int-speak-ripple {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 68px;
+  height: 20px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--agent-color) 65%, transparent);
+  animation: int-ripple 1.6s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes int-ripple {
+  0% { transform: translateX(-50%) scale(0.85); opacity: 0.85; }
+  100% { transform: translateX(-50%) scale(1.55); opacity: 0; }
 }
 .int-floor-shadow {
-  width: 96px;
-  height: 16px;
-  margin-top: -12px;
+  width: 56px;
+  height: 13px;
+  margin-top: -9px;
   border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(15, 23, 42, 0.34) 0%, rgba(15, 23, 42, 0) 72%);
+  background:
+    radial-gradient(ellipse, rgba(15, 23, 42, 0.44) 0%, rgba(15, 23, 42, 0.16) 48%, rgba(15, 23, 42, 0) 76%);
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+.int-floor-shadow.active {
+  transform: scale(0.92);
+  opacity: 0.82;
 }
 .int-away-sign {
   display: flex;
