@@ -509,8 +509,10 @@ onBeforeUnmount(() => {
 
 const worldStyle = computed(() => ({
   transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
-  '--label-size': `${Math.max(11, 13 / (view.scale || 1))}px`,
+  '--label-size': `${clamp(11.5 / (view.scale || 1), 10, 14)}px`,
 }));
+
+const isZoomedIn = computed(() => camera.zoom >= 1.45);
 
 const hasEngaged = computed(() => Object.values(props.snapshot.agents).some(state => state.engaged));
 
@@ -567,6 +569,16 @@ const bubbles = computed(() => {
   });
 });
 
+const SHORT_ZONE_LABELS: Record<string, string> = {
+  ict: 'G区 · ICT',
+  'device-auto': 'F区 · 终端汽车',
+  media: 'H区 · 演播广场',
+  'energy-mfg': 'E区 · 能源制造',
+  research: 'A区 · 战略研究',
+  service: 'C区 · 服务交付',
+  'cloud-ai': 'D区 · 云与AI',
+};
+
 const hasSystemEvent = computed(() => beatEvents.value.some(e => e.from === 'system' || e.to.includes('system')));
 const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'human' || e.to.includes('human')) || !!props.snapshot.pending);
 </script>
@@ -588,7 +600,7 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
     @wheel="onWheel"
     @keydown="onKeydown"
   >
-    <div class="campus-world" :style="worldStyle">
+    <div class="campus-world" :class="{ 'is-zoomed': isZoomedIn }" :style="worldStyle">
       <img src="/agent-sandbox/maps/lianqiu_day.webp" alt="练秋湖白天 2.5D 底图" class="campus-bg" draggable="false" />
       <img
         src="/agent-sandbox/maps/lianqiu_dusk.webp"
@@ -605,7 +617,7 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
           :key="zone.id"
           class="zone-pill"
           :style="{ left: `${zone.x + 8}px`, top: `${zone.y - 4}px` }"
-        >{{ zone.lianqiuZone }} · {{ zone.label }}</span>
+        >{{ SHORT_ZONE_LABELS[zone.id] ?? zone.lianqiuZone }}</span>
 
         <span
           v-for="station in STATIONS"
@@ -615,17 +627,17 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
           :title="station.label"
         />
 
-        <span class="plaza-pill" :style="{ left: `${PLAZA.x}px`, top: `${PLAZA.y + 46}px` }">小稼中枢 · 蛋形穹顶</span>
+        <span class="plaza-pill" :style="{ left: `${PLAZA.x}px`, top: `${PLAZA.y + 38}px` }">小稼中枢</span>
         <span
           class="anchor-chip alert"
           :class="{ active: hasSystemEvent }"
           :style="{ left: `${ALERT_CENTER[0]}px`, top: `${ALERT_CENTER[1]}px` }"
-        >B 区水镇 · 运营告警</span>
+        >B区水镇 · 告警</span>
         <span
           class="anchor-chip human"
           :class="{ active: hasHumanEvent }"
           :style="{ left: `${VIP_ISLAND[0]}px`, top: `${VIP_ISLAND[1]}px` }"
-        >VIP 岛 · 运营负责人（你）</span>
+        >VIP岛 · 审批席</span>
       </div>
 
       <button
@@ -636,11 +648,10 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
         :class="{ 'is-dormant': hasEngaged && !snapshot.agents[building.id]?.engaged }"
         :style="{ left: `${building.x}px`, top: `${building.y}px`, width: `${building.width}px`, height: `${building.height}px` }"
         :aria-label="`${agentName(building.id)} 频道楼`"
+        :title="`${agentName(building.id)} 频道楼`"
         :aria-pressed="selected === building.id"
         @click="focusBuilding(building.id)"
-      >
-        <span class="building-sign" :style="{ '--sign-color': agentProfile(building.id)?.color }">{{ agentName(building.id) }}</span>
-      </button>
+      />
 
       <button
         v-for="actor in actors"
@@ -666,9 +677,16 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
       >
         <span v-if="actor.engaged && actor.id !== XIAOJIA_ID" class="engaged-aura" aria-hidden="true" />
         <span v-if="actor.id === XIAOJIA_ID" class="xiaojia-pin">
-          <XiaoJiaAvatar :size="62" :animated="actor.engaged && !paused" />
+          <XiaoJiaAvatar :size="48" :animated="actor.engaged && !paused" />
         </span>
-        <AgentBadge v-else :agent-id="actor.id" :size="54" pin :theme="theme" />
+        <AgentBadge
+          v-else
+          :agent-id="actor.id"
+          :size="36"
+          pin
+          :theme="theme"
+          :animated="actor.engaged && !paused"
+        />
         <span v-if="actor.id !== XIAOJIA_ID" class="actor-label">
           <template v-if="actor.ridingTram">🚃 </template>{{ actor.name }}
         </span>
@@ -738,55 +756,57 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
 .campus-labels { position: absolute; inset: 0; pointer-events: none; }
 .zone-pill {
   position: absolute;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: calc(var(--label-size) * 0.92);
-  font-weight: 750;
-  color: #1e293b;
-  background: rgba(255, 255, 255, 0.86);
-  border: 1px solid rgba(15, 23, 42, 0.14);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: rgba(15, 23, 42, 0.78);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(15, 23, 42, 0.08);
   white-space: nowrap;
 }
 .campus.is-dusk .zone-pill {
-  color: #f8fafc;
-  background: rgba(15, 23, 42, 0.78);
-  border-color: rgba(255, 255, 255, 0.22);
+  color: rgba(248, 250, 252, 0.88);
+  background: rgba(15, 23, 42, 0.62);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 .station-dot {
   position: absolute;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #ea580c;
-  border: 2px solid #fff;
-  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.35);
+  border: 1.5px solid #fff;
+  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.3);
   transform: translate(-50%, -50%);
 }
 .plaza-pill {
   position: absolute;
   transform: translateX(-50%);
-  padding: 3px 10px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: calc(var(--label-size) * 0.96);
-  font-weight: 800;
+  font-size: 12px;
+  font-weight: 750;
   color: #fff;
   background: linear-gradient(135deg, #f97316, #ea580c);
-  box-shadow: 0 3px 10px rgba(234, 88, 12, 0.42);
+  box-shadow: 0 2px 8px rgba(234, 88, 12, 0.36);
   white-space: nowrap;
 }
 .anchor-chip {
   position: absolute;
   transform: translate(-50%, -50%);
-  padding: 3px 10px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: calc(var(--label-size) * 0.94);
-  font-weight: 750;
+  font-size: 12px;
+  font-weight: 700;
   white-space: nowrap;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1.5px solid rgba(15, 23, 42, 0.16);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(15, 23, 42, 0.14);
   color: #334155;
-  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
   transition: transform 0.2s, box-shadow 0.2s;
 }
 .anchor-chip.alert.active {
@@ -849,97 +869,81 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
   transition: opacity 0.35s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
 }
 
-/* 方案 3（LOD）：未参与演练的频道棋子缩小淡出且保持完全静止 */
+/* 方案 3（LOD）：未参与演练的频道棋子保持精巧退后且完全静止 */
 .campus-actor.is-dormant {
-  opacity: 0.44;
+  opacity: 0.48;
   filter: saturate(0.45);
-  transform: translate(-50%, -94%) scale(0.68);
+  transform: translate(-50%, -94%) scale(0.84);
   z-index: 2;
 }
-.campus-actor.is-dormant :deep(.agent-mascot-img) {
-  animation: none !important;
-}
 
-/* 方案 3（LOD）：参与当前演练的频道棋子放大弹出并动起来 */
+/* 方案 3（LOD）：参与当前演练的主角频道放大至约 65px 弹出，并播放专属 4 姿势动作 */
 .campus-actor.is-engaged:not(.is-xiaojia) {
   z-index: 6;
   opacity: 1;
-  transform: translate(-50%, -96%) scale(1.28);
+  transform: translate(-50%, -96%) scale(1.78);
 }
 .campus-actor.is-selected,
 .campus-actor:hover {
   z-index: 9;
   opacity: 1;
   filter: none;
-  transform: translate(-50%, -98%) scale(1.34);
+  transform: translate(-50%, -98%) scale(1.85);
 }
 .campus-actor.is-tram {
   z-index: 8;
-  transform: translate(-50%, -118%) scale(1.22);
+  transform: translate(-50%, -120%) scale(1.68);
 }
 .campus-actor.is-xiaojia {
   z-index: 5;
   transform: translate(-50%, -88%);
 }
 .campus-actor.is-xiaojia.is-engaged {
-  transform: translate(-50%, -92%) scale(1.12);
+  transform: translate(-50%, -92%) scale(1.16);
 }
 
 .xiaojia-pin {
   display: inline-grid;
   place-items: center;
-  width: 68px;
-  height: 68px;
+  width: 54px;
+  height: 54px;
   border-radius: 999px;
   background: radial-gradient(circle at 38% 30%, #fffaf2 45%, #ffedd5 100%);
-  border: 3px solid #f97316;
+  border: 2.5px solid #f97316;
   box-shadow:
-    0 0 0 2.5px rgba(255, 255, 255, 0.94),
-    0 8px 18px rgba(234, 88, 12, 0.42);
+    0 0 0 2px rgba(255, 255, 255, 0.94),
+    0 6px 14px rgba(234, 88, 12, 0.38);
 }
 
 .engaged-aura {
   position: absolute;
-  inset: -7px;
+  inset: -6px;
   border-radius: 999px;
-  border: 2.5px solid var(--actor-color);
-  opacity: 0.7;
+  border: 2px solid var(--actor-color);
+  opacity: 0.65;
   pointer-events: none;
-  animation: aura-ring 1.6s ease-out infinite;
+  animation: aura-ring 1.7s ease-out infinite;
 }
 .campus-actor.is-paused .engaged-aura { animation: none; }
 
-/* 仅参与演练的萌宠动起来；未参与的一律静止 */
-.campus-actor.is-engaged:not(.is-paused) :deep(.agent-mascot-img) {
-  animation: engaged-groove 1.45s ease-in-out infinite;
-}
-.campus-actor.is-engaged:not(.is-paused)[data-status='talking'] :deep(.agent-mascot-img) {
-  animation: talk-bounce 0.85s ease-in-out infinite;
-}
-.campus-actor.is-engaged:not(.is-paused)[data-status='walking']:not(.is-tram) :deep(.agent-mascot-img) {
-  animation: walk-waddle 0.36s ease-in-out infinite alternate;
-}
-.campus-actor.is-engaged:not(.is-paused).is-tram :deep(.agent-mascot-img) {
-  animation: tram-sway 0.7s ease-in-out infinite alternate;
-}
-
 .actor-label {
   position: absolute;
-  top: calc(100% + 5px);
+  top: calc(100% + 4px);
   left: 50%;
   transform: translateX(-50%);
   visibility: hidden;
-  padding: 1px 7px;
-  border-radius: 6px;
-  font-size: calc(var(--label-size) * 0.88);
-  line-height: 1.35;
-  font-weight: 750;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  line-height: 1.3;
+  font-weight: 700;
   color: #fff;
   background: color-mix(in srgb, var(--actor-color) 90%, #0f172a);
-  border: 1.5px solid rgba(255, 255, 255, 0.82);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.28);
   white-space: nowrap;
 }
+.campus-world.is-zoomed .actor-label,
 .campus-actor.is-away .actor-label,
 .campus-actor.is-engaged .actor-label,
 .campus-actor.is-selected .actor-label,
@@ -947,25 +951,8 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
 .campus-actor:focus-visible .actor-label { visibility: visible; }
 
 @keyframes aura-ring {
-  0% { transform: scale(0.95); opacity: 0.75; }
-  100% { transform: scale(1.38); opacity: 0; }
-}
-@keyframes engaged-groove {
-  0%, 100% { transform: translateY(-10%) rotate(0deg) scale(1); }
-  25% { transform: translateY(-14%) rotate(-3.5deg) scale(1.03); }
-  75% { transform: translateY(-14%) rotate(3.5deg) scale(1.03); }
-}
-@keyframes talk-bounce {
-  0%, 100% { transform: translateY(-10%) scale(1); }
-  50% { transform: translateY(-20%) scale(1.09); }
-}
-@keyframes walk-waddle {
-  from { transform: translateY(-8%) rotate(-6deg); }
-  to { transform: translateY(-16%) rotate(6deg); }
-}
-@keyframes tram-sway {
-  from { transform: translateY(-10%) rotate(-3deg); }
-  to { transform: translateY(-13%) rotate(3deg); }
+  0% { transform: scale(0.95); opacity: 0.7; }
+  100% { transform: scale(1.36); opacity: 0; }
 }
 
 .campus-bubble {

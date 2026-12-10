@@ -113,6 +113,8 @@ export interface AgentProfile {
   color: string;
   icon: AgentIcon;
   mascotUrl?: string;
+  spriteUrl?: string;
+  spriteDurationMs?: number;
   mascotTitle?: string;
   role: 'orchestrator' | 'channel';
   district?: DistrictId;
@@ -129,12 +131,28 @@ export const XIAOJIA_PROFILE: AgentProfile = {
   duty: '总 Agent：坐镇练秋湖畔蛋形穹顶中枢，派单、仲裁、汇总，写操作提交人工审批',
 };
 
+/** 已具备专属 4 姿势（2×2 切帧）动作精灵图的核心主角与独立节奏 */
+const SPRITE_CADENCE_MS: Record<string, number> = {
+  compute: 2000,
+  'lab-2012': 2250,
+  overseas: 2400,
+  trending: 1750,
+  videos: 2150,
+  live: 1950,
+  wireless: 2100,
+  energy: 1850,
+  terminal: 2300,
+  cloud: 2500,
+};
+
 const channelProfiles: AgentProfile[] = CHANNEL_AGENTS.map(agent => ({
   id: agent.id,
   name: agent.name,
   color: agent.color,
   icon: agent.icon,
   mascotUrl: `/agent-sandbox/mascots/${agent.id}.webp`,
+  spriteUrl: SPRITE_CADENCE_MS[agent.id] ? `/agent-sandbox/sprites/${agent.id}.webp` : undefined,
+  spriteDurationMs: SPRITE_CADENCE_MS[agent.id],
   mascotTitle: agent.mascotTitle,
   role: 'channel',
   district: agent.district,

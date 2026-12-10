@@ -512,7 +512,7 @@ function kindTone(event: AgentEvent): string {
           <div v-if="selectedProfile && selectedState" class="sb-agent-card">
             <div class="sb-agent-id">
               <XiaoJiaAvatar v-if="selectedProfile.id === XIAOJIA_ID" :size="64" />
-              <AgentBadge v-else :agent-id="selectedProfile.id" :size="64" ring />
+              <AgentBadge v-else :agent-id="selectedProfile.id" :size="68" ring :animated="selectedState.engaged || !!selectedProfile.spriteUrl" />
               <div>
                 <h2>{{ selectedProfile.name }}</h2>
                 <small>
