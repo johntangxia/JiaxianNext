@@ -525,14 +525,16 @@ const actors = computed(() =>
     const state = props.snapshot.agents[agent.id];
     const mode = movingMode[agent.id] ?? 'idle';
     const status = displayStatus(agent.id);
+    const engaged = agent.id === XIAOJIA_ID ? hasEngaged.value : Boolean(state?.engaged);
     return {
       id: agent.id,
       name: agent.name,
       color: agent.color,
       status,
+      engaged,
       ridingTram: mode === 'tram',
       label: `${agent.name} · ${mode === 'tram' ? '乘小火车中' : AGENT_STATUS_LABELS[status]}`,
-      dim: hasEngaged.value && agent.id !== XIAOJIA_ID && !state?.engaged,
+      dormant: hasEngaged.value && !engaged,
       away: mode !== 'idle' || state?.location.kind !== 'home',
       pos: positions[agent.id]!,
     };
@@ -631,6 +633,7 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
         :key="building.id"
         type="button"
         class="campus-building"
+        :class="{ 'is-dormant': hasEngaged && !snapshot.agents[building.id]?.engaged }"
         :style="{ left: `${building.x}px`, top: `${building.y}px`, width: `${building.width}px`, height: `${building.height}px` }"
         :aria-label="`${agentName(building.id)} 频道楼`"
         :aria-pressed="selected === building.id"
@@ -646,10 +649,12 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
         class="campus-actor"
         :class="{
           'is-xiaojia': actor.id === XIAOJIA_ID,
-          'is-dim': actor.dim,
+          'is-engaged': actor.engaged,
+          'is-dormant': actor.dormant,
           'is-selected': selected === actor.id,
           'is-away': actor.away,
           'is-tram': actor.ridingTram,
+          'is-paused': paused,
         }"
         :data-status="actor.status"
         :data-actor="actor.id"
@@ -659,8 +664,11 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
         :aria-pressed="selected === actor.id"
         @click="emit('select', actor.id)"
       >
-        <XiaoJiaAvatar v-if="actor.id === XIAOJIA_ID" :size="58" :animated="!paused" />
-        <AgentBadge v-else :agent-id="actor.id" :size="44" frameless />
+        <span v-if="actor.engaged && actor.id !== XIAOJIA_ID" class="engaged-aura" aria-hidden="true" />
+        <span v-if="actor.id === XIAOJIA_ID" class="xiaojia-pin">
+          <XiaoJiaAvatar :size="62" :animated="actor.engaged && !paused" />
+        </span>
+        <AgentBadge v-else :agent-id="actor.id" :size="54" pin :theme="theme" />
         <span v-if="actor.id !== XIAOJIA_ID" class="actor-label">
           <template v-if="actor.ridingTram">🚃 </template>{{ actor.name }}
         </span>
@@ -802,25 +810,28 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
   background: transparent;
   cursor: pointer;
   border-radius: 10px;
+  transition: opacity 0.35s ease;
 }
+.campus-building.is-dormant { opacity: 0.55; }
 .campus-building:hover,
 .campus-building[aria-pressed='true'] {
+  opacity: 1;
   background: rgba(255, 255, 255, 0.16);
   box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.85), 0 0 14px rgba(37, 99, 235, 0.45);
 }
 .building-sign {
   position: absolute;
   left: 50%;
-  top: -8px;
+  top: -10px;
   transform: translateX(-50%);
   padding: 1px 7px;
   border-radius: 6px;
-  font-size: calc(var(--label-size) * 0.92);
+  font-size: calc(var(--label-size) * 0.9);
   line-height: 1.35;
   font-weight: 750;
   color: #fff;
   background: var(--sign-color, #334155);
-  border: 1px solid rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.78);
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
   white-space: nowrap;
 }
@@ -834,49 +845,127 @@ const hasHumanEvent = computed(() => beatEvents.value.some(e => e.from === 'huma
   border: 0;
   background: transparent;
   cursor: pointer;
-  transform: translate(-50%, -92%);
-  transition: opacity 0.3s, transform 0.2s;
+  transform: translate(-50%, -94%);
+  transition: opacity 0.35s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
 }
-.campus-actor.is-dim { opacity: 0.46; }
-.campus-actor.is-selected { z-index: 6; }
-.campus-actor.is-selected :deep(.agent-mascot-img) {
-  filter: drop-shadow(0 0 8px var(--actor-color)) drop-shadow(0 4px 8px rgba(15, 23, 42, 0.4));
+
+/* 方案 3（LOD）：未参与演练的频道棋子缩小淡出且保持完全静止 */
+.campus-actor.is-dormant {
+  opacity: 0.44;
+  filter: saturate(0.45);
+  transform: translate(-50%, -94%) scale(0.68);
+  z-index: 2;
 }
-.campus-actor[data-status='talking'] :deep(.agent-mascot-img) { animation: talk-hop 0.95s ease-in-out infinite; }
-.campus-actor[data-status='walking']:not(.is-tram) :deep(.agent-mascot-img) { animation: walk-bob 0.34s ease-in-out infinite alternate; }
-.campus-actor.is-tram { z-index: 7; transform: translate(-50%, -115%); }
-.campus-actor.is-xiaojia { z-index: 4; transform: translate(-50%, -86%); }
+.campus-actor.is-dormant :deep(.agent-mascot-img) {
+  animation: none !important;
+}
+
+/* 方案 3（LOD）：参与当前演练的频道棋子放大弹出并动起来 */
+.campus-actor.is-engaged:not(.is-xiaojia) {
+  z-index: 6;
+  opacity: 1;
+  transform: translate(-50%, -96%) scale(1.28);
+}
+.campus-actor.is-selected,
+.campus-actor:hover {
+  z-index: 9;
+  opacity: 1;
+  filter: none;
+  transform: translate(-50%, -98%) scale(1.34);
+}
+.campus-actor.is-tram {
+  z-index: 8;
+  transform: translate(-50%, -118%) scale(1.22);
+}
+.campus-actor.is-xiaojia {
+  z-index: 5;
+  transform: translate(-50%, -88%);
+}
+.campus-actor.is-xiaojia.is-engaged {
+  transform: translate(-50%, -92%) scale(1.12);
+}
+
+.xiaojia-pin {
+  display: inline-grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 38% 30%, #fffaf2 45%, #ffedd5 100%);
+  border: 3px solid #f97316;
+  box-shadow:
+    0 0 0 2.5px rgba(255, 255, 255, 0.94),
+    0 8px 18px rgba(234, 88, 12, 0.42);
+}
+
+.engaged-aura {
+  position: absolute;
+  inset: -7px;
+  border-radius: 999px;
+  border: 2.5px solid var(--actor-color);
+  opacity: 0.7;
+  pointer-events: none;
+  animation: aura-ring 1.6s ease-out infinite;
+}
+.campus-actor.is-paused .engaged-aura { animation: none; }
+
+/* 仅参与演练的萌宠动起来；未参与的一律静止 */
+.campus-actor.is-engaged:not(.is-paused) :deep(.agent-mascot-img) {
+  animation: engaged-groove 1.45s ease-in-out infinite;
+}
+.campus-actor.is-engaged:not(.is-paused)[data-status='talking'] :deep(.agent-mascot-img) {
+  animation: talk-bounce 0.85s ease-in-out infinite;
+}
+.campus-actor.is-engaged:not(.is-paused)[data-status='walking']:not(.is-tram) :deep(.agent-mascot-img) {
+  animation: walk-waddle 0.36s ease-in-out infinite alternate;
+}
+.campus-actor.is-engaged:not(.is-paused).is-tram :deep(.agent-mascot-img) {
+  animation: tram-sway 0.7s ease-in-out infinite alternate;
+}
 
 .actor-label {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 5px);
   left: 50%;
   transform: translateX(-50%);
   visibility: hidden;
-  margin-top: 2px;
-  padding: 1px 6px;
-  border-radius: 5px;
+  padding: 1px 7px;
+  border-radius: 6px;
   font-size: calc(var(--label-size) * 0.88);
   line-height: 1.35;
-  font-weight: 700;
+  font-weight: 750;
   color: #fff;
-  background: color-mix(in srgb, var(--actor-color) 88%, #0f172a);
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+  background: color-mix(in srgb, var(--actor-color) 90%, #0f172a);
+  border: 1.5px solid rgba(255, 255, 255, 0.82);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);
   white-space: nowrap;
 }
 .campus-actor.is-away .actor-label,
+.campus-actor.is-engaged .actor-label,
 .campus-actor.is-selected .actor-label,
 .campus-actor:hover .actor-label,
 .campus-actor:focus-visible .actor-label { visibility: visible; }
 
-@keyframes talk-hop {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-4px) scale(1.06); }
+@keyframes aura-ring {
+  0% { transform: scale(0.95); opacity: 0.75; }
+  100% { transform: scale(1.38); opacity: 0; }
 }
-@keyframes walk-bob {
-  from { transform: translateY(0) rotate(-3deg); }
-  to { transform: translateY(-3px) rotate(3deg); }
+@keyframes engaged-groove {
+  0%, 100% { transform: translateY(-10%) rotate(0deg) scale(1); }
+  25% { transform: translateY(-14%) rotate(-3.5deg) scale(1.03); }
+  75% { transform: translateY(-14%) rotate(3.5deg) scale(1.03); }
+}
+@keyframes talk-bounce {
+  0%, 100% { transform: translateY(-10%) scale(1); }
+  50% { transform: translateY(-20%) scale(1.09); }
+}
+@keyframes walk-waddle {
+  from { transform: translateY(-8%) rotate(-6deg); }
+  to { transform: translateY(-16%) rotate(6deg); }
+}
+@keyframes tram-sway {
+  from { transform: translateY(-10%) rotate(-3deg); }
+  to { transform: translateY(-13%) rotate(3deg); }
 }
 
 .campus-bubble {
