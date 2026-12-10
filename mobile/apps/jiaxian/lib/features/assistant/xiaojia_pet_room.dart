@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../design/liquid_glass_theme.dart';
+import '../agent_terminal/agent_catalog.dart';
 import 'xiaojia_models.dart';
 
 bool get _isHabitatWidgetTest =>
@@ -44,6 +45,30 @@ class XiaoJiaHabitatSpec {
   final String particleGlyph;
   final XiaoJiaAction matchedAction;
   final String sceneCue;
+}
+
+/// 7 大练秋湖街区专属 3D 透明微缩科技栖息地底座（覆盖全部 26 个领域子 Agent）。
+XiaoJiaHabitatSpec domainHabitatFor(AgentChannelSpec spec) {
+  final (name, motion, glyph, cue) = switch (spec.district) {
+    'ict' => ('G区 · 超算数据实验室微景观', XiaoJiaHabitatMotion.circuit, '⚡', '${spec.name}超算工位就绪'),
+    'cloud-ai' => ('D区 · 云与AI中庭科研室微景观', XiaoJiaHabitatMotion.shimmer, '✦', '${spec.name}模型推演中'),
+    'device-auto' => ('F区 · 智造芯片设计工坊微景观', XiaoJiaHabitatMotion.sparks, '◈', '${spec.name}洁净工位就绪'),
+    'media' => ('H区 · 全媒演播厅微景观', XiaoJiaHabitatMotion.shimmer, '🎬', '${spec.name}演播台已点亮'),
+    'energy-mfg' => ('E区 · 森林液冷智造实验室微景观', XiaoJiaHabitatMotion.bubbles, '💧', '${spec.name}液冷产线巡检'),
+    'service' => ('C区 · 全球服务作战室微景观', XiaoJiaHabitatMotion.circuit, '🌐', '${spec.name}作战屏已就绪'),
+    _ => ('A区 · 山顶前沿研究书房微景观', XiaoJiaHabitatMotion.petals, '🔬', '${spec.name}前沿课题推演中'),
+  };
+  return XiaoJiaHabitatSpec(
+    id: 'domain.${spec.id}',
+    petId: spec.id,
+    slot: 1,
+    name: name,
+    assetPath: 'assets/agent_sandbox/habitats/${spec.district}.webp',
+    motionStyle: motion,
+    particleGlyph: glyph,
+    matchedAction: XiaoJiaAction.happy,
+    sceneCue: cue,
+  );
 }
 
 List<XiaoJiaHabitatSpec> _makeHabitats(

@@ -286,7 +286,6 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
   static const double _habitatWidth = 138;
   static const double _habitatHeight = 66;
 
-  final XiaoJiaHabitatDeck _habitatDeck = XiaoJiaHabitatDeck();
   XiaoJiaHabitatSpec? _currentHabitat;
   String _lastAvatarId = '';
   final Set<String> _guidedAnchorIds = <String>{};
@@ -575,7 +574,7 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
           _jumpLiftY = 0;
           _crouchScaleY = 0.88;
           if (spot.isCard && spot.anchorId != null) {
-            final nextHab = _habitatDeck.nextFor(widget.store.avatarPresetId);
+            final nextHab = domainHabitatFor(AgentHubController.instance.mySpec);
             _isPerchedCard = true;
             _perchedAnchorId = spot.anchorId;
             _perchedLabel = spot.label;
@@ -771,7 +770,7 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 60;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.store, widget.collapsedListenable]),
+      listenable: Listenable.merge([widget.store, widget.collapsedListenable, AgentHubController.instance]),
       builder: (context, _) {
         if (widget.store.petMode == XiaoJiaPetMode.hidden ||
             widget.store.workbenchOpen ||
@@ -779,13 +778,13 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
           return const SizedBox.shrink();
         }
         _ensureInitialPosition(context);
-        final currentAvatarId = widget.store.avatarPresetId;
-        if (_lastAvatarId != currentAvatarId) {
-          _lastAvatarId = currentAvatarId;
+        final currentDomainSpec = AgentHubController.instance.mySpec;
+        if (_lastAvatarId != currentDomainSpec.id) {
+          _lastAvatarId = currentDomainSpec.id;
           if (_isPerchedCard &&
               (_currentHabitat == null ||
-                  _currentHabitat!.petId != currentAvatarId)) {
-            _currentHabitat = _habitatDeck.nextFor(currentAvatarId);
+                  _currentHabitat!.petId != currentDomainSpec.id)) {
+            _currentHabitat = domainHabitatFor(currentDomainSpec);
           }
         }
         final persona = _persona;
