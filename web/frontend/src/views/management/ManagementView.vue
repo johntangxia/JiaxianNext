@@ -14,6 +14,8 @@ import ManagementTasksPanel from "./ManagementTasks.vue";
 import ManagementSettingsDrawer from "./ManagementSettingsDrawer.vue";
 import TaskDrawer from "../growth/TaskDrawer.vue";
 import TaskDialog from "../growth/TaskDialog.vue";
+import PdcaTriggerButton from "../../components/pdca/PdcaTriggerButton.vue";
+import { pickPeerAgent, resolveAgentIdByChannelName, type PdcaCreateInput } from "../../agents/pdcaClient";
 
 const route=useRoute(),router=useRouter();
 const query=computed(()=>queryFromRoute(route.query));
@@ -55,6 +57,30 @@ function kol(){if(report.value)void router.push({path:"/kol",query:{asOf:report.
 const attention=computed(()=>report.value?.channelRows.filter(r=>r.channel.diagnoses.length).length||0);
 const pv=computed(()=>report.value?.kpis.find(m=>m.key==="pv"));
 const target=computed(()=>!report.value?.department?report.value?.targets.find(t=>t.scopeType==="OVERALL"):undefined);
+const mgmtPdcaDraft = computed<PdcaCreateInput>(() => {
+  const alertRow = report.value?.channelRows.find(r => r.channel.diagnoses.length) ?? report.value?.channelRows[0];
+  const chName = alertRow?.channel.name ?? '半导体';
+  const primary = resolveAgentIdByChannelName(chName, 'semiconductor');
+  const peer = pickPeerAgent(primary);
+  const basePv = Math.round(alertRow?.channel.current.content?.pv ?? alertRow?.channel.current.distribution.clicks ?? pv.value?.value ?? 1670);
+  const targetPv = Math.round(basePv * 1.15);
+  const diagMsg = alertRow?.channel.diagnoses[0]?.message;
+  return {
+    sourcePage: '/management',
+    sourceLabel: '管理者看板',
+    title: `${chName}经营差距联合保卫战`,
+    signal: diagMsg
+      ? `「${chName}」触发经营诊断：${diagMsg}（当前周期浏览 ${basePv.toLocaleString('zh-CN')}）`
+      : `管理者看板检测到 ${attention.value} 个频道存在经营诊断线索，需优先拉升「${chName}」`,
+    primaryAgent: primary,
+    peerAgent: peer,
+    planSummary: `小稼协调「${chName}」（1+1）与兄弟频道开展「详情页互推 + 优质实战帖补更」，目标 3 天内拉升 +15%`,
+    metricLabel: `${chName} 周期 PV`,
+    baselineValue: basePv,
+    targetValue: targetPv,
+    targetHint: '+15.0%',
+  };
+});
 </script>
 <template>
   <div class="management-page">
@@ -65,7 +91,7 @@ const target=computed(()=>!report.value?.department?report.value?.targets.find(t
     <el-skeleton v-if="loading" :rows="12" animated class="panel" />
     <template v-else-if="report">
       <div class="management-brief"><div><strong>本期关注</strong><span v-if="pv?.deltaRate!=null"> PV {{pv.deltaRate>=0?'增长':'下降'}} {{valueText(Math.abs(pv.deltaRate),true)}}，</span><span>{{attention}} 个频道有诊断线索</span><span v-if="report.expertSummary.snapshotDate">，全站 {{report.expertSummary.alerts}} 名 KOL 存在流失预警。</span>
-        <span v-if="target && pv?.value!=null"> PV 目标 {{valueText(target.targetValue)}}，完成 {{valueText(pv.value/target.targetValue,true)}}。</span></div><el-button link type="primary" @click="taskAnchor?.scrollIntoView({behavior:'smooth',block:'start'})">查看重点事项 →</el-button></div>
+        <span v-if="target && pv?.value!=null"> PV 目标 {{valueText(target.targetValue)}}，完成 {{valueText(pv.value/target.targetValue,true)}}。</span></div><div style="display:flex;align-items:center;gap:10px;flex-shrink:0"><PdcaTriggerButton :draft="mgmtPdcaDraft" /><el-button link type="primary" @click="taskAnchor?.scrollIntoView({behavior:'smooth',block:'start'})">查看重点事项 →</el-button></div></div>
       <el-alert v-if="!report.available" type="warning" title="所选周期数据未完整覆盖，核心指标和增长对比暂不展示；下方明细为已有记录。" :closable="false" />
       <ManagementKpis :report="report" />
       <ManagementTrends :report="report" @channel="channel" />

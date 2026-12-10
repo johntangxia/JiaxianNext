@@ -1,14 +1,23 @@
 <script setup lang="ts">
 import { guidanceKey } from "../../guidance/context";
 import { inject, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import type { TaskDraft } from "../../utils/growth";
 import AlertsTab from "./AlertsTab.vue";
 import DepartmentsTab from "./DepartmentsTab.vue";
 import HotContentTab from "./HotContentTab.vue";
+import PdcaLoopsTab from "./PdcaLoopsTab.vue";
 import TaskDialog from "./TaskDialog.vue";
 import TasksTab from "./TasksTab.vue";
 
-const tab = ref("alerts");
+const route = useRoute();
+const tab = ref(typeof route.query.tab === "string" && route.query.tab ? route.query.tab : "pdca");
+watch(
+  () => route.query.tab,
+  (next) => {
+    if (typeof next === "string" && next) tab.value = next;
+  },
+);
 const guidance = inject(guidanceKey);
 watch(tab, (value) => guidance?.setTab("growth", value), { immediate: true, flush: "sync" });
 const dialogVisible = ref(false);
@@ -30,6 +39,7 @@ function onCreated(): void {
 <template>
   <div class="page">
     <el-tabs v-model="tab">
+      <el-tab-pane label="🔄 PDCA 闭环中枢" name="pdca" lazy><PdcaLoopsTab /></el-tab-pane>
       <el-tab-pane label="告警中心" name="alerts" lazy><AlertsTab @create-task="createTask" /></el-tab-pane>
       <el-tab-pane label="运营任务" name="tasks" lazy><TasksTab :key="tasksKey" :refresh-key="tasksKey" @create="createTask(null)" /></el-tab-pane>
       <el-tab-pane label="热点内容" name="hot" lazy><HotContentTab @create-task="createTask" /></el-tab-pane>

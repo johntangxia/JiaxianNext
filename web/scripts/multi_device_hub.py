@@ -307,6 +307,9 @@ class MultiDeviceHub:
             "android": {"online": False, "agentId": "compute", "autoPilot": False, "partnerName": default_partner("compute", "ops"), "partnerMode": "human"},
         }
         self.messages: list[dict] = []
+        self.pdca_loops: list[dict] = []
+        self.playbooks: list[dict] = []
+        self.active_pdca_id: str | None = None
 
     def _meta(self) -> dict:
         return SCENARIO_BY_ID.get(self.scenario_id, SCENARIO_META[0])
@@ -403,6 +406,38 @@ class MultiDeviceHub:
             "categoryId": "",
             "buttons": [],
         }
+
+        # ── 若当前存在活跃 PDCA 真机派单，优先向双端手机推送 PDCA 签收通知（无需重装 App）──
+        active_loop = self._find_pdca(self.active_pdca_id) if self.active_pdca_id else None
+        if active_loop and active_loop["stage"] == "do":
+            mac = {
+                "title": f"🔄 PDCA 第 {active_loop['cycle']} 轮执行中 · {active_loop['title']}",
+                "body": f"来源：{active_loop['sourceLabel']} ｜ 等待 iPhone（{ip_n}）与 Android（{an_n}）1+1 签收执行。",
+                "buttons": [],
+            }
+            if not active_loop["iphoneAcked"]:
+                ip = {
+                    "title": f"🔄 PDCA 行动派单 · {active_loop['title']}",
+                    "body": f"{active_loop['planSummary']}（目标：{active_loop['targetHint']}）",
+                    "copilotTip": f"🤖 {ip_n} Agent 锦囊：来源「{active_loop['sourceLabel']}」检测到「{active_loop['signal']}」，请运营 1+1 确认签收上线。",
+                    "notify": True,
+                    "categoryId": "jiaxian_ack",
+                    "buttons": [{"id": "ack", "label": "🫡 确认签收执行", "tone": "primary"}],
+                }
+            else:
+                ip["title"], ip["body"] = "✅ 本端已签收 PDCA 执行", f"等待 Android（{an_n}·{an_p}）签收后自动进入 Check 复盘…"
+            if not active_loop["androidAcked"]:
+                an = {
+                    "title": f"🔄 PDCA 协同派单 · {active_loop['title']}",
+                    "body": f"{active_loop['planSummary']}（目标：{active_loop['targetHint']}）",
+                    "copilotTip": f"🤖 {an_n} Agent 锦囊：小稼已同步本次跨频道指标基线与推荐位模板，签收后立即上线。",
+                    "notify": True,
+                    "categoryId": "jiaxian_ack",
+                    "buttons": [{"id": "ack", "label": "🫡 确认签收执行", "tone": "primary"}],
+                }
+            else:
+                an["title"], an["body"] = "✅ 本端已签收 PDCA 执行", f"等待 iPhone（{ip_n}·{ip_p}）签收后自动进入 Check 复盘…"
+            return {"mac": mac, "iphone": ip, "android": an}
 
         # ── 通用收尾态：approved / done ──
         if p == "approved":
@@ -871,8 +906,19 @@ class MultiDeviceHub:
             "devices": {k: dict(v) for k, v in self.devices.items()},
             "prompts": self._build_prompts(),
             "summaryCard": self._build_summary_card(),
+            "activePdcaId": self.active_pdca_id,
+            "pdcaLoops": list(self.pdca_loops),
+            "playbooks": list(self.playbooks),
             "messages": list(self.messages[-40:]),
         }
+
+    def _find_pdca(self, loop_id: str | None) -> dict | None:
+        if not loop_id:
+            return None
+        for item in self.pdca_loops:
+            if item["id"] == loop_id:
+                return item
+        return None
 
     def _broadcast_locked(self) -> None:
         self.seq += 1
@@ -1036,6 +1082,117 @@ class MultiDeviceHub:
             elif action == "assist":
                 self._apply_assist()
 
+            elif action == "pdca_create":
+                now_ms = int(time.time() * 1000)
+                lid = f"pdca-{len(self.pdca_loops) + 1}-{now_ms % 10000}"
+                p_ag = str(payload.get("primaryAgent") or "semiconductor")
+                peer_ag = str(payload.get("peerAgent") or ("compute" if p_ag != "compute" else "trending"))
+                if p_ag not in AGENT_NAMES:
+                    p_ag = "semiconductor"
+                if peer_ag not in AGENT_NAMES:
+                    peer_ag = "compute"
+                base_val = float(payload.get("baselineValue") or 1670)
+                target_val = float(payload.get("targetValue") or round(base_val * 1.15))
+                loop = {
+                    "id": lid,
+                    "cycle": 1,
+                    "stage": "plan",
+                    "sourcePage": str(payload.get("sourcePage") or "/management"),
+                    "sourceLabel": str(payload.get("sourceLabel") or "管理者看板"),
+                    "title": str(payload.get("title") or f"{aname(p_ag)}指标异动 PDCA 联合行动"),
+                    "signal": str(payload.get("signal") or f"{aname(p_ag)}核心指标偏离基线，需跨频道协同拉升"),
+                    "primaryAgent": p_ag,
+                    "peerAgent": peer_ag,
+                    "planSummary": str(
+                        payload.get("planSummary")
+                        or f"小稼协调 {aname(p_ag)}（1+1）与 {aname(peer_ag)}（1+1）开展「热帖详情页互推 + 本周补更」联合拉升"
+                    ),
+                    "metricLabel": str(payload.get("metricLabel") or "窗口浏览 PV"),
+                    "baselineValue": base_val,
+                    "targetValue": target_val,
+                    "targetHint": str(payload.get("targetHint") or "+15.0%"),
+                    "currentValue": base_val,
+                    "checkMode": None,
+                    "checkPassed": None,
+                    "checkNote": "",
+                    "actResult": "",
+                    "playbookSaved": False,
+                    "iphoneAcked": False,
+                    "androidAcked": False,
+                    "createdAt": now_ms,
+                    "updatedAt": now_ms,
+                }
+                self.pdca_loops.insert(0, loop)
+                if payload.get("autoDispatch"):
+                    self._dispatch_pdca_locked(loop)
+
+            elif action == "pdca_dispatch":
+                loop = self._find_pdca(str(payload.get("loopId") or ""))
+                if loop:
+                    self._dispatch_pdca_locked(loop)
+
+            elif action == "pdca_check":
+                loop = self._find_pdca(str(payload.get("loopId") or ""))
+                if loop:
+                    mode = str(payload.get("mode") or "simulated")
+                    base_val = float(loop["baselineValue"] or 1)
+                    target_val = float(loop["targetValue"] or base_val * 1.15)
+                    if mode == "real":
+                        cur = float(payload.get("realValue") if payload.get("realValue") is not None else round(base_val * 1.12, 1))
+                        passed = cur >= target_val
+                        delta_pct = ((cur - base_val) / max(base_val, 1.0)) * 100.0
+                        loop["checkNote"] = (
+                            f"已刷新真实看板指标：当前 {cur:g}（较基线 {delta_pct:+.1f}%），"
+                            + ("达到预期目标！" if passed else "暂未完全达标，可进入 Act 阶段发起第 2 轮升级。")
+                        )
+                    else:
+                        want_pass = payload.get("pass", True) is not False
+                        if want_pass:
+                            cur = round(max(target_val * 1.04, base_val * 1.18), 1)
+                            passed = True
+                            delta_pct = ((cur - base_val) / max(base_val, 1.0)) * 100.0
+                            loop["checkNote"] = f"T+3 推演复盘：指标升至 {cur:g}（较基线 {delta_pct:+.1f}%），超额完成目标 {target_val:g}！"
+                        else:
+                            cur = round(base_val * 1.04, 1)
+                            passed = False
+                            delta_pct = ((cur - base_val) / max(base_val, 1.0)) * 100.0
+                            loop["checkNote"] = f"T+3 推演复盘：指标仅微涨至 {cur:g}（{delta_pct:+.1f}%），未达目标 {target_val:g}，建议升级行动方案进入第 {loop['cycle'] + 1} 轮！"
+                    loop["currentValue"] = cur
+                    loop["checkMode"] = mode
+                    loop["checkPassed"] = passed
+                    loop["stage"] = "act"
+                    loop["updatedAt"] = int(time.time() * 1000)
+
+            elif action == "pdca_act":
+                loop = self._find_pdca(str(payload.get("loopId") or ""))
+                if loop:
+                    decision = str(payload.get("decision") or "playbook")
+                    now_ms = int(time.time() * 1000)
+                    if decision == "playbook":
+                        loop["playbookSaved"] = True
+                        loop["stage"] = "closed"
+                        loop["actResult"] = f"已沉淀为标准运营 Playbook《{loop['title']} SOP》，可一键复用到其他频道！"
+                        self.playbooks.insert(0, {
+                            "id": f"pb-{len(self.playbooks) + 1}",
+                            "title": f"{loop['title']} · 标准 SOP",
+                            "sourceLabel": loop["sourceLabel"],
+                            "agents": [loop["primaryAgent"], loop["peerAgent"]],
+                            "gain": f"{loop['baselineValue']:g} → {loop['currentValue']:g}",
+                            "summary": loop["planSummary"],
+                            "createdAt": now_ms,
+                        })
+                    else:
+                        loop["cycle"] += 1
+                        loop["stage"] = "plan"
+                        loop["iphoneAcked"] = False
+                        loop["androidAcked"] = False
+                        loop["checkMode"] = None
+                        loop["checkPassed"] = None
+                        loop["checkNote"] = ""
+                        loop["planSummary"] = f"【第 {loop['cycle']} 轮升级】由详情页互推升级为「{aname(loop['primaryAgent'])}×{aname(loop['peerAgent'])}联合专题 + 专家直播导流」"
+                        loop["actResult"] = f"已自动纠偏并开启第 {loop['cycle']} 轮 PDCA 升级方案。"
+                    loop["updatedAt"] = now_ms
+
             # 向后兼容旧 L1 动作名
             elif action == "mac_dispatch":
                 self._apply_step("mac", "start", payload.get("text"))
@@ -1067,6 +1224,24 @@ class MultiDeviceHub:
                 self._apply_step(dev, pick, None)
                 return
 
+    def _dispatch_pdca_locked(self, loop: dict) -> None:
+        loop["stage"] = "do"
+        loop["iphoneAcked"] = False
+        loop["androidAcked"] = False
+        loop["updatedAt"] = int(time.time() * 1000)
+        self.active_pdca_id = loop["id"]
+        self.devices["iphone"]["agentId"] = loop["primaryAgent"]
+        self.devices["android"]["agentId"] = loop["peerAgent"]
+        self.devices["iphone"]["partnerName"] = default_partner(loop["primaryAgent"], "ops")
+        self.devices["android"]["partnerName"] = default_partner(loop["peerAgent"], "ops")
+        self._append_msg(
+            "mac",
+            ["iphone", "android"],
+            "pdca-dispatch",
+            f"PDCA 第 {loop['cycle']} 轮派单",
+            f"小稼发起【{loop['title']}】（来自{loop['sourceLabel']}）：{loop['planSummary']}，请双端 1+1 签收执行！",
+        )
+
     def _apply_step(self, dev: str, bid: str, custom_text: str | None) -> None:
         sc = self.scenario_id
         meta = self._meta()
@@ -1075,6 +1250,22 @@ class MultiDeviceHub:
         ip_p, _ = self._partner_prefix("iphone")
         an_p, _ = self._partner_prefix("android")
         rlabel = self._role_label()
+
+        # 优先处理活跃 PDCA 真机签收
+        active_loop = self._find_pdca(self.active_pdca_id) if self.active_pdca_id else None
+        if bid == "ack" and active_loop and active_loop["stage"] == "do":
+            if dev == "iphone":
+                active_loop["iphoneAcked"] = True
+                self._append_msg("iphone", ["mac"], "ack", "PDCA 1+1 签收", custom_text or f"「{ip_n}·{ip_p}」已签收 PDCA 行动《{active_loop['title']}》，立即上线执行！")
+            elif dev == "android":
+                active_loop["androidAcked"] = True
+                self._append_msg("android", ["mac"], "ack", "PDCA 1+1 签收", custom_text or f"「{an_n}·{an_p}」已签收 PDCA 协同《{active_loop['title']}》，推荐位即刻生效！")
+            active_loop["updatedAt"] = int(time.time() * 1000)
+            if active_loop["iphoneAcked"] and active_loop["androidAcked"]:
+                active_loop["stage"] = "check"
+                self.active_pdca_id = None
+                self._append_msg("mac", ["iphone", "android"], "pdca-check-ready", "PDCA 进入 Check", f"《{active_loop['title']}》双端 1+1 均已签收执行！已自动流转至「Check 指标复盘」阶段。")
+            return
 
         if bid == "restart":
             self.phase = "idle"
