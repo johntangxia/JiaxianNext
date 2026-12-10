@@ -3,8 +3,15 @@
  * 所有数字均来自 channel-stats.json（OpenGauss 统一快照）。
  */
 import { CHANNEL_AGENTS, DISTRICTS, XIAOJIA_ID, agentName, agentsInDistrict, type ChannelAgent } from './roster';
-import type { EvidenceRef, PendingAction } from './protocol';
+import type { EvidenceRef, PendingAction, ScenarioId } from './protocol';
 import type { DecisionOutcome, ScenarioDefinition, ScriptBeat } from './sandboxEngine';
+import {
+  S2_MEDIA_RELAY,
+  S3_LAKE_ROUNDTABLE,
+  S5_TALENT_ESCORT,
+  S6_COMPLIANCE_GUARDRAIL,
+  S7_MONTHLY_SIMULATION,
+} from './scenariosExtra';
 import {
   formatNumber,
   formatPct,
@@ -568,4 +575,30 @@ export const S1_DIAGNOSIS: ScenarioDefinition = {
   },
 };
 
-export const SCENARIOS: Record<'s1' | 's4', ScenarioDefinition> = { s1: S1_DIAGNOSIS, s4: S4_BRIEFING };
+export {
+  S2_MEDIA_RELAY,
+  S3_LAKE_ROUNDTABLE,
+  S5_TALENT_ESCORT,
+  S6_COMPLIANCE_GUARDRAIL,
+  S7_MONTHLY_SIMULATION,
+} from './scenariosExtra';
+
+export const SCENARIOS: Record<ScenarioId, ScenarioDefinition> = {
+  s4: S4_BRIEFING,
+  s1: S1_DIAGNOSIS,
+  s2: S2_MEDIA_RELAY,
+  s3: S3_LAKE_ROUNDTABLE,
+  s5: S5_TALENT_ESCORT,
+  s6: S6_COMPLIANCE_GUARDRAIL,
+  s7: S7_MONTHLY_SIMULATION,
+};
+
+export const SCENARIO_TABS: ReadonlyArray<{ id: ScenarioId; shortLabel: string }> = [
+  { id: 's4', shortLabel: 'S4 · 晨间简报' },
+  { id: 's1', shortLabel: 'S1 · 异常诊断' },
+  { id: 's2', shortLabel: 'S2 · 全媒接力' },
+  { id: 's3', shortLabel: 'S3 · 湖心圆桌' },
+  { id: 's5', shortLabel: 'S5 · 伯乐护航' },
+  { id: 's6', shortLabel: 'S6 · 合规熔断' },
+  { id: 's7', shortLabel: 'S7 · 月度推演' },
+];

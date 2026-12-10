@@ -62,6 +62,7 @@ const LINK_COLORS: Record<LinkStyle, string> = {
 };
 
 const viewport = ref<HTMLDivElement>();
+const ambientCanvas = ref<HTMLCanvasElement>();
 const spotlightCanvas = ref<HTMLCanvasElement>();
 const tracesCanvas = ref<HTMLCanvasElement>();
 const hoveredId = ref<AgentId | null>(null);
@@ -305,30 +306,30 @@ function drawTramCar(
   const hw = w / 2;
   const hh = h / 2;
 
-  // 1. 轻盈贴轨接地柔影（低透明度，不发黑）
+  // 1. 轻盈贴轨接地柔影（极淡阴影，完全不发黑）
   ctx.save();
-  ctx.fillStyle = isDusk ? 'rgba(15, 23, 42, 0.42)' : 'rgba(15, 23, 42, 0.22)';
-  ctx.shadowColor = 'rgba(15, 23, 42, 0.2)';
-  ctx.shadowBlur = 3.5;
+  ctx.fillStyle = isDusk ? 'rgba(15, 23, 42, 0.32)' : 'rgba(15, 23, 42, 0.16)';
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.14)';
+  ctx.shadowBlur = 3;
   ctx.beginPath();
-  ctx.roundRect(-hw + 0.8, -hh + 2.6, w, h, 3.5);
+  ctx.roundRect(-hw + 0.8, -hh + 2.4, w, h, 3.5);
   ctx.fill();
   ctx.restore();
 
-  // 2. 车厢间暗红/银灰细窄铰接件（去掉大片黑色）
+  // 2. 车厢间鲜红/银白细窄铰接件（零黑色）
   if (role !== 'tail') {
-    ctx.fillStyle = '#991b1b';
-    ctx.fillRect(-hw - 3.2, -hh + 2.2, 3.8, h - 4.4);
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(-hw - 2.0, -hh + 2.6, 1.0, h - 5.2);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(-hw - 3.0, -hh + 2.2, 3.6, h - 4.4);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(-hw - 1.8, -hh + 2.6, 1.0, h - 5.2);
   }
 
   // 3. 高饱和明艳华为鲜红车身（全红主色调，顶部明红高光 + 底部正红收边）
   const bodyGrad = ctx.createLinearGradient(0, -hh, 0, hh);
-  bodyGrad.addColorStop(0, highlight ? '#ff424c' : '#ff2e38');
-  bodyGrad.addColorStop(0.35, '#f00014');
-  bodyGrad.addColorStop(0.82, '#dc0012');
-  bodyGrad.addColorStop(1, '#b9000f');
+  bodyGrad.addColorStop(0, highlight ? '#ff4752' : '#ff333e');
+  bodyGrad.addColorStop(0.38, '#f50014');
+  bodyGrad.addColorStop(0.84, '#e00012');
+  bodyGrad.addColorStop(1, '#c20010');
   ctx.fillStyle = bodyGrad;
   const radii: [number, number, number, number] =
     role === 'head' ? [2, 6.2, 6.2, 2] : role === 'tail' ? [6.2, 2, 2, 6.2] : [1.8, 1.8, 1.8, 1.8];
@@ -337,51 +338,42 @@ function drawTramCar(
   ctx.fill();
 
   // 极细正红轮廓压边
-  ctx.strokeStyle = 'rgba(153, 27, 27, 0.55)';
-  ctx.lineWidth = 0.65;
+  ctx.strokeStyle = 'rgba(185, 28, 28, 0.45)';
+  ctx.lineWidth = 0.6;
   ctx.stroke();
 
-  // 4. 纤细通透玻璃窗带（改用浅蓝灰透明玻璃，不再发黑）
+  // 4. 通透银白全景玻璃窗带（彻底告别黑色，白天银白清亮、黄昏暖黄灯光）
   const winX = role === 'tail' ? -hw + 3.4 : -hw + 1.4;
   const winW = role === 'head' || role === 'tail' ? w - 4.8 : w - 2.8;
-  ctx.fillStyle = isDusk ? 'rgba(51, 65, 85, 0.72)' : 'rgba(51, 85, 128, 0.62)';
+  ctx.fillStyle = isDusk ? 'rgba(254, 240, 138, 0.92)' : 'rgba(240, 249, 255, 0.92)';
   ctx.beginPath();
   ctx.roundRect(winX, -hh + 4.8, winW, 3.0, 1.1);
   ctx.fill();
 
-  // 车窗高光/灯光：白天透出清亮天空反光，黄昏透出暖黄灯光
-  if (isDusk) {
-    ctx.fillStyle = '#fef08a';
-    for (let sx = winX + 1.1; sx < winX + winW - 2.8; sx += 5.2) {
-      ctx.fillRect(sx, -hh + 5.2, 3.8, 2.1);
-    }
-  } else {
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
-    for (let sx = winX + 1.2; sx < winX + winW - 2.6; sx += 5.4) {
-      ctx.fillRect(sx, -hh + 5.2, 3.4, 1.8);
-    }
+  // 车窗细窗柱分隔（淡红细分隔，保留现代有轨电车窗格感）
+  ctx.fillStyle = 'rgba(220, 38, 38, 0.68)';
+  for (let sx = winX + 4.8; sx < winX + winW - 2.2; sx += 5.2) {
+    ctx.fillRect(sx, -hh + 4.8, 0.9, 3.0);
   }
 
   // 5. 鲜红车顶高光脊 + 极细珍珠银饰条（保持整车通透鲜红）
-  ctx.fillStyle = 'rgba(255, 196, 198, 0.62)';
+  ctx.fillStyle = 'rgba(255, 214, 216, 0.68)';
   ctx.fillRect(-hw + 2.4, -hh + 1.2, w - 4.8, 1.2);
   if (role === 'mid1' || role === 'mid2') {
-    ctx.fillStyle = 'rgba(241, 245, 249, 0.78)';
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.86)';
     ctx.beginPath();
-    ctx.roundRect(-4.8, -hh + 1.6, 9.6, 1.8, 0.9);
+    ctx.roundRect(-4.8, -hh + 1.6, 9.6, 1.7, 0.85);
     ctx.fill();
   }
 
-  // 6. 车头清透蓝灰挡风玻璃 + 双 LED 车灯；车尾鲜红尾灯
+  // 6. 车头清亮银白前挡风玻璃 + 双 LED 车灯；车尾亮红尾灯
   if (role === 'head') {
-    ctx.fillStyle = isDusk ? 'rgba(71, 85, 105, 0.78)' : 'rgba(71, 118, 168, 0.72)';
+    ctx.fillStyle = isDusk ? 'rgba(254, 249, 195, 0.88)' : 'rgba(224, 242, 254, 0.92)';
     ctx.beginPath();
-    ctx.roundRect(hw - 3.9, -hh + 2.0, 2.7, h - 4.2, [1, 3, 3, 1]);
+    ctx.roundRect(hw - 3.8, -hh + 2.0, 2.5, h - 4.2, [1, 3, 3, 1]);
     ctx.fill();
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.65)';
-    ctx.fillRect(hw - 3.2, -hh + 2.6, 1.1, h - 5.4);
     // 车头双白 LED 灯珠
-    ctx.fillStyle = '#fef9c3';
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(hw - 1.2, -hh + 2.2, 1.2, 1.7);
     ctx.fillRect(hw - 1.2, hh - 4.0, 1.2, 1.7);
     if (isDusk || highlight) {
@@ -398,11 +390,11 @@ function drawTramCar(
       ctx.fill();
     }
   } else if (role === 'tail') {
-    ctx.fillStyle = 'rgba(71, 118, 168, 0.62)';
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.82)';
     ctx.beginPath();
-    ctx.roundRect(-hw + 1.2, -hh + 2.2, 2.2, h - 4.4, [2.6, 1, 1, 2.6]);
+    ctx.roundRect(-hw + 1.2, -hh + 2.2, 2.0, h - 4.4, [2.6, 1, 1, 2.6]);
     ctx.fill();
-    ctx.fillStyle = '#ff6b6b';
+    ctx.fillStyle = '#ff8080';
     ctx.fillRect(-hw + 0.1, -hh + 2.4, 1.1, 1.6);
     ctx.fillRect(-hw + 0.1, hh - 4.2, 1.1, 1.6);
   }
@@ -441,6 +433,240 @@ function drawLoopTram(ctx: CanvasRenderingContext2D, headDist: number, isDusk: b
     const ca = angleAlong(SMOOTH_TRAM_LOOP, d);
     drawTramCar(ctx, cx, cy, ca, isDusk, highlight, car.role);
   }
+}
+
+/** 湖面波光坐标池（主湖、北湖、VIP 岛水道、B 区水镇运河） */
+const WATER_GLINTS: ReadonlyArray<{ x: number; y: number; len: number; phase: number; speed: number }> = [
+  // 中央练秋湖
+  { x: 430, y: 475, len: 22, phase: 0.2, speed: 0.9 },
+  { x: 495, y: 525, len: 26, phase: 1.4, speed: 1.1 },
+  { x: 560, y: 465, len: 24, phase: 2.3, speed: 0.85 },
+  { x: 615, y: 540, len: 28, phase: 0.8, speed: 1.0 },
+  { x: 690, y: 495, len: 24, phase: 3.1, speed: 0.95 },
+  { x: 750, y: 440, len: 26, phase: 4.0, speed: 1.05 },
+  { x: 810, y: 515, len: 22, phase: 1.9, speed: 0.88 },
+  { x: 855, y: 420, len: 24, phase: 5.1, speed: 1.12 },
+  { x: 720, y: 565, len: 20, phase: 2.7, speed: 0.92 },
+  // 拱桥北湖
+  { x: 935, y: 235, len: 20, phase: 0.5, speed: 0.9 },
+  { x: 1005, y: 268, len: 24, phase: 2.1, speed: 1.05 },
+  { x: 1055, y: 215, len: 18, phase: 3.8, speed: 0.95 },
+  { x: 960, y: 295, len: 20, phase: 4.6, speed: 0.86 },
+  // VIP 岛南侧水道
+  { x: 945, y: 635, len: 18, phase: 1.2, speed: 1.0 },
+  { x: 1020, y: 668, len: 20, phase: 3.4, speed: 0.92 },
+  // B 区水镇运河
+  { x: 1255, y: 740, len: 20, phase: 0.9, speed: 1.1 },
+  { x: 1345, y: 785, len: 22, phase: 2.6, speed: 0.95 },
+  { x: 1430, y: 825, len: 20, phase: 4.3, speed: 1.02 },
+  { x: 1505, y: 858, len: 18, phase: 5.4, speed: 0.88 },
+];
+
+/** 绘制 2.5D 湖面波光、轻舟帆船与 E 区森林瀑布流动水雾 */
+function drawAmbientWater(now: number) {
+  const canvas = ambientCanvas.value;
+  const ctx = canvas?.getContext('2d');
+  if (!canvas || !ctx) return;
+  const ratio = canvas.width / WORLD.width;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, WORLD.width, WORLD.height);
+
+  const isDusk = props.theme === 'dusk';
+  const t = reducedMotion ? 0 : now * 0.001;
+
+  // 1. 湖水微澜与日光/晚霞波光
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const g of WATER_GLINTS) {
+    const wave = Math.sin(t * g.speed + g.phase);
+    const alpha = 0.14 + 0.22 * (0.5 + 0.5 * wave);
+    const dx = Math.cos(t * 0.45 + g.phase) * 7;
+    const dy = Math.sin(t * 0.35 + g.phase) * 1.6;
+    ctx.strokeStyle = isDusk
+      ? `rgba(254, 240, 138, ${(alpha * 0.95).toFixed(3)})`
+      : `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(g.x + dx - g.len / 2, g.y + dy);
+    ctx.quadraticCurveTo(g.x + dx, g.y + dy - 1.5, g.x + dx + g.len / 2, g.y + dy);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 2. 湖中轻舟帆船（3 艘湖面帆船 + 1 艘 B 区水镇乌篷游船）
+  const drawSailboat = (cx: number, cy: number, rx: number, ry: number, omega: number, phase: number, scale: number) => {
+    const theta = t * omega + phase;
+    const x = cx + Math.cos(theta) * rx;
+    const y = cy + Math.sin(theta) * ry;
+    const vx = -Math.sin(theta) * rx * omega;
+    const vy = Math.cos(theta) * ry * omega;
+    const heading = Math.atan2(vy, vx);
+    const dir = vx >= 0 ? 1 : -1;
+    const bob = Math.sin(t * 2.4 + phase) * 1.1;
+
+    ctx.save();
+    // 尾迹 V 形水波
+    ctx.save();
+    ctx.translate(x, y + 3 * scale);
+    ctx.rotate(heading);
+    for (let i = 1; i <= 3; i++) {
+      const dist = i * 8.5 * scale;
+      const spread = (3.5 + i * 3.2) * scale;
+      ctx.strokeStyle = isDusk
+        ? `rgba(254, 240, 138, ${(0.28 - i * 0.07).toFixed(3)})`
+        : `rgba(255, 255, 255, ${(0.42 - i * 0.1).toFixed(3)})`;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(-dist, -spread);
+      ctx.quadraticCurveTo(-dist + 3, 0, -dist, spread);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 船体与水中倒影
+    ctx.translate(x, y + bob);
+    ctx.scale(dir * scale, scale);
+
+    // 水面倒影
+    ctx.fillStyle = isDusk ? 'rgba(15, 23, 42, 0.28)' : 'rgba(14, 116, 144, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(0, 4.5, 11, 2.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 木质流线船身
+    ctx.fillStyle = '#92400e';
+    ctx.beginPath();
+    ctx.moveTo(-10, 1);
+    ctx.quadraticCurveTo(0, 5.5, 11, 0.5);
+    ctx.lineTo(8, -1.5);
+    ctx.lineTo(-8, -1.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(-7.5, -1.2, 15, 1.2);
+
+    // 桅杆与双白帆
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, -1.5);
+    ctx.lineTo(0, -17);
+    ctx.stroke();
+
+    // 主帆
+    ctx.fillStyle = isDusk ? '#fef3c7' : '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0.8, -16);
+    ctx.quadraticCurveTo(9, -9, 8.5, -2.5);
+    ctx.lineTo(0.8, -2.5);
+    ctx.closePath();
+    ctx.fill();
+    // 副帆
+    ctx.fillStyle = isDusk ? '#fed7aa' : '#e0f2fe';
+    ctx.beginPath();
+    ctx.moveTo(-0.8, -13.5);
+    ctx.quadraticCurveTo(-6.5, -8, -6.2, -2.5);
+    ctx.lineTo(-0.8, -2.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+
+  // 主湖双帆船 + 北湖帆船
+  drawSailboat(675, 488, 128, 44, 0.11, 0.3, 1.0);
+  drawSailboat(488, 502, 68, 28, -0.09, 2.2, 0.85);
+  drawSailboat(1002, 248, 52, 22, 0.13, 4.1, 0.78);
+
+  // B 区水镇河道乌篷游船（往返悠游）
+  {
+    const u = 0.5 + 0.5 * Math.sin(t * 0.14 + 0.6);
+    const bx = 1265 + u * 235;
+    const by = 735 + u * 118;
+    const dir = Math.cos(t * 0.14 + 0.6) >= 0 ? 1 : -1;
+    ctx.save();
+    ctx.translate(bx, by + Math.sin(t * 2.2) * 0.8);
+    ctx.rotate(Math.atan2(118, 235));
+    // 水波涟漪
+    ctx.strokeStyle = isDusk ? 'rgba(254, 240, 138, 0.34)' : 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(-dir * 8, 2, 10, 3.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // 船身与乌篷顶
+    ctx.fillStyle = '#78350f';
+    ctx.beginPath();
+    ctx.roundRect(-11, -3, 22, 6, 3);
+    ctx.fill();
+    ctx.fillStyle = isDusk ? '#fbbf24' : '#334155';
+    ctx.beginPath();
+    ctx.roundRect(-5, -4, 10, 5.5, 2.5);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 3. E 区森林小镇瀑布流动水帘与潭底水雾涟漪（位置 x: 1356..1404, y: 166..228）
+  ctx.save();
+  const streams = [
+    { x: 1363, w: 3.2, speed: 44, phase: 0.0 },
+    { x: 1370, w: 4.0, speed: 52, phase: 0.35 },
+    { x: 1378, w: 4.4, speed: 48, phase: 0.7 },
+    { x: 1386, w: 3.8, speed: 56, phase: 0.18 },
+    { x: 1394, w: 3.0, speed: 46, phase: 0.52 },
+  ];
+  // 瀑布竖向流动白练
+  for (const s of streams) {
+    const topY = 166;
+    const botY = 224;
+    const span = botY - topY;
+    for (let k = 0; k < 3; k++) {
+      const p = ((t * (s.speed / span) + s.phase + k / 3) % 1);
+      const y1 = topY + p * span;
+      const segLen = 14 + p * 8;
+      const y2 = Math.min(botY, y1 + segLen);
+      const alpha = (1 - Math.abs(p - 0.5) * 1.4) * (isDusk ? 0.58 : 0.78);
+      ctx.strokeStyle = isDusk
+        ? `rgba(224, 242, 254, ${Math.max(0.15, alpha).toFixed(3)})`
+        : `rgba(255, 255, 255, ${Math.max(0.2, alpha).toFixed(3)})`;
+      ctx.lineWidth = s.w;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(s.x, y1);
+      ctx.lineTo(s.x - 1.5 * p, y2);
+      ctx.stroke();
+    }
+  }
+  // 潭底飞溅水雾（呼吸膨胀的白色泡沫云）
+  for (let m = 0; m < 4; m++) {
+    const mp = (t * 0.85 + m * 0.25) % 1;
+    const mx = 1366 + m * 10 + Math.sin(t * 2 + m) * 2.5;
+    const my = 224 - mp * 7;
+    const mr = 5 + mp * 11;
+    const ma = (1 - mp) * (isDusk ? 0.34 : 0.52);
+    const grad = ctx.createRadialGradient(mx, my, 1, mx, my, mr);
+    grad.addColorStop(0, `rgba(255, 255, 255, ${ma.toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(mx, my, mr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 潭面扩散涟漪圈
+  for (let r = 0; r < 2; r++) {
+    const rp = (t * 0.55 + r * 0.5) % 1;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${((1 - rp) * 0.45).toFixed(3)})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(1376, 228, 12 + rp * 26, 4 + rp * 8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // 北侧广场圆形喷泉微光水花（cx: 1078, cy: 124）
+  const fp = (t * 1.4) % 1;
+  ctx.strokeStyle = `rgba(255, 255, 255, ${((1 - fp) * 0.65).toFixed(3)})`;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(1078, 124, 3 + fp * 9, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawSpotlight(now: number) {
@@ -643,6 +869,7 @@ function tick(now: number) {
     const pos = positions[props.selected]!;
     centerOn([pos.x, pos.y], 1.65);
   }
+  drawAmbientWater(now);
   drawSpotlight(now);
   drawTraces(now);
 }
@@ -664,7 +891,10 @@ watch(
 
 watch(
   () => props.snapshot,
-  snapshot => applySnapshot(snapshot, props.animate),
+  (snapshot, previous) => {
+    const sameScenario = !previous || snapshot.scenarioId === previous.scenarioId;
+    applySnapshot(snapshot, props.animate && sameScenario);
+  },
 );
 
 watch(
@@ -677,6 +907,10 @@ watch(
 let resizeObserver: ResizeObserver | null = null;
 
 onMounted(() => {
+  if (ambientCanvas.value) {
+    ambientCanvas.value.width = WORLD.width;
+    ambientCanvas.value.height = WORLD.height;
+  }
   if (spotlightCanvas.value) {
     spotlightCanvas.value.width = WORLD.width;
     spotlightCanvas.value.height = WORLD.height;
@@ -826,6 +1060,7 @@ const SHORT_ZONE_LABELS: Record<string, string> = {
         :class="{ active: theme === 'dusk' }"
         draggable="false"
       />
+      <canvas ref="ambientCanvas" class="campus-ambient" data-testid="campus-ambient" />
       <canvas
         ref="spotlightCanvas"
         class="campus-spotlight"
@@ -976,6 +1211,14 @@ const SHORT_ZONE_LABELS: Record<string, string> = {
   transition: opacity 0.65s ease;
 }
 .campus-bg-dusk.active { opacity: 1; }
+.campus-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 .campus-spotlight {
   position: absolute;
   inset: 0;

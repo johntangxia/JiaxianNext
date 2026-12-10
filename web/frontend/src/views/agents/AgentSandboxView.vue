@@ -12,7 +12,7 @@ import {
   type ScenarioId,
 } from '../../agents/protocol';
 import { advanceRun, canAdvance, currentSnapshot, decideRun, downstreamOf, startRun, type SandboxRun } from '../../agents/sandboxEngine';
-import { SCENARIOS, windowLabel } from '../../agents/scenarios';
+import { SCENARIOS, SCENARIO_TABS, windowLabel } from '../../agents/scenarios';
 import { formatNumber, formatPct, loadSandboxDataset, rankChannels, selectS1Cast, type SandboxDataset } from '../../agents/sandboxData';
 import AgentBadge from './AgentBadge.vue';
 import CampusMap from './CampusMap.vue';
@@ -21,9 +21,14 @@ import XiaoJiaAvatar from '../../components/assistant/XiaoJiaAvatar.vue';
 const route = useRoute();
 const router = useRouter();
 
+function parseScenarioId(raw: unknown): ScenarioId {
+  const s = String(raw ?? '');
+  return s in SCENARIOS ? (s as ScenarioId) : 's4';
+}
+
 const data = shallowRef<SandboxDataset | null>(null);
 const loadError = ref('');
-const scenarioId = ref<ScenarioId>(route.query.scenario === 's1' ? 's1' : 's4');
+const scenarioId = ref<ScenarioId>(parseScenarioId(route.query.scenario));
 const scenario = computed(() => SCENARIOS[scenarioId.value]);
 
 let run: SandboxRun | null = null;
@@ -217,7 +222,7 @@ function openEvent(id: string) {
 watch(
   () => route.query.scenario,
   value => {
-    const id: ScenarioId = value === 's1' ? 's1' : 's4';
+    const id = parseScenarioId(value);
     if (id !== scenarioId.value && data.value) {
       scenarioId.value = id;
       newRun();
@@ -274,14 +279,57 @@ const metrics = computed(() => {
   const s = snapshot.value;
   const d = data.value;
   if (!s || !d) return [];
+  const engagedCount = Object.values(s.agents).filter(a => a.engaged && a.id !== XIAOJIA_ID).length;
+  const approvalText = s.pending ? '1' : s.decision === 'approved' ? '已批准' : s.decision === 'rejected' ? '已驳回' : '0';
+  const approvalTone = s.pending ? 'warn' : '';
+
   if (scenarioId.value === 's1') {
     const { alert, riser } = selectS1Cast(d);
-    const engaged = Object.values(s.agents).filter(a => a.engaged && a.id !== XIAOJIA_ID).length;
     return [
       { label: `告警 · ${alert.name}`, value: formatPct(d.channels[alert.id]!.viewChangePct), tone: 'down' },
       { label: `承接 · ${riser.name}`, value: formatPct(d.channels[riser.id]!.viewChangePct), tone: 'up' },
-      { label: '参与子 Agent', value: `${engaged}`, tone: '' },
-      { label: '待审批', value: s.pending ? '1' : s.decision === 'approved' ? '已批准' : s.decision === 'rejected' ? '已驳回' : '0', tone: s.pending ? 'warn' : '' },
+      { label: '参与子 Agent', value: `${engagedCount}`, tone: '' },
+      { label: '待审批', value: approvalText, tone: approvalTone },
+    ];
+  }
+  if (scenarioId.value === 's2') {
+    return [
+      { label: '源头 · 计算', value: formatPct(d.channels.compute?.viewChangePct ?? 0), tone: 'up' },
+      { label: '全站真实内容', value: `${d.totals.realStories} 篇`, tone: '' },
+      { label: '接力子 Agent', value: `${engagedCount}`, tone: '' },
+      { label: '待审批', value: approvalText, tone: approvalTone },
+    ];
+  }
+  if (scenarioId.value === 's3') {
+    return [
+      { label: '圆桌席位', value: `${engagedCount}/5`, tone: '' },
+      { label: '智驾 · 窗口浏览', value: formatNumber(d.channels.automotive?.late.views ?? 0), tone: '' },
+      { label: 'AI研发 · 浏览', value: formatNumber(d.channels['ai-rd']?.late.views ?? 0), tone: '' },
+      { label: '待审批', value: approvalText, tone: approvalTone },
+    ];
+  }
+  if (scenarioId.value === 's5') {
+    return [
+      { label: '举荐 · 交付服务', value: formatNumber(d.channels.delivery?.late.views ?? 0), tone: '' },
+      { label: 'AI学习资源库', value: `${d.aiLearning.resources} 项`, tone: 'up' },
+      { label: '护航子 Agent', value: `${engagedCount}`, tone: '' },
+      { label: '待审批', value: approvalText, tone: approvalTone },
+    ];
+  }
+  if (scenarioId.value === 's6') {
+    return [
+      { label: '护航 · 半导体', value: formatNumber(d.channels.semiconductor?.late.views ?? 0), tone: '' },
+      { label: '风控状态', value: s.decision === 'approved' ? '安全放行' : s.pending ? '待拍板' : '熔断核查', tone: s.pending ? 'warn' : '' },
+      { label: '联审子 Agent', value: `${engagedCount}`, tone: '' },
+      { label: '待审批', value: approvalText, tone: approvalTone },
+    ];
+  }
+  if (scenarioId.value === 's7') {
+    return [
+      { label: '全站累计 PV', value: formatNumber(d.totals.pv), tone: 'up' },
+      { label: '全站累计 UV', value: formatNumber(d.totals.uv), tone: '' },
+      { label: '复盘街区代表', value: `${engagedCount}/5`, tone: '' },
+      { label: '待审批', value: approvalText, tone: approvalTone },
     ];
   }
   const reported = new Set(s.timeline.filter(e => e.kind === 'report').map(e => e.from)).size;
@@ -365,8 +413,16 @@ function kindTone(event: AgentEvent): string {
         <h1>{{ scenario.title }}</h1>
         <p>{{ scenario.intro }}</p>
         <div class="sb-switch" role="tablist" aria-label="演示场景">
-          <button type="button" role="tab" :aria-selected="scenarioId === 's4'" :class="{ active: scenarioId === 's4' }" data-testid="sb-scenario-s4" @click="switchScenario('s4')">S4 · 晨间全频道简报</button>
-          <button type="button" role="tab" :aria-selected="scenarioId === 's1'" :class="{ active: scenarioId === 's1' }" data-testid="sb-scenario-s1" @click="switchScenario('s1')">S1 · 跨频道流量异常联合诊断</button>
+          <button
+            v-for="item in SCENARIO_TABS"
+            :key="item.id"
+            type="button"
+            role="tab"
+            :aria-selected="scenarioId === item.id"
+            :class="{ active: scenarioId === item.id }"
+            :data-testid="`sb-scenario-${item.id}`"
+            @click="switchScenario(item.id)"
+          >{{ item.shortLabel }}</button>
         </div>
       </div>
       <div class="sb-metrics">

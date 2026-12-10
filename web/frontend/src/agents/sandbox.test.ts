@@ -4,7 +4,17 @@ import { BUILDINGS, STATIONS, TRAM_LOOP, buildRoute, buildTransitPlan, everyBuil
 import { CHANNEL_AGENTS, DISTRICTS, XIAOJIA_ID, agentName } from './roster';
 import { advanceRun, canAdvance, currentSnapshot, decideRun, downstreamOf, startRun } from './sandboxEngine';
 import { selectS1Cast, type SandboxDataset } from './sandboxData';
-import { S1_DIAGNOSIS, S4_BRIEFING, buildS1Action } from './scenarios';
+import {
+  S1_DIAGNOSIS,
+  S2_MEDIA_RELAY,
+  S3_LAKE_ROUNDTABLE,
+  S4_BRIEFING,
+  S5_TALENT_ESCORT,
+  S6_COMPLIANCE_GUARDRAIL,
+  S7_MONTHLY_SIMULATION,
+  SCENARIOS,
+  buildS1Action,
+} from './scenarios';
 
 const data = rawDataset as unknown as SandboxDataset;
 
@@ -116,4 +126,46 @@ describe('S4 晨间全频道简报', () => {
     // 回放：每一拍都有快照
     expect(run.history.length).toBe(run.beats.length + 1);
   });
+});
+
+describe('扩展 5 大多智能体协同场景（S2 / S3 / S5 / S6 / S7）', () => {
+  const extraScenarios = [
+    S2_MEDIA_RELAY,
+    S3_LAKE_ROUNDTABLE,
+    S5_TALENT_ESCORT,
+    S6_COMPLIANCE_GUARDRAIL,
+    S7_MONTHLY_SIMULATION,
+  ];
+
+  it('SCENARIOS 共注册 7 个完整场景', () => {
+    expect(Object.keys(SCENARIOS).sort()).toEqual(['s1', 's2', 's3', 's4', 's5', 's6', 's7']);
+  });
+
+  for (const sc of extraScenarios) {
+    it(`${sc.id.toUpperCase()}（${sc.title}）正常推进到人工审批，子 Agent 互询抄送小稼，批准与驳回均可闭环`, () => {
+      const run = startRun(sc, data);
+      runToEnd(run);
+      const pendingSnap = currentSnapshot(run);
+      expect(pendingSnap.pending?.type).toBe('createGrowthTask');
+      expect(pendingSnap.done).toBe(false);
+      expect(pendingSnap.outputs.length).toBeGreaterThanOrEqual(1);
+      const consults = pendingSnap.timeline.filter(e => e.kind === 'consult');
+      expect(consults.length).toBeGreaterThanOrEqual(1);
+      for (const event of consults) expect(event.cc).toEqual([XIAOJIA_ID]);
+
+      decideRun(run, { decision: 'approved', resultNote: '已审批执行。' });
+      runToEnd(run);
+      const doneSnap = currentSnapshot(run);
+      expect(doneSnap.done).toBe(true);
+      expect(doneSnap.decision).toBe('approved');
+      expect(doneSnap.timeline.some(e => e.kind === 'ack')).toBe(true);
+
+      const rejRun = startRun(sc, data);
+      runToEnd(rejRun);
+      decideRun(rejRun, { decision: 'rejected', resultNote: '暂缓。' });
+      runToEnd(rejRun);
+      expect(currentSnapshot(rejRun).decision).toBe('rejected');
+      expect(currentSnapshot(rejRun).done).toBe(true);
+    });
+  }
 });

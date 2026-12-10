@@ -158,7 +158,7 @@ export interface SandboxSnapshot {
   done: boolean;
 }
 
-export type ScenarioId = 's1' | 's4';
+export type ScenarioId = 's4' | 's1' | 's2' | 's3' | 's5' | 's6' | 's7';
 
 export interface ScenarioStage {
   id: string;
