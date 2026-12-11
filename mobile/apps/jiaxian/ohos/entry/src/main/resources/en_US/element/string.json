@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Jiaxian Community 4-Device Collaborative Client"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Jiaxian Community Main Entry"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "稼先社区"
+    },
+    {
+      "name": "reason_keep_background",
+      "value": "Keep multi-agent real-time collaboration and neural speech active during live sessions"
+    }
+  ]
+}

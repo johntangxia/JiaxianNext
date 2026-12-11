@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "稼先社区四端协同移动客户端"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "稼先社区主入口"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "稼先社区"
+    },
+    {
+      "name": "reason_keep_background",
+      "value": "用于多智能体协同演练期间保持实时消息连接与神经语音播报"
+    }
+  ]
+}

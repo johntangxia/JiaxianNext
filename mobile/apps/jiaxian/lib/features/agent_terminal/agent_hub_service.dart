@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../core/app_platform.dart';
 import 'agent_catalog.dart';
 import 'agent_notifications.dart';
 import 'agent_permission_models.dart';
@@ -140,15 +141,20 @@ class DeviceHubState {
     required this.androidChecked,
     required this.iphoneAcked,
     required this.androidAcked,
+    this.harmonyAcked = false,
     required this.macOnline,
     required this.iphoneOnline,
     required this.androidOnline,
+    this.harmonyOnline = false,
     required this.iphoneAgentId,
     required this.androidAgentId,
+    this.harmonyAgentId = 'terminal',
     required this.iphonePartnerName,
     required this.androidPartnerName,
+    this.harmonyPartnerName = '',
     required this.iphonePartnerMode,
     required this.androidPartnerMode,
+    this.harmonyPartnerMode = 'human',
     required this.decision,
     required this.prompts,
     required this.messages,
@@ -165,15 +171,20 @@ class DeviceHubState {
   final bool androidChecked;
   final bool iphoneAcked;
   final bool androidAcked;
+  final bool harmonyAcked;
   final bool macOnline;
   final bool iphoneOnline;
   final bool androidOnline;
+  final bool harmonyOnline;
   final String iphoneAgentId;
   final String androidAgentId;
+  final String harmonyAgentId;
   final String iphonePartnerName;
   final String androidPartnerName;
+  final String harmonyPartnerName;
   final String iphonePartnerMode;
   final String androidPartnerMode;
+  final String harmonyPartnerMode;
   final String? decision;
   final Map<String, DevicePrompt> prompts;
   final List<DeviceHubMessage> messages;
@@ -183,6 +194,7 @@ class DeviceHubState {
     final mac = devices['mac'] as Map<String, dynamic>? ?? const {};
     final ip = devices['iphone'] as Map<String, dynamic>? ?? const {};
     final an = devices['android'] as Map<String, dynamic>? ?? const {};
+    final hm = devices['harmony'] as Map<String, dynamic>? ?? const {};
     final msgs = (j['messages'] as List<dynamic>? ?? const [])
         .map((e) => DeviceHubMessage.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -208,15 +220,20 @@ class DeviceHubState {
       androidChecked: j['androidChecked'] == true,
       iphoneAcked: j['iphoneAcked'] == true,
       androidAcked: j['androidAcked'] == true,
+      harmonyAcked: j['harmonyAcked'] == true,
       macOnline: mac['online'] == true,
       iphoneOnline: ip['online'] == true,
       androidOnline: an['online'] == true,
+      harmonyOnline: hm['online'] == true,
       iphoneAgentId: ip['agentId'] as String? ?? 'semiconductor',
       androidAgentId: an['agentId'] as String? ?? 'compute',
+      harmonyAgentId: hm['agentId'] as String? ?? 'terminal',
       iphonePartnerName: ip['partnerName'] as String? ?? '',
       androidPartnerName: an['partnerName'] as String? ?? '',
+      harmonyPartnerName: hm['partnerName'] as String? ?? '',
       iphonePartnerMode: ip['partnerMode'] as String? ?? 'human',
       androidPartnerMode: an['partnerMode'] as String? ?? 'human',
+      harmonyPartnerMode: hm['partnerMode'] as String? ?? 'human',
       decision: j['decision'] as String?,
       prompts: parsedPrompts,
       messages: msgs,
@@ -231,11 +248,9 @@ class AgentHubController extends ChangeNotifier {
   static final AgentHubController instance = AgentHubController._();
 
   String macHost = '192.168.100.104';
-  String role = !kIsWeb && Platform.isIOS ? 'iphone' : 'android';
-  String agentId = !kIsWeb && Platform.isIOS ? 'semiconductor' : 'compute';
-  String accountId = !kIsWeb && Platform.isIOS
-      ? 'acc_lead_semiconductor'
-      : 'acc_lead_compute';
+  String role = AppPlatform.defaultDeviceRole;
+  String agentId = AppPlatform.defaultAgentId;
+  String accountId = AppPlatform.defaultAccountId;
   String authToken = '';
   int permissionsVersion = 1;
   int a2aVersion = 0;
@@ -312,12 +327,20 @@ class AgentHubController extends ChangeNotifier {
 
   static PermissionManifest _initialDefaultManifest() {
     if (_isHubWidgetTest) return PermissionManifest.adminDefault();
-    if (!kIsWeb && Platform.isIOS) {
+    if (AppPlatform.isIOS) {
       return PermissionManifest.channelLeadDefault(
         channelId: 'semiconductor',
         channelName: '半导体',
         mascotTitle: '晶圆小白熊',
         displayName: '陈明轩',
+      );
+    }
+    if (AppPlatform.isHarmonyOS) {
+      return PermissionManifest.channelLeadDefault(
+        channelId: 'terminal',
+        channelName: '终端',
+        mascotTitle: '三折叠小熊猫',
+        displayName: '叶明瑶',
       );
     }
     return PermissionManifest.channelLeadDefault(
@@ -423,7 +446,11 @@ class AgentHubController extends ChangeNotifier {
 
   AgentChannelSpec get mySpec => channelSpecOf(agentId);
   AgentChannelStat? get myStat => stats[agentId];
-  String get peerAgentId => role == 'iphone' ? (room?.androidAgentId ?? 'compute') : (room?.iphoneAgentId ?? 'semiconductor');
+  String get peerAgentId {
+    if (role == 'iphone') return room?.androidAgentId ?? 'compute';
+    if (role == 'harmony') return room?.iphoneAgentId ?? 'semiconductor';
+    return room?.iphoneAgentId ?? 'semiconductor';
+  }
   DeviceScenarioMeta? get activeScenario {
     final r = room;
     if (r == null || r.scenarios.isEmpty) return null;
@@ -434,9 +461,15 @@ class AgentHubController extends ChangeNotifier {
   }
 
   String get myPartnerName {
-    final raw = role == 'iphone' ? (room?.iphonePartnerName ?? '') : (room?.androidPartnerName ?? '');
+    final raw = role == 'iphone'
+        ? (room?.iphonePartnerName ?? '')
+        : role == 'harmony'
+            ? (room?.harmonyPartnerName ?? '')
+            : (room?.androidPartnerName ?? '');
     if (raw.isNotEmpty) return raw;
-    return role == 'iphone' ? '陈明轩' : '周毅';
+    if (role == 'iphone') return '陈明轩';
+    if (role == 'harmony') return '叶明瑶';
+    return '周毅';
   }
 
   /// 去掉括号头衔后的纯姓名（优先读取已鉴权账号姓名，不再硬编码）。
@@ -455,7 +488,11 @@ class AgentHubController extends ChangeNotifier {
 
   bool get hasPendingCollab => _manifest.canCollabInbox && myPrompt.buttons.isNotEmpty;
 
-  String get myPartnerMode => role == 'iphone' ? (room?.iphonePartnerMode ?? 'human') : (room?.androidPartnerMode ?? 'human');
+  String get myPartnerMode => role == 'iphone'
+      ? (room?.iphonePartnerMode ?? 'human')
+      : role == 'harmony'
+          ? (room?.harmonyPartnerMode ?? 'human')
+          : (room?.androidPartnerMode ?? 'human');
   String get partnerRoleLabel => (room?.partnerRole ?? 'ops') == 'expert' ? '🎓 专家' : '👤 运营';
 
   DevicePrompt get myPrompt {
@@ -1162,7 +1199,9 @@ class AgentHubController extends ChangeNotifier {
 
   Future<void> updateConnection({required String host, String? newRole, String? newAgentId}) async {
     macHost = host.trim();
-    if (newRole != null && (newRole == 'iphone' || newRole == 'android')) role = newRole;
+    if (newRole != null && (newRole == 'iphone' || newRole == 'android' || newRole == 'harmony')) {
+      role = newRole;
+    }
     if (newAgentId != null && newAgentId.isNotEmpty) agentId = newAgentId;
     await _persistPrefs();
     notifyListeners();
@@ -1251,7 +1290,7 @@ class AgentHubController extends ChangeNotifier {
       return 'iOS 本地网络权限未开启：请打开 iPhone「设置 → 稼先社区 → 本地网络」开关，并确认与 Mac 连同一 Wi-Fi';
     }
     if (s.contains('TimeoutException')) {
-      return '连接 $macHost:5192 超时：请确认 iPhone 与 Mac 在同一 Wi-Fi（非蜂窝/访客网）';
+      return '连接 $macHost:5192 超时：请确认本机与 Mac 在同一 Wi-Fi（非蜂窝/访客网）';
     }
     if (s.contains('Connection refused')) {
       return 'Mac 协同中枢（$macHost:5192）未响应，请确认中枢已启动';
@@ -1445,7 +1484,11 @@ class AgentHubController extends ChangeNotifier {
       unawaited(fetchPendingApprovals(notifyNew: _hitlBaselineLoaded));
     }
     // 账号会话与演练席位解耦：仅当具备 sandbox.demo_seat 且开启跟随开关时，才同步席位 agentId
-    final syncedAgent = role == 'iphone' ? next.iphoneAgentId : next.androidAgentId;
+    final syncedAgent = role == 'iphone'
+        ? next.iphoneAgentId
+        : role == 'harmony'
+            ? next.harmonyAgentId
+            : next.androidAgentId;
     if (effectiveDemoSeatFollow && syncedAgent.isNotEmpty && syncedAgent != agentId) {
       agentId = syncedAgent;
       unawaited(_persistPrefs());

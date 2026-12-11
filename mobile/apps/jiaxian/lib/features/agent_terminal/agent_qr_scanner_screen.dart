@@ -90,7 +90,7 @@ class _AgentQrScannerScreenState extends State<AgentQrScannerScreen> {
               .timeout(const Duration(milliseconds: 360));
           if (res.statusCode == 200) {
             final data = jsonDecode(res.body) as Map<String, dynamic>;
-            if (data['engine'] == 'multi-device-hub') {
+            if (data['ok'] == true || data['engine'] == 'multi-device-hub') {
               foundHost = (data['lanIp'] as String?) ?? ip;
             }
           }

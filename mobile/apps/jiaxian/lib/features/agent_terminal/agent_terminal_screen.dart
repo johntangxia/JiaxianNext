@@ -498,6 +498,9 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
               ),
             ),
             _presenceChip('💻 Mac 小稼', room?.macOnline ?? false),
+            _presenceChip('🍎 iPhone', room?.iphoneOnline ?? false),
+            _presenceChip('🤖 Android', room?.androidOnline ?? false),
+            _presenceChip('🌸 HarmonyOS', room?.harmonyOnline ?? false),
             FilterChip(
               label: const Text('🛡️ 后台值守', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
               selected: _hub.keepAliveEnabled,
@@ -533,7 +536,7 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '三端实时消息流（${room?.messages.length ?? 0}）',
+                '四端实时消息流（${room?.messages.length ?? 0}）',
                 style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF475569)),
               ),
               const SizedBox(height: 8),
@@ -703,5 +706,10 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
     );
   }
 
-  String _devLabel(String d) => d == 'mac' ? '💻 Mac' : d == 'iphone' ? '🍎 iPhone' : '🤖 Android';
+  String _devLabel(String d) {
+    if (d == 'mac') return '💻 Mac';
+    if (d == 'iphone') return '🍎 iPhone';
+    if (d == 'harmony') return '🌸 HarmonyOS';
+    return '🤖 Android';
+  }
 }

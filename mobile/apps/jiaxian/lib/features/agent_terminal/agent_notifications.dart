@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/app_platform.dart';
 import 'agent_permission_models.dart';
 
 const String kPrefMacHost = 'agent_terminal_mac_host';
@@ -266,34 +267,39 @@ class AgentNotificationService {
       macOS: darwinInit,
     );
 
-    await _plugin.initialize(
-      settings,
-      onDidReceiveNotificationResponse: (response) async {
-        if (response.actionId != null && response.actionId!.isNotEmpty) {
-          await handleActionResponse(response);
-        } else {
-          Map<String, dynamic>? payload;
-          if (response.payload != null && response.payload!.isNotEmpty) {
-            try {
-              payload = jsonDecode(response.payload!) as Map<String, dynamic>;
-            } catch (_) {}
-          }
-          if (payload?['kind'] == 'hitl_l3' && onOpenHitlApproval != null) {
-            onOpenHitlApproval!.call();
+    try {
+      await _plugin.initialize(
+        settings,
+        onDidReceiveNotificationResponse: (response) async {
+          if (response.actionId != null && response.actionId!.isNotEmpty) {
+            await handleActionResponse(response);
           } else {
-            onOpenTerminal?.call();
+            Map<String, dynamic>? payload;
+            if (response.payload != null && response.payload!.isNotEmpty) {
+              try {
+                payload = jsonDecode(response.payload!) as Map<String, dynamic>;
+              } catch (_) {}
+            }
+            if (payload?['kind'] == 'hitl_l3' && onOpenHitlApproval != null) {
+              onOpenHitlApproval!.call();
+            } else {
+              onOpenTerminal?.call();
+            }
           }
-        }
-      },
-      onDidReceiveBackgroundNotificationResponse: onBackgroundAgentNotification,
-    );
+        },
+        onDidReceiveBackgroundNotificationResponse: onBackgroundAgentNotification,
+      );
 
-    if (Platform.isAndroid) {
-      final androidPlugin = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-      await androidPlugin?.requestNotificationsPermission();
-    } else if (Platform.isIOS) {
-      final iosPlugin = _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
-      await iosPlugin?.requestPermissions(alert: true, badge: true, sound: true);
+      if (Platform.isAndroid) {
+        final androidPlugin = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+        await androidPlugin?.requestNotificationsPermission();
+      } else if (Platform.isIOS) {
+        final iosPlugin = _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
+        await iosPlugin?.requestPermissions(alert: true, badge: true, sound: true);
+      }
+    } catch (_) {
+      // HarmonyOS 阶段 1 或未注册通知插件时安全降级，绝不阻塞主流程
+      if (!AppPlatform.isHarmonyOS) rethrow;
     }
   }
 
@@ -323,7 +329,7 @@ class AgentNotificationService {
     }
     // 始终只信任本地 prefs 中保存的 macHost，不信任 payload 传入的外部主机
     final macHost = prefs.getString(kPrefMacHost) ?? '192.168.100.104';
-    final role = prefs.getString(kPrefDeviceRole) ?? (Platform.isIOS ? 'iphone' : 'android');
+    final role = prefs.getString(kPrefDeviceRole) ?? AppPlatform.defaultDeviceRole;
 
     Map<String, dynamic>? payload;
     if (response.payload != null && response.payload!.isNotEmpty) {
@@ -461,12 +467,17 @@ class AgentNotificationService {
       categoryIdentifier: categoryId,
     );
 
-    await _plugin.show(
-      id,
-      title,
-      body,
-      NotificationDetails(android: androidDetails, iOS: darwinDetails, macOS: darwinDetails),
-      payload: payload == null ? null : jsonEncode(payload),
-    );
+    try {
+      await _plugin.show(
+        id,
+        title,
+        body,
+        NotificationDetails(android: androidDetails, iOS: darwinDetails, macOS: darwinDetails),
+        payload: payload == null ? null : jsonEncode(payload),
+      );
+    } catch (_) {
+      // HarmonyOS 阶段 1 通知插件未就绪时优雅降级
+      if (!AppPlatform.isHarmonyOS) rethrow;
+    }
   }
 }
