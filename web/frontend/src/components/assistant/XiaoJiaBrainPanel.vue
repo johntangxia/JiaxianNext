@@ -2,11 +2,13 @@
 import { computed, ref, watch } from 'vue';
 import { useXiaoJia } from '../../assistant/useXiaoJia';
 import { useAgentPermissions } from '../../agents/useAgentPermissions';
+import { hitlStatusLabel, useSecurityCenter } from '../../agents/useSecurityCenter';
 import type { LlmProviderId, XiaoJiaAction, XiaoJiaBrainTab, XiaoJiaPetMode } from '../../assistant/types';
 import XiaoJiaAvatar from './XiaoJiaAvatar.vue';
 
 const xj = useXiaoJia();
 const perms = useAgentPermissions();
+const sec = useSecurityCenter();
 const { state, avatarPresets, providerPresets, currentAvatar, currentProvider, pendingApprovalCount } = xj;
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -46,9 +48,13 @@ function sourceTagLabel(src?: string): string {
   return '默认';
 }
 
+const totalPendingApprovals = computed(
+  () => pendingApprovalCount.value + (sec.canAudit.value ? sec.pendingHitlCount.value : 0),
+);
+
 const brainTabs = computed<Array<{ id: XiaoJiaBrainTab; label: string; badge?: number }>>(() => [
   { id: 'soul', label: '形象与大脑' },
-  { id: 'approvals', label: '审批', badge: pendingApprovalCount.value || undefined },
+  { id: 'approvals', label: '审批', badge: totalPendingApprovals.value || undefined },
   { id: 'schedule', label: '定时' },
   { id: 'artifacts', label: '产物库', badge: state.artifacts.length || undefined },
   { id: 'trace', label: '轨迹' },
@@ -375,7 +381,32 @@ async function copyArtifact(id: string, text: string) {
 
     <!-- Tab 2: Human-in-the-Loop Approvals -->
     <div v-else-if="state.brainTab === 'approvals'" class="xj-brain-scroll">
-      <div v-if="state.approvals.length === 0" class="xj-empty-card xj-card">
+      <template v-if="sec.canAudit.value && sec.approvals.value.length > 0">
+        <section
+          v-for="ap in sec.approvals.value"
+          :key="`hub-${ap.id}`"
+          class="xj-card xj-approval-item"
+          data-testid="brain-hub-hitl-item"
+        >
+          <div class="xj-section-head">
+            <strong>🛡 {{ ap.action }}</strong>
+            <span class="xj-status-pill" :class="`is-${ap.status}`">
+              {{ hitlStatusLabel(ap.status) }}
+            </span>
+          </div>
+          <p class="xj-muted">{{ ap.scope }} · 发起：{{ ap.requesterName }}（{{ ap.requesterActorType }}）</p>
+          <p v-if="ap.payloadSummary" class="xj-muted">{{ ap.payloadSummary }}</p>
+          <div v-if="ap.status === 'pending'" class="xj-approval-actions">
+            <button type="button" class="xj-primary-btn" :disabled="!sec.canOperate.value" @click="sec.decideApproval(ap.id, 'approved')">同意执行</button>
+            <button type="button" class="xj-soft-btn" :disabled="!sec.canOperate.value" @click="sec.decideApproval(ap.id, 'rejected')">暂不执行</button>
+          </div>
+        </section>
+      </template>
+
+      <div
+        v-if="state.approvals.length === 0 && !(sec.canAudit.value && sec.approvals.value.length > 0)"
+        class="xj-empty-card xj-card"
+      >
         <strong>暂无待审批操作</strong>
         <p class="xj-muted">当小稼需要帮你写入社区草稿箱、创建增长任务或确认告警时，都会在这里和对话中弹出审批卡片。</p>
       </div>

@@ -86,6 +86,7 @@ export interface MultiDeviceRoomState {
   seq: number;
   permissionsVersion?: number;
   a2aVersion?: number;
+  securityVersion?: number;
   lanIp: string;
   scenarioId: string;
   scenarioGroup: ScenarioGroup;
@@ -106,15 +107,32 @@ export interface MultiDeviceRoomState {
 }
 
 const a2aVersionListeners = new Set<(ver: number) => void>();
+const securityVersionListeners = new Set<(ver: number) => void>();
 
 export function registerA2AVersionListener(cb: (ver: number) => void): () => void {
   a2aVersionListeners.add(cb);
   return () => a2aVersionListeners.delete(cb);
 }
 
+export function registerSecurityVersionListener(cb: (ver: number) => void): () => void {
+  securityVersionListeners.add(cb);
+  return () => securityVersionListeners.delete(cb);
+}
+
 function notifyA2AVersion(ver?: number): void {
   if (typeof ver !== 'number') return;
   for (const fn of a2aVersionListeners) {
+    try {
+      fn(ver);
+    } catch {
+      // isolate listener errors
+    }
+  }
+}
+
+function notifySecurityVersion(ver?: number): void {
+  if (typeof ver !== 'number') return;
+  for (const fn of securityVersionListeners) {
     try {
       fn(ver);
     } catch {
@@ -137,6 +155,7 @@ export async function postDeviceAction(payload: Record<string, unknown>): Promis
     const next = (await res.json()) as MultiDeviceRoomState;
     onHubPermissionsVersion(next.permissionsVersion);
     notifyA2AVersion(next.a2aVersion);
+    notifySecurityVersion(next.securityVersion);
     return next;
   } catch {
     return null;
@@ -160,6 +179,7 @@ export function subscribeDeviceHub(
       onConnection?.(true);
       onHubPermissionsVersion(parsed.permissionsVersion);
       notifyA2AVersion(parsed.a2aVersion);
+      notifySecurityVersion(parsed.securityVersion);
       onState(parsed);
     } catch {
       // 忽略心跳或格式异常

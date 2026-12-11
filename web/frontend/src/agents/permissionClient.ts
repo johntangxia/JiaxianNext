@@ -557,3 +557,242 @@ export async function sendA2ARouteApi(payload: {
     3500,
   );
 }
+
+// ---------------------------------------------------------------------------
+// Phase 4: 安全审计中心、跨端 L3_CONFIRM HITL 队列与零污染演练探针
+// ---------------------------------------------------------------------------
+
+export interface SecurityBoundary {
+  id: 'b1' | 'b2' | 'b3' | string;
+  title: string;
+  desc: string;
+  riskTier: string;
+  enabled: boolean;
+  locked: boolean;
+}
+
+export type HitlApprovalStatus = 'pending' | 'approved' | 'consumed' | 'rejected';
+
+export interface HitlApprovalRecord {
+  id: string;
+  action: string;
+  scope: string;
+  capability: string;
+  actionType: string;
+  payloadHash?: string;
+  requesterAccountId: string;
+  requesterName: string;
+  requesterActorType: 'human' | 'agent';
+  payloadSummary: string;
+  status: HitlApprovalStatus;
+  createdAt: string;
+  expiresAt: number;
+  decidedBy?: string | null;
+  decidedByName?: string | null;
+  decidedAt?: string | null;
+  consumedAt?: string | null;
+  seed?: boolean;
+}
+
+export interface SecurityAuditEntry {
+  id: string;
+  time: string;
+  createdAt: string;
+  category: string;
+  severity: 'info' | 'warning' | 'critical' | string;
+  actorAccountId: string;
+  actorName: string;
+  actorType: 'human' | 'agent';
+  action: string;
+  target: string;
+  result: string;
+  reason: string;
+  detail: string;
+}
+
+export interface SecurityOverviewResponse {
+  securityVersion: number;
+  twinActive: boolean;
+  boundaries: SecurityBoundary[];
+  approvals: HitlApprovalRecord[];
+  auditLogs: SecurityAuditEntry[];
+  summary: {
+    pendingApprovals: number;
+    consumedApprovals: number;
+    l4BlockedCount: number;
+    a2aBlockedCount: number;
+    totalAuditLogs: number;
+  };
+}
+
+export async function fetchSecurityOverviewApi(): Promise<{
+  ok: boolean;
+  status: number;
+  data: SecurityOverviewResponse | null;
+}> {
+  return fetchJsonWithTimeout<SecurityOverviewResponse>(
+    '/device-hub/api/security/overview',
+    { method: 'GET', headers: getAuthHeaders() },
+    3500,
+  );
+}
+
+export async function fetchSecurityAuditLogsApi(params: {
+  category?: string;
+  severity?: string;
+  limit?: number;
+} = {}): Promise<{
+  ok: boolean;
+  status: number;
+  data: { securityVersion: number; total: number; items: SecurityAuditEntry[] } | null;
+}> {
+  const qs = new URLSearchParams();
+  if (params.category && params.category !== 'all') qs.set('category', params.category);
+  if (params.severity && params.severity !== 'all') qs.set('severity', params.severity);
+  if (params.limit) qs.set('limit', String(params.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return fetchJsonWithTimeout(
+    `/device-hub/api/security/audit-logs${suffix}`,
+    { method: 'GET', headers: getAuthHeaders() },
+    3500,
+  );
+}
+
+export async function createHitlApprovalApi(payload: {
+  capability: CapabilityId;
+  actionType: string;
+  action: string;
+  payloadSummary?: string;
+  rawPayload?: Record<string, unknown>;
+}): Promise<{
+  ok: boolean;
+  status: number;
+  data: { approval?: HitlApprovalRecord; securityVersion?: number; error?: string; reason?: string } | null;
+}> {
+  return fetchJsonWithTimeout(
+    '/device-hub/api/security/approvals',
+    {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+    3500,
+  );
+}
+
+export async function decideHitlApprovalApi(
+  approvalId: string,
+  decision: 'approved' | 'rejected',
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: { approval?: HitlApprovalRecord; securityVersion?: number; error?: string; reason?: string } | null;
+}> {
+  return fetchJsonWithTimeout(
+    `/device-hub/api/security/approvals/${encodeURIComponent(approvalId)}/decide`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ decision }),
+    },
+    3500,
+  );
+}
+
+export async function consumeHitlApprovalApi(
+  approvalId: string,
+  payload: {
+    capability: CapabilityId;
+    actionType: string;
+    action?: string;
+    payloadSummary?: string;
+    rawPayload?: Record<string, unknown>;
+  },
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: { approval?: HitlApprovalRecord; securityVersion?: number; error?: string; reason?: string } | null;
+}> {
+  return fetchJsonWithTimeout(
+    `/device-hub/api/security/approvals/${encodeURIComponent(approvalId)}/consume`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+    3500,
+  );
+}
+
+export async function updateSecurityPolicyApi(payload: {
+  twinActive?: boolean;
+  boundaryId?: string;
+  enabled?: boolean;
+}): Promise<{
+  ok: boolean;
+  status: number;
+  data: { securityVersion?: number; twinActive?: boolean; boundaries?: SecurityBoundary[]; error?: string; reason?: string } | null;
+}> {
+  return fetchJsonWithTimeout(
+    '/device-hub/api/security/policy',
+    {
+      method: 'PUT',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+    3500,
+  );
+}
+
+/**
+ * 只降不升签发临时 Agent 令牌（仅用于安全中心攻防自检探针）。
+ * 严禁调用 setStoredAuthToken，彻底避免污染当前人类管理员的 sessionStorage 令牌。
+ */
+export async function issueAgentTokenApi(contextId?: string): Promise<{
+  ok: boolean;
+  status: number;
+  token: string | null;
+  actorType?: string;
+}> {
+  const res = await fetchJsonWithTimeout<{ token?: string; actorType?: string }>(
+    '/device-hub/auth/agent-token',
+    {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(contextId ? { contextId } : {}),
+    },
+    3000,
+  );
+  return {
+    ok: res.ok && Boolean(res.data?.token),
+    status: res.status,
+    token: res.ok && res.data?.token ? res.data.token : null,
+    actorType: res.data?.actorType,
+  };
+}
+
+/**
+ * 使用指定临时内存令牌发送探针请求，绝不读写 memoryToken / sessionStorage / getAuthHeaders。
+ */
+export async function probeWithEphemeralTokenApi<T = Record<string, unknown>>(
+  path: string,
+  method: 'GET' | 'POST' | 'PUT',
+  ephemeralToken: string,
+  body?: Record<string, unknown>,
+): Promise<{ ok: boolean; status: number; data: T | null }> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${ephemeralToken}`,
+  };
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  return fetchJsonWithTimeout<T>(
+    path,
+    {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    },
+    3500,
+  );
+}

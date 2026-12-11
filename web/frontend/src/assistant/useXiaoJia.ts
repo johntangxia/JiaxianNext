@@ -23,6 +23,9 @@ import {
 } from '../agents/useAgentPermissions';
 import {
   addScopedMemoryApi,
+  consumeHitlApprovalApi,
+  createHitlApprovalApi,
+  decideHitlApprovalApi,
   deleteScopedMemoryApi,
   fetchScopedMemoriesApi,
   getStoredAuthToken,
@@ -1338,6 +1341,70 @@ export function useXiaoJia() {
     const req = state.approvals.find((a) => a.id === approvalId);
     if (!req || req.status !== 'pending') return '该审批已处理';
 
+    // Phase 4 高危 :8081 写操作前置 Fail-Closed Hub HITL 网关（绝不落入底部演示兜底 catch）
+    if (req.type === 'createGrowthTask' || req.type === 'ackAlert') {
+      if (!canMutate('pdca.global.manage')) {
+        req.status = 'rejected';
+        req.resultNote =
+          req.type === 'createGrowthTask'
+            ? '权限不足或离线态（Fail-Closed）：禁止代建全站增长任务'
+            : '权限不足或离线态（Fail-Closed）：禁止确认全站运营预警';
+        logActivity('权限门禁拦截', `${req.title} → ${req.resultNote}`, 'fallback');
+        return req.resultNote;
+      }
+
+      const permsStore = useAgentPermissions();
+      const shouldUseHubGateway =
+        typeof window !== 'undefined' && Boolean(getStoredAuthToken()) && permsStore.hubOnline.value;
+      if (shouldUseHubGateway) {
+        const rawPayload: Record<string, unknown> = {
+          actionType: req.type,
+          title: req.title,
+          payload: req.payload,
+        };
+        const created = await createHitlApprovalApi({
+          capability: 'pdca.global.manage',
+          actionType: req.type,
+          action: req.title,
+          payloadSummary: req.targetSummary,
+          rawPayload,
+        });
+        if (!created.ok || !created.data?.approval?.id) {
+          req.resultNote = `安全网关入队失败（HTTP ${created.status}），已 Fail-Closed 中止调用后台写接口`;
+          logActivity('安全网关拦截', `${req.title} → ${req.resultNote}`, 'fallback');
+          return req.resultNote;
+        }
+        const hubApprovalId = created.data.approval.id;
+        // 非 L0 管理员（如经 capabilityOverrides 拥有 pdca.global.manage 但无 L0 审批权）：入队留待 L0 二次确认，绝不调用 :8081
+        if (!permsStore.manifest.value.dataScope.canViewAuditLog) {
+          req.resultNote = `已提交安全中心（单号 #${hubApprovalId}），等待 L0 管理员二次确认后执行`;
+          logActivity('已提交 L0 安全审批', `${req.title} → ${req.resultNote}`);
+          return req.resultNote;
+        }
+        const decided = await decideHitlApprovalApi(hubApprovalId, 'approved');
+        if (!decided.ok) {
+          req.resultNote =
+            decided.status === 403
+              ? `已提交安全中心（单号 #${hubApprovalId}），等待 L0 管理员二次确认`
+              : `安全网关审批失败（HTTP ${decided.status}），已 Fail-Closed 中止执行`;
+          logActivity('安全网关拦截', `${req.title} → ${req.resultNote}`, 'fallback');
+          return req.resultNote;
+        }
+        const consumed = await consumeHitlApprovalApi(hubApprovalId, {
+          capability: 'pdca.global.manage',
+          actionType: req.type,
+          action: req.title,
+          payloadSummary: req.targetSummary,
+          rawPayload,
+        });
+        if (!consumed.ok) {
+          req.resultNote = `一次性核销失败（HTTP ${consumed.status}：${consumed.data?.reason || 'error'}），已 Fail-Closed 中止调用后台写接口`;
+          logActivity('安全网关拦截', `${req.title} → ${req.resultNote}`, 'fallback');
+          return req.resultNote;
+        }
+      }
+    }
+
     let resultNote = '已执行完成';
     try {
       if (req.type === 'saveDraft') {
@@ -1360,12 +1427,6 @@ export function useXiaoJia() {
         });
         resultNote = '已真实写入稼先社区草稿箱（可前往「发布」页继续编辑）';
       } else if (req.type === 'createGrowthTask') {
-        if (!canMutate('pdca.global.manage')) {
-          req.status = 'rejected';
-          req.resultNote = '权限不足或离线态（Fail-Closed）：禁止代建全站增长任务';
-          logActivity('权限门禁拦截', `${req.title} → ${req.resultNote}`, 'fallback');
-          return req.resultNote;
-        }
         const p = req.payload as {
           title: string;
           alertId: number | null;
@@ -1396,12 +1457,6 @@ export function useXiaoJia() {
           ? `已真实写入运营后台增长任务，并同步确认预警 #${p.alertId}`
           : '已真实写入运营后台增长任务列表';
       } else if (req.type === 'ackAlert') {
-        if (!canMutate('pdca.global.manage')) {
-          req.status = 'rejected';
-          req.resultNote = '权限不足或离线态（Fail-Closed）：禁止确认全站运营预警';
-          logActivity('权限门禁拦截', `${req.title} → ${req.resultNote}`, 'fallback');
-          return req.resultNote;
-        }
         const alertId = Number(req.payload.alertId);
         if (alertId) {
           await updateAlertStatus(alertId, 'ACKED');
