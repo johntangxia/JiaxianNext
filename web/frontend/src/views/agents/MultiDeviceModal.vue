@@ -9,6 +9,7 @@ import {
   type DeviceRole,
   type MultiDeviceRoomState,
 } from '../../agents/multiDeviceClient';
+import { useAgentPermissions } from '../../agents/useAgentPermissions';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -25,6 +26,7 @@ const open = computed({
   get: () => props.modelValue,
   set: v => emit('update:modelValue', v),
 });
+const perms = useAgentPermissions();
 
 const room = ref<MultiDeviceRoomState | null>(null);
 const connected = ref(false);
@@ -202,8 +204,8 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
         <small>同一 Wi-Fi 下，用 iPhone 和华为 Mate XT Android 手机扫码即可 3 秒直连</small>
       </div>
 
-      <!-- 三大业务板块 × 13 套 1+1 场景一键切换 -->
-      <div v-if="scenarios.length" class="md-scenarios" data-testid="md-scenario-switcher">
+      <!-- 三大业务板块 × 13 套 1+1 场景一键切换（需 sandbox.dispatch 权限） -->
+      <div v-if="scenarios.length && perms.canDispatchSandbox.value" class="md-scenarios" data-testid="md-scenario-switcher">
         <div class="md-group-tabs">
           <button type="button" class="md-group-tab" :class="{ active: activeGroup === 'ops' }" @click="selectGroup('ops')">📡 运营协同（L1–L5 · Agent+运营）</button>
           <button type="button" class="md-group-tab" :class="{ active: activeGroup === 'strategy' }" @click="selectGroup('strategy')">🚀 AI 战略方案（A1–A4 · 4–7域专家）</button>
@@ -288,7 +290,7 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
           <p>{{ macPrompt.body }}</p>
         </div>
 
-        <div class="md-actions">
+        <div v-if="perms.canDispatchSandbox.value" class="md-actions">
           <button
             v-for="btn in macPrompt?.buttons ?? []"
             :key="btn.id"
@@ -317,6 +319,7 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
             @click="runAction({ action: 'reset' })"
           >🔄 重置当前场景</button>
         </div>
+        <p v-else class="md-sc-desc">当前账号为「{{ perms.manifest.value.roleTierLabel }}」，仅开放查看与本频道 1+1 响应，总控派单由社区管理员（小稼）执行。</p>
 
         <!-- 闭环结构化产物：《联合运营执行单》 / 《跨领域课题研讨纪要卡》 -->
         <div v-if="summaryCard" class="md-summary-card" data-testid="md-summary-card">

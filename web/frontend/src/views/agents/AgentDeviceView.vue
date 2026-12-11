@@ -22,6 +22,7 @@ import {
   type MultiDeviceRoomState,
 } from '../../agents/multiDeviceClient';
 import { SandboxVoiceEngine, voiceCastingOf } from '../../agents/voiceEngine';
+import { ensureSession } from '../../agents/useAgentPermissions';
 import AgentBadge from './AgentBadge.vue';
 
 const route = useRoute();
@@ -186,6 +187,7 @@ watch(
 );
 
 onMounted(async () => {
+  await ensureSession(role.value === 'android' ? 'acc_lead_compute' : 'acc_lead_semiconductor');
   try {
     dataset.value = await loadSandboxDataset();
   } catch {

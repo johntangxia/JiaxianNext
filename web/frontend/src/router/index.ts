@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from "vue-router";
 
 import { communityRoutes } from "../community/communityRoutes";
 import { inheritRun, supportsSimulationPage, validSimulationId } from "../simulation/runScope";
+import { canAccessPath, defaultLandingPath, ensureSession } from "../agents/useAgentPermissions";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -17,6 +18,7 @@ const router = createRouter({
     { path: "/agent-sandbox", name: "agent-sandbox", component: () => import("../views/agents/AgentSandboxView.vue"), meta: { title: "多智能体协同沙盘" } },
     { path: "/agent-device", name: "agent-device", component: () => import("../views/agents/AgentDeviceView.vue"), meta: { title: "频道子 Agent 移动终端", community: true } },
     { path: "/admin/security-center", name: "security-center", component: () => import("../views/community/SecurityCenterView.vue"), meta: { title: "L5 分身与安全审计" } },
+    { path: "/admin/agent-permissions", name: "agent-permissions", component: () => import("../views/admin/AgentPermissionsView.vue"), meta: { title: "账号与 Agent 权限" } },
     { path: "/visit-flow", name: "visit-flow", component: () => import("../views/VisitFlowView.vue"), meta: { title: "访问流向" } },
     { path: "/", name: "overview", component: () => import("../views/OverviewView.vue"), meta: { title: "总览看板" } },
     {
@@ -127,12 +129,18 @@ const router = createRouter({
 });
 
 
-router.beforeEach((to, from) => {
-  const inherited = inheritRun(to.path,to.query,from.query.runId);
+router.beforeEach(async (to, from) => {
+  const inherited = inheritRun(to.path, to.query, from.query.runId);
   if (inherited) return { path: to.path, query: inherited, hash: to.hash };
   if (validSimulationId(from.query.runId) && !supportsSimulationPage(to.path)
     && !to.meta.community && !to.path.startsWith("/operations/settings/") && !to.query.simulationExit) {
     return { path: to.path, query: { ...to.query, simulationExit: '1' }, hash: to.hash };
+  }
+  if (typeof window !== "undefined" && !to.meta.community) {
+    await ensureSession();
+    if (!canAccessPath(to.path)) {
+      return { path: defaultLandingPath() };
+    }
   }
 });
 

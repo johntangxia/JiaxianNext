@@ -14,6 +14,7 @@ import {
   fetchTasks,
   updateAlertStatus,
 } from '../api/growth';
+import { canMutate, hasCapability, onManifestChange } from '../agents/useAgentPermissions';
 import { loadSandboxDataset, type SandboxDataset } from '../agents/sandboxData';
 import { callXiaoJiaLlm, getProviderPreset } from './llmClient';
 import { OPS_QUICK_PROMPTS, buildOpsReply, describePageContext, detectOpsIntent } from './opsSkills';
@@ -190,7 +191,7 @@ function createDefaultAutomations(): XiaoJiaAutomation[] {
       id: 'auto_morning_brief',
       title: '工作日 08:30 社区早间简报',
       scheduleLabel: '工作日 08:30',
-      description: '自动扫描 28 个频道与热榜，生成 3 分钟行动简报推至动态流',
+      description: '自动扫描 26 个领域频道与热榜，生成 3 分钟行动简报推至动态流',
       prompt: '生成今日稼先社区 3 分钟早间简报，结合当前社区热门内容与我的关注频道',
       enabled: true,
       lastRunLabel: '今日 08:30',
@@ -244,10 +245,10 @@ function createInitialMessages(): XiaoJiaMessage[] {
     {
       id: 'msg_welcome',
       role: 'assistant',
-      thinkingSummary: '已同步 28 个社区频道与运营大盘实时状态 · 0.2s',
+      thinkingSummary: '已同步 26 个领域频道与社区实时状态 · 0.2s',
       engineLabel: '内置离线智能引擎',
       content:
-        '汪！我是你的稼先社区个人助理 **小稼**（柯基·小橘形态）。\n\n我已经为你挂载好 **社区 28 频道、收藏/草稿箱、运营分析大盘与增长任务系统**。你可以直接点下面的高频场景，或随时按 `⌘J` 喊我：',
+        '汪！我是你的稼先社区个人助理 **小稼**（柯基·小橘形态）。\n\n我已经为你挂载好 **社区 26 个领域频道、收藏/草稿箱与智能工作台**。你可以直接点下面的高频场景，或随时按 `⌘J` 喊我：',
       decisions: [
         {
           id: 'd_brief',
@@ -428,19 +429,21 @@ function logActivity(action: string, detail: string, status: XiaoJiaActivityLog[
 }
 
 let snapshotPromise: Promise<void> | null = null;
+let manifestListenerBound = false;
 
 async function syncLiveContext(force = false): Promise<void> {
   if (!force && state.snapshot.syncedAt !== '未同步') return;
   if (snapshotPromise) return snapshotPromise;
 
   snapshotPromise = (async () => {
+    const canReadGlobalOps = hasCapability('analytics.global.read');
     const [channelsRes, boardRes, feedRes, alertsRes, deptRes, tasksRes] = await Promise.allSettled([
       communityChannels(),
       communityTrendingBoard('all'),
       communityGet<{ items: CommunityPost[] }>('/feed', { channel: 'recommended' }),
-      fetchAlerts({ status: 'OPEN', limit: 6, offset: 0 }),
-      fetchDepartments(30),
-      fetchTasks(undefined, 10, 0),
+      canReadGlobalOps ? fetchAlerts({ status: 'OPEN', limit: 6, offset: 0 }) : Promise.resolve({ alerts: [] }),
+      canReadGlobalOps ? fetchDepartments(30) : Promise.resolve({ departments: [] }),
+      canReadGlobalOps ? fetchTasks(undefined, 10, 0) : Promise.resolve({ total: 0, tasks: [] }),
     ]);
 
     if (channelsRes.status === 'fulfilled' && Array.isArray(channelsRes.value)) {
@@ -471,7 +474,7 @@ async function syncLiveContext(force = false): Promise<void> {
     }
     if (posts.length > 0) state.snapshot.hotPosts = posts;
 
-    if (alertsRes.status === 'fulfilled' && Array.isArray(alertsRes.value?.alerts)) {
+    if (canReadGlobalOps && alertsRes.status === 'fulfilled' && Array.isArray(alertsRes.value?.alerts)) {
       state.snapshot.openAlerts = alertsRes.value.alerts.slice(0, 4).map((a) => ({
         id: a.id,
         title: `${a.entityName} · ${a.kind}`,
@@ -479,25 +482,33 @@ async function syncLiveContext(force = false): Promise<void> {
         entityType: a.entityType,
         entityId: a.entityId ?? 1,
       }));
+    } else if (!canReadGlobalOps) {
+      state.snapshot.openAlerts = [];
     }
 
-    if (deptRes.status === 'fulfilled' && Array.isArray(deptRes.value?.departments) && deptRes.value.departments.length > 0) {
+    if (canReadGlobalOps && deptRes.status === 'fulfilled' && Array.isArray(deptRes.value?.departments) && deptRes.value.departments.length > 0) {
       const sorted = [...deptRes.value.departments].sort(
         (a, b) => (a.current.penetration ?? 1) - (b.current.penetration ?? 1),
       );
       const lowest = sorted[0];
       const ratePct = lowest.current.penetration != null ? `${(lowest.current.penetration * 100).toFixed(1)}%` : '56.0%';
       state.snapshot.departmentsSummary = `共监测 ${deptRes.value.departments.length} 个部门，当前渗透率最低为「${lowest.dept}」（${ratePct}），建议优先干预`;
+    } else if (!canReadGlobalOps) {
+      state.snapshot.departmentsSummary = '已按当前账号权限隔离全站运营数据';
     }
 
-    if (tasksRes.status === 'fulfilled' && typeof tasksRes.value?.total === 'number') {
+    if (canReadGlobalOps && tasksRes.status === 'fulfilled' && typeof tasksRes.value?.total === 'number') {
       state.snapshot.taskCount = tasksRes.value.total;
+    } else if (!canReadGlobalOps) {
+      state.snapshot.taskCount = 0;
     }
 
     state.snapshot.syncedAt = nowTimeLabel();
     logActivity(
-      '同步双后端实时上下文',
-      `社区 ${state.snapshot.channelsCount} 频道 · 热点 ${state.snapshot.hotPosts.length} 篇 · 开放预警 ${state.snapshot.openAlerts.length} 条`,
+      '同步实时上下文',
+      canReadGlobalOps
+        ? `社区 ${state.snapshot.channelsCount} 频道 · 热点 ${state.snapshot.hotPosts.length} 篇 · 开放预警 ${state.snapshot.openAlerts.length} 条`
+        : `社区 ${state.snapshot.channelsCount} 频道 · 热点 ${state.snapshot.hotPosts.length} 篇（个人/本频道数据域）`,
     );
   })().finally(() => {
     snapshotPromise = null;
@@ -507,21 +518,26 @@ async function syncLiveContext(force = false): Promise<void> {
 }
 
 function buildSystemPrompt(): string {
+  const canReadGlobalOps = hasCapability('analytics.global.read');
   const hotLines = state.snapshot.hotPosts
     .slice(0, 4)
     .map((p, i) => `${i + 1}. [${p.channel}] ${p.title}（作者：${p.author}，互动 ${p.replies}）`)
     .join('\n');
-  const alertLines = state.snapshot.openAlerts
-    .slice(0, 3)
-    .map((a) => `- #${a.id} ${a.title} (${a.metric})`)
-    .join('\n');
+  const alertLines = canReadGlobalOps
+    ? state.snapshot.openAlerts
+        .slice(0, 3)
+        .map((a) => `- #${a.id} ${a.title} (${a.metric})`)
+        .join('\n')
+    : '';
 
   return [
     `你是稼先社区的个人助理「${state.soul.personaName}」（${state.soul.roleTitle}）。`,
     `风格：${state.soul.toneStyle}。`,
     `用户偏好记忆：\n${state.memories.map((m) => `- ${m}`).join('\n')}`,
     `当前社区热点：\n${hotLines || '（使用本地演示样本）'}`,
-    `当前运营开放预警：\n${alertLines || '无线频道自主分发率低于 58% 基准线'}`,
+    ...(canReadGlobalOps
+      ? [`当前运营开放预警：\n${alertLines || '无线频道自主分发率低于 58% 基准线'}`]
+      : ['权限数据域：仅限当前个人/归属频道公开内容，严禁推测或泄露全站运营告警。']),
     describePageContext(state.pageContext),
     '回答请直接用简洁中文 Markdown，结论先行，不要输出英文思维链。',
   ].join('\n\n');
@@ -589,6 +605,25 @@ function buildOfflineReply(prompt: string): XiaoJiaReplyDraft {
 
   // Scenario 4: Ops Dashboard Anomaly Diagnosis + 3 Dashed Decision Cards + Approval Card
   if (q.includes('运营') || q.includes('大盘') || q.includes('异常') || q.includes('预警') || q.includes('增长任务') || q.includes('无线')) {
+    if (!hasCapability('analytics.global.read') && !hasCapability('analytics.channel.read')) {
+      return {
+        thinkingSummary: '已按 PermissionManifest 校验数据域：当前账号无运营大盘读取权限',
+        content:
+          '当前账号为 **个人视角（未授予运营分析大盘权限）**，按 OBO 最小权限原则无法查询全站运营告警或起草后台增长任务。\n\n我可以继续帮你做 **今日社区干货早报、收藏夹多帖对比、或技术笔记润色成稿**。',
+        decisions: [
+          {
+            id: 'personal_d1',
+            label: '生成今日 3 分钟社区精选早报',
+            prompt: '生成今日稼先社区 3 分钟早间简报，结合当前社区热门内容与我的关注频道',
+          },
+          {
+            id: 'personal_d2',
+            label: '把我的技术笔记润色为社区草稿',
+            prompt: '帮我把这段零散笔记整理成一篇发到计算频道的专栏草稿：RoCE 网络 4MB 切片优化使 P99 尾延迟降低 38%',
+          },
+        ],
+      };
+    }
     const firstAlert = state.snapshot.openAlerts[0];
     const alertTitle = firstAlert ? firstAlert.title : '无线频道自主分发率跌至 56.0% (-4.8pt)';
     const taskTitle = firstAlert ? `专项提升：${firstAlert.title}` : '无线频道自主分发率回升专项（目标 60%）';
@@ -701,13 +736,14 @@ function buildOfflineReply(prompt: string): XiaoJiaReplyDraft {
           '3. **[终端] 三折叠多窗流转与 120Hz 液态光学动效架构** — 跨屏连续体验拆解',
         ].join('\n');
 
+  const canReadGlobalOps = hasCapability('analytics.global.read');
   const briefContent = [
     `### 今日稼先社区 3 分钟早报（${state.snapshot.channelsCount} 频道已巡检）`,
     '',
     topLines,
-    '',
-    `### 运营大盘速览`,
-    `${state.snapshot.departmentsSummary}`,
+    ...(canReadGlobalOps
+      ? ['', `### 运营大盘速览`, `${state.snapshot.departmentsSummary}`]
+      : []),
     '',
     `接下来想让我先处理哪一件？`,
   ].join('\n');
@@ -716,11 +752,15 @@ function buildOfflineReply(prompt: string): XiaoJiaReplyDraft {
     thinkingSummary: `已扫描 ${state.snapshot.channelsCount} 个社区频道与热榜数据 · 0.2s`,
     content: briefContent,
     decisions: [
-      {
-        id: 'br_1',
-        label: '立即诊断运营大盘异动频道',
-        prompt: '诊断当前运营大盘的核心异常频道，给出 3 个一键处置方案并起草增长任务',
-      },
+      ...(canReadGlobalOps
+        ? [
+            {
+              id: 'br_1',
+              label: '立即诊断运营大盘异动频道',
+              prompt: '诊断当前运营大盘的核心异常频道，给出 3 个一键处置方案并起草增长任务',
+            },
+          ]
+        : []),
       {
         id: 'br_2',
         label: '把热点与收藏做成横向对比表',
@@ -756,30 +796,34 @@ export function useXiaoJia() {
       status: 'connected',
       metricText: '人机协同保护中',
     },
-    {
-      id: 'conn_ops',
-      name: '运营分析大盘',
-      scope: '部门健康度 · 开放预警 · 留存',
-      status: 'connected',
-      metricText: `${state.snapshot.openAlerts.length || 2} 预警监测中`,
-    },
-    {
-      id: 'conn_growth',
-      name: '增长任务闭环',
-      scope: '任务列表 · 经审批创建与 ACK',
-      status: 'connected',
-      metricText: `${state.snapshot.taskCount} 项进行中`,
-    },
+    ...(hasCapability('analytics.global.read')
+      ? [
+          {
+            id: 'conn_ops',
+            name: '运营分析大盘',
+            scope: '部门健康度 · 开放预警 · 留存',
+            status: 'connected' as const,
+            metricText: `${state.snapshot.openAlerts.length || 2} 预警监测中`,
+          },
+          {
+            id: 'conn_growth',
+            name: '增长任务闭环',
+            scope: '任务列表 · 经审批创建与 ACK',
+            status: 'connected' as const,
+            metricText: `${state.snapshot.taskCount} 项进行中`,
+          },
+        ]
+      : []),
   ]);
 
   const peekBubbleText = computed(() => {
     if (pendingApprovalCount.value > 0) {
       return `有 ${pendingApprovalCount.value} 项待确认操作，点我审批~`;
     }
-    if (state.snapshot.openAlerts.length > 0) {
+    if (hasCapability('analytics.global.read') && state.snapshot.openAlerts.length > 0) {
       return `监测到 ${state.snapshot.openAlerts.length} 条运营预警，要看看吗？`;
     }
-    if (state.pageContext?.isOps) {
+    if (state.pageContext?.isOps && hasCapability('analytics.global.read')) {
       return `要我解读「${state.pageContext.title}」吗？`;
     }
     return '汪！今日 3 分钟稼先早报已备好~';
@@ -1052,6 +1096,12 @@ export function useXiaoJia() {
         });
         resultNote = '已真实写入稼先社区草稿箱（可前往「发布」页继续编辑）';
       } else if (req.type === 'createGrowthTask') {
+        if (!canMutate('pdca.global.manage')) {
+          req.status = 'rejected';
+          req.resultNote = '权限不足或离线态（Fail-Closed）：禁止代建全站增长任务';
+          logActivity('权限门禁拦截', `${req.title} → ${req.resultNote}`, 'fallback');
+          return req.resultNote;
+        }
         const p = req.payload as {
           title: string;
           alertId: number | null;
@@ -1082,6 +1132,12 @@ export function useXiaoJia() {
           ? `已真实写入运营后台增长任务，并同步确认预警 #${p.alertId}`
           : '已真实写入运营后台增长任务列表';
       } else if (req.type === 'ackAlert') {
+        if (!canMutate('pdca.global.manage')) {
+          req.status = 'rejected';
+          req.resultNote = '权限不足或离线态（Fail-Closed）：禁止确认全站运营预警';
+          logActivity('权限门禁拦截', `${req.title} → ${req.resultNote}`, 'fallback');
+          return req.resultNote;
+        }
         const alertId = Number(req.payload.alertId);
         if (alertId) {
           await updateAlertStatus(alertId, 'ACKED');
@@ -1120,6 +1176,38 @@ export function useXiaoJia() {
     return state.approvals.find((a) => a.id === id);
   }
 
+  function applyDataScopeToState() {
+    const canReadGlobal = hasCapability('analytics.global.read');
+    if (canReadGlobal) {
+      state.feed = createDefaultFeed();
+      state.skills = createDefaultSkills();
+      state.automations = createDefaultAutomations();
+      state.messages = createInitialMessages();
+    } else {
+      state.feed = createDefaultFeed().filter((f) => f.id !== 'feed_ops_alert');
+      state.skills = createDefaultSkills().filter((s) => s.id !== 'skill_ops' && s.id !== 'skill_kol');
+      state.automations = createDefaultAutomations().filter(
+        (a) => a.id !== 'auto_ops_patrol' && a.id !== 'auto_weekly_ops',
+      );
+      state.goals = state.goals.filter((g) => !g.title.includes('无线') && !g.title.includes('自主分发'));
+      state.snapshot.openAlerts = [];
+      state.snapshot.departmentsSummary = '已按当前账号权限隔离全站运营数据';
+      const welcome = createInitialMessages();
+      if (welcome[0]?.decisions) {
+        welcome[0].decisions = welcome[0].decisions.filter((d) => d.id !== 'd_ops');
+      }
+      state.messages = welcome;
+    }
+  }
+
+  if (!manifestListenerBound) {
+    manifestListenerBound = true;
+    onManifestChange(() => {
+      applyDataScopeToState();
+      state.snapshot.syncedAt = '未同步';
+    });
+  }
+
   function resetForTest() {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.removeItem(STORAGE_KEY);
@@ -1133,10 +1221,10 @@ export function useXiaoJia() {
     state.selectedModel = 'xiaojia-local-v1';
     state.apiKeys = {};
     state.memories = [...DEFAULT_MEMORIES];
-    state.messages = createInitialMessages();
     state.approvals = [];
     state.artifacts = createInitialArtifacts();
     state.pageContext = null;
+    applyDataScopeToState();
   }
 
   return {

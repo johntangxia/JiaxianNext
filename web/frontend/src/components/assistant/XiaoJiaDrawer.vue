@@ -10,9 +10,11 @@ import XiaoJiaTradeoffStudio from './XiaoJiaTradeoffStudio.vue';
 import XiaoJiaBackstageBriefing from './XiaoJiaBackstageBriefing.vue';
 import XiaoJiaPdcaPanel from './XiaoJiaPdcaPanel.vue';
 import { usePdcaHub } from '../../agents/usePdcaHub';
+import { useAgentPermissions } from '../../agents/useAgentPermissions';
 
 const xj = useXiaoJia();
 const pdca = usePdcaHub();
+const perms = useAgentPermissions();
 const { state, currentAvatar, currentProvider, pendingApprovalCount, connectors, isOpsPage, opsQuickPrompts } = xj;
 const route = useRoute();
 const router = useRouter();
@@ -32,19 +34,24 @@ function openLink(link: XiaoJiaLink) {
 const draftInput = ref('');
 const chatScrollRef = ref<HTMLElement | null>(null);
 
-const communityPresetPrompts = [
-  { label: '早间 3 分钟简报', prompt: '生成今日稼先社区 3 分钟早间简报，结合当前社区热门内容与我的关注频道' },
-  { label: '收藏多帖对比', prompt: '把我收藏夹和社区里关于万卡训练与 Agent 工作流的核心帖子做个横向对比表，并沉淀到产物库' },
-  { label: '笔记转专栏草稿', prompt: '帮我把这段零散笔记整理成一篇发到计算频道的专栏草稿：RoCE 网络 4MB 切片优化使 P99 尾延迟降低 38%' },
-  { label: '运营大盘异动诊断', prompt: '诊断当前运营大盘的核心异常频道，给出 3 个一键处置方案并起草增长任务' },
-];
-const presetPrompts = computed(() => (isOpsPage.value ? opsQuickPrompts.value : communityPresetPrompts));
+const communityPresetPrompts = computed(() => {
+  const base = [
+    { label: '早间 3 分钟简报', prompt: '生成今日稼先社区 3 分钟早间简报，结合当前社区热门内容与我的关注频道' },
+    { label: '收藏多帖对比', prompt: '把我收藏夹和社区里关于万卡训练与 Agent 工作流的核心帖子做个横向对比表，并沉淀到产物库' },
+    { label: '笔记转专栏草稿', prompt: '帮我把这段零散笔记整理成一篇发到计算频道的专栏草稿：RoCE 网络 4MB 切片优化使 P99 尾延迟降低 38%' },
+  ];
+  if (perms.canViewGlobalOps.value) {
+    base.push({ label: '运营大盘异动诊断', prompt: '诊断当前运营大盘的核心异常频道，给出 3 个一键处置方案并起草增长任务' });
+  }
+  return base;
+});
+const presetPrompts = computed(() => (isOpsPage.value && perms.canViewChannelOps.value ? opsQuickPrompts.value : communityPresetPrompts.value));
 
 const mainTabs = computed<Array<{ id: XiaoJiaTab; label: string; badge?: number }>>(() => {
   const base: Array<{ id: XiaoJiaTab; label: string; badge?: number }> = [
     { id: 'feed', label: '动态' },
     { id: 'chat', label: '对话' },
-    ...(isOpsPage.value ? [{ id: 'pdca' as XiaoJiaTab, label: '闭环', badge: pdca.totalAttention.value || undefined }] : []),
+    ...(isOpsPage.value && perms.canExecutePdca.value ? [{ id: 'pdca' as XiaoJiaTab, label: '闭环', badge: pdca.totalAttention.value || undefined }] : []),
     { id: 'skills', label: '技能' },
   ];
   if (!state.expanded) {

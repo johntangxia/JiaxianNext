@@ -6,6 +6,7 @@ import { agentName } from '../../agents/roster';
 import { loadSandboxDataset } from '../../agents/sandboxData';
 import { subscribeDeviceHub } from '../../agents/multiDeviceClient';
 import { useXiaoJia } from '../../assistant/useXiaoJia';
+import { useAgentPermissions } from '../../agents/useAgentPermissions';
 import {
   acceptPatrolSuggestion,
   actPdcaLoop,
@@ -25,6 +26,7 @@ import {
 } from '../../agents/pdcaClient';
 
 const router = useRouter();
+const perms = useAgentPermissions();
 const room = ref<PdcaRoomOverlay | null>(null);
 const connected = ref(false);
 const busyId = ref('');
@@ -42,30 +44,55 @@ function formatClock(ts: number | null | undefined): string {
 }
 
 async function onPatrolNow() {
+  if (!perms.canMutate('pdca.global.manage')) {
+    ElMessage.warning('当前账号无全站 PDCA 巡检权限或策略中枢离线（Fail-Closed）');
+    return;
+  }
   busyId.value = 'patrol';
   const res = await runPatrolNow();
-  if (res) room.value = res;
   busyId.value = '';
+  if (!res) {
+    ElMessage.warning('巡检未执行：权限不足或协同中枢未连接');
+    return;
+  }
+  room.value = res;
   ElMessage.success('小稼已完成全站指标巡检，已刷新今日待启动建议清单！');
 }
 
 async function onChangePatrolMode(mode: PatrolMode) {
+  if (!perms.canMutate('pdca.global.manage')) {
+    ElMessage.warning('当前账号无修改巡检频率权限');
+    return;
+  }
   const res = await updatePatrolMode(mode);
-  if (res) room.value = res;
+  if (!res) {
+    ElMessage.warning('更新失败：权限不足或协同中枢未连接');
+    return;
+  }
+  room.value = res;
   ElMessage.success('已更新小稼定时巡检频率');
 }
 
 async function onAcceptSuggestion(sug: PatrolSuggestion, autoDispatch: boolean) {
+  if (!perms.canMutate('pdca.global.manage')) {
+    ElMessage.warning('当前账号无启动全站 PDCA 权限');
+    return;
+  }
   busyId.value = sug.id;
   const res = await acceptPatrolSuggestion(sug.id, autoDispatch);
-  if (res) room.value = res;
   busyId.value = '';
+  if (!res) {
+    ElMessage.warning('操作被拒绝：权限不足或协同中枢未连接');
+    return;
+  }
+  room.value = res;
   ElMessage.success(
     autoDispatch ? `已批准「${sug.title}」并实时派单至双手机 1+1！` : `已将「${sug.title}」收入 Plan 草案`,
   );
 }
 
 async function onDismissSuggestion(sug: PatrolSuggestion) {
+  if (!perms.canMutate('pdca.global.manage')) return;
   busyId.value = sug.id;
   const res = await dismissPatrolSuggestion(sug.id);
   if (res) room.value = res;

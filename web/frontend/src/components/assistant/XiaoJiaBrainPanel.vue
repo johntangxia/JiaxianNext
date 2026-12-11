@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useXiaoJia } from '../../assistant/useXiaoJia';
+import { useAgentPermissions } from '../../agents/useAgentPermissions';
 import type { LlmProviderId, XiaoJiaAction, XiaoJiaBrainTab, XiaoJiaPetMode } from '../../assistant/types';
 import XiaoJiaAvatar from './XiaoJiaAvatar.vue';
 
 const xj = useXiaoJia();
+const perms = useAgentPermissions();
 const { state, avatarPresets, providerPresets, currentAvatar, currentProvider, pendingApprovalCount } = xj;
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -184,8 +186,8 @@ async function copyArtifact(id: string, text: string) {
           </div>
         </div>
 
-        <!-- 3x3 Frameless Transparent Animated Avatar Grid -->
-        <div class="xj-avatar-grid">
+        <!-- 3x3 Frameless Transparent Animated Avatar Grid (only for L0/L2 allowing skin picker) -->
+        <div v-if="perms.manifest.value.uiProfile.allowSkinPicker" class="xj-avatar-grid">
           <button
             v-for="preset in avatarPresets"
             :key="preset.id"

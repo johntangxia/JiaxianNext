@@ -4,6 +4,7 @@
  * 而是直接唤起右下角「小稼抽屉」并呈上当前上下文的 PDCA 提案卡。
  */
 import { usePdcaHub } from '../../agents/usePdcaHub';
+import { useAgentPermissions } from '../../agents/useAgentPermissions';
 import type { PdcaCreateInput } from '../../agents/pdcaClient';
 
 const props = withDefaults(
@@ -16,14 +17,17 @@ const props = withDefaults(
 );
 
 const pdca = usePdcaHub();
+const perms = useAgentPermissions();
 
 function summonXiaoJia() {
+  if (!perms.canManagePdca.value) return;
   pdca.openPdcaInXiaoJia('p', props.draft);
 }
 </script>
 
 <template>
   <button
+    v-if="perms.canManagePdca.value"
     type="button"
     class="pdca-trigger-btn"
     :class="`is-${size}`"

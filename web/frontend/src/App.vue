@@ -10,7 +10,9 @@ import LiquidGlassOptics from "./components/LiquidGlassOptics.vue";
 import XiaoJiaAvatar from "./components/assistant/XiaoJiaAvatar.vue";
 import XiaoJiaPeekButton from "./components/assistant/XiaoJiaPeekButton.vue";
 import XiaoJiaDrawer from "./components/assistant/XiaoJiaDrawer.vue";
+import AccountDemoSwitcher from "./components/AccountDemoSwitcher.vue";
 import { useXiaoJia } from "./assistant/useXiaoJia";
+import { useAgentPermissions } from "./agents/useAgentPermissions";
 import { createGuidanceController, guidanceKey } from "./guidance/context";
 import { loadCommunityViewer, viewer } from "./community/state";
 import { ApiError } from "./api/http";
@@ -27,18 +29,22 @@ const managementReturn = computed(() => typeof route.query.returnTo === "string"
 const guidance = createGuidanceController();
 provide(guidanceKey, guidance);
 const xiaoJia = useXiaoJia();
+const perms = useAgentPermissions();
 watch(() => route.path, () => guidance.routeChanged(), { flush: "sync" });
 const pageGuidance = computed(() => getPageGuidance(String(route.name ?? ""), guidance.state.tabRoute === route.name ? guidance.state.tab ?? undefined : undefined));
 
 const systemAllowed = computed(() => {
-  if (!route.path.startsWith('/admin/') || !viewer.value?.available) return true;
+  if (!route.path.startsWith('/admin/')) return true;
+  if (!perms.hasCapability('admin.permissions.manage')) return false;
+  if (!viewer.value?.available) return true;
   return viewer.value.canManageSystem && route.path !== '/admin/simulator';
 });
 const operationsAccess = ref<"loading" | "ready" | "login" | "denied" | "error">("loading");
 async function checkOperations() {
   try {
+    await perms.ensureSession();
     const member = await loadCommunityViewer();
-    operationsAccess.value = member.canOpenOperations ? "ready" : "denied";
+    operationsAccess.value = (member.canOpenOperations && perms.canAccessPath(route.path)) ? "ready" : "denied";
   } catch (error) {
     operationsAccess.value = error instanceof ApiError && error.status === 401 ? "login"
       : error instanceof ApiError && error.status === 403 ? "denied" : "error";
@@ -75,17 +81,18 @@ watch(() => route.meta.community, community => {
 
         <!-- Capsule 3: Live Health + Actions -->
         <div class="lg-capsule actions-capsule">
+          <AccountDemoSwitcher />
           <HealthBadge />
           <GuidanceButton v-if="pageGuidance" :id="pageGuidance" :label="String(route.meta.title ?? '看板')" page />
           <button
             type="button"
             class="xiaojia-header-pill ios-pressable"
             data-testid="ops-open-xiaojia"
-            title="打开个人助理小稼（快捷键 ⌘J）"
+            :title="`打开 ${perms.manifest.value.uiProfile.agentName}（快捷键 ⌘J）`"
             @click="xiaoJia.openWorkbench({ tab: 'feed' })"
           >
             <XiaoJiaAvatar :size="26" show-dot />
-            <span>小稼</span>
+            <span>{{ perms.manifest.value.uiProfile.agentName }}</span>
           </button>
           <RouterLink v-if="viewer?.available" to="/community" class="community-cta ios-pressable">
             <span>返回社区</span>

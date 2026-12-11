@@ -3,6 +3,8 @@
  * 通过 Vite 代理 `/device-hub/*` 连接本地 SSE 中枢，支持断线自动重连与离线安全降级。
  */
 import type { AgentId } from './roster';
+import { getAuthHeaders, getStoredAuthToken } from './permissionClient';
+import { ensureSession, onHubPermissionsVersion } from './useAgentPermissions';
 
 export type DeviceRole = 'mac' | 'iphone' | 'android';
 export type ScenarioGroup = 'ops' | 'strategy' | 'research';
@@ -82,6 +84,7 @@ export interface MultiDeviceMessage {
 
 export interface MultiDeviceRoomState {
   seq: number;
+  permissionsVersion?: number;
   lanIp: string;
   scenarioId: string;
   scenarioGroup: ScenarioGroup;
@@ -103,13 +106,18 @@ export interface MultiDeviceRoomState {
 
 export async function postDeviceAction(payload: Record<string, unknown>): Promise<MultiDeviceRoomState | null> {
   try {
+    if (!getStoredAuthToken()) {
+      await ensureSession();
+    }
     const res = await fetch('/device-hub/action', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) return null;
-    return (await res.json()) as MultiDeviceRoomState;
+    const next = (await res.json()) as MultiDeviceRoomState;
+    onHubPermissionsVersion(next.permissionsVersion);
+    return next;
   } catch {
     return null;
   }
@@ -130,6 +138,7 @@ export function subscribeDeviceHub(
     try {
       const parsed = JSON.parse(event.data) as MultiDeviceRoomState;
       onConnection?.(true);
+      onHubPermissionsVersion(parsed.permissionsVersion);
       onState(parsed);
     } catch {
       // 忽略心跳或格式异常

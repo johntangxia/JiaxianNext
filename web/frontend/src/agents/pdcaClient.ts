@@ -5,6 +5,8 @@
  */
 import { CHANNEL_AGENTS, type AgentId } from './roster';
 import { postDeviceAction, type MultiDeviceRoomState } from './multiDeviceClient';
+import { getAuthHeaders } from './permissionClient';
+import { onHubPermissionsVersion } from './useAgentPermissions';
 
 export type PdcaStage = 'plan' | 'do' | 'check' | 'act' | 'closed';
 
@@ -116,9 +118,11 @@ export function pickPeerAgent(primary: AgentId): AgentId {
 
 export async function fetchPdcaState(): Promise<PdcaRoomOverlay | null> {
   try {
-    const res = await fetch('/device-hub/state');
+    const res = await fetch('/device-hub/state', { headers: getAuthHeaders() });
     if (!res.ok) return null;
-    return (await res.json()) as PdcaRoomOverlay;
+    const data = (await res.json()) as PdcaRoomOverlay;
+    onHubPermissionsVersion(data.permissionsVersion);
+    return data;
   } catch {
     return null;
   }

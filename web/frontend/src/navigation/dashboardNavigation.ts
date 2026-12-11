@@ -32,6 +32,7 @@ export const dashboardGroups = [
     { path: "/admin/points-config", label: "积分权重" },
     { path: "/admin/playbook", label: "建议文案库" },
     { path: "/admin/security-center", label: "L5 分身与安全审计" },
+    { path: "/admin/agent-permissions", label: "账号与 Agent 权限" },
   ] },
 ] as const satisfies readonly DashboardGroup[];
 

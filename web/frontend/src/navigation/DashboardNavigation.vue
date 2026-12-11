@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { viewer } from "../community/state";
+import { useAgentPermissions } from "../agents/useAgentPermissions";
 import { activeSimulation, simulationRunQuery, supportsSimulationPage } from "../simulation/runScope";
 import { canOpenSimulationSettings, settingsPath } from "../views/simulation/settingsModel";
 import { useFluidDroplet } from "../composables/useFluidDroplet";
@@ -9,17 +10,24 @@ import { spawnWaterRipple } from "../composables/useLiquidGlass";
 import { dashboardGroups, dashboardSection, type DashboardGroupId } from "./dashboardNavigation";
 
 const route = useRoute();
+const perms = useAgentPermissions();
 const active = computed(() => dashboardSection(route.path));
 const visibleGroups = computed(() => dashboardGroups
-  .filter(group => group.id !== 'system' || !viewer.value?.available || viewer.value.canManageSystem)
+  .filter(group => {
+    if (group.id === 'system') {
+      return perms.hasCapability('admin.permissions.manage') && (!viewer.value?.available || viewer.value.canManageSystem);
+    }
+    return true;
+  })
   .map(group => ({
     ...group,
     links: group.links.filter(link => {
-      if (link.path === settingsPath) return canOpenSimulationSettings(viewer.value);
-      if (link.path === '/admin/simulator') return !viewer.value?.available;
-      return true;
+      if (link.path === settingsPath && !canOpenSimulationSettings(viewer.value)) return false;
+      if (link.path === '/admin/simulator' && viewer.value?.available) return false;
+      return perms.canAccessPath(link.path);
     }),
-  })));
+  }))
+  .filter(group => group.links.length > 0));
 const navigation = ref<HTMLElement>();
 const groupList = ref<HTMLUListElement>();
 const open = ref<DashboardGroupId | "all">();

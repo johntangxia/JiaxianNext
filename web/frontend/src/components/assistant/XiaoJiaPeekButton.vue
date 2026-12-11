@@ -8,6 +8,7 @@ import type { XiaoJiaAction } from '../../assistant/types';
 import XiaoJiaAvatar from './XiaoJiaAvatar.vue';
 import XiaoJiaHabitatStage from './XiaoJiaHabitatStage.vue';
 import { usePdcaHub } from '../../agents/usePdcaHub';
+import { useAgentPermissions } from '../../agents/useAgentPermissions';
 
 interface SpotlightSpot {
   kind: 'card' | 'bar' | 'floor' | 'edge';
@@ -35,6 +36,8 @@ interface PawTrail {
 const route = useRoute();
 const { state, isOpsPage, openWorkbench, dismissWhisper, setGuidePosition } = useXiaoJia();
 const pdca = usePdcaHub();
+const perms = useAgentPermissions();
+const showPdcaHalo = computed(() => isOpsPage.value && perms.canExecutePdca.value);
 const petHovered = ref(false);
 let hoverCloseTimer: number | null = null;
 
@@ -951,7 +954,7 @@ onBeforeUnmount(() => {
 
       <div
         class="xj-pet-anchor"
-        :class="{ 'is-dragging': isDragging, 'has-pdca-ring': isOpsPage && petHovered }"
+        :class="{ 'is-dragging': isDragging, 'has-pdca-ring': showPdcaHalo && petHovered }"
         :style="{
           width: `${petSize}px`,
           height: `${petSize}px`,
@@ -968,7 +971,7 @@ onBeforeUnmount(() => {
         <!-- 方案三：小稼悬停 P / D / C / A 四枚微胶囊状态环（运营平台专属） -->
         <Transition name="xj-cue-pop">
           <div
-            v-if="isOpsPage && petHovered && !isDragging"
+            v-if="showPdcaHalo && petHovered && !isDragging"
             class="xj-pdca-halo"
             data-testid="xiaojia-pdca-halo"
             @mouseenter="onPetEnter"

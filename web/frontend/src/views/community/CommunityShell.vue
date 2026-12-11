@@ -6,6 +6,8 @@ import { communityChannels, type CommunityChannel } from '../../api/community';
 import { ApiError } from '../../api/http';
 import { loadCommunityViewer, viewer } from '../../community/state';
 import CommunityAvatar from './CommunityAvatar.vue';
+import AccountDemoSwitcher from '../../components/AccountDemoSwitcher.vue';
+import { useAgentPermissions } from '../../agents/useAgentPermissions';
 import { communityCatalogKey } from '../../community/viewContext';
 import { track } from '../../community/telemetry';
 import { useXiaoJia } from '../../assistant/useXiaoJia';
@@ -16,6 +18,7 @@ import './community.css';
 const route = useRoute();
 const router = useRouter();
 const xiaoJia = useXiaoJia();
+const perms = useAgentPermissions();
 const catalog = ref<CommunityChannel[]>([]);
 const status = ref<'loading' | 'ready' | 'login' | 'denied' | 'inactive' | 'error'>('loading');
 const query = ref('');
@@ -160,12 +163,21 @@ void start();
           />
         </form>
 
-        <div v-if="status === 'ready'" class="lg-capsule community-actions-capsule">
-          <RouterLink class="community-primary ios-pressable" to="/community/publish">
+        <div class="lg-capsule community-actions-capsule">
+          <AccountDemoSwitcher />
+          <RouterLink
+            v-if="perms.canViewChannelOps.value"
+            class="community-ops-pill ios-pressable"
+            :to="perms.defaultLandingPath()"
+            data-testid="community-open-ops"
+          >
+            <span>运营看板 ↗</span>
+          </RouterLink>
+          <RouterLink v-if="status === 'ready'" class="community-primary ios-pressable" to="/community/publish">
             <Plus aria-hidden="true" />发布
           </RouterLink>
-          <RouterLink class="community-account-link ios-pressable" to="/community/me">
-            <CommunityAvatar :name="viewer?.displayName || '林知行'" :size="28" />
+          <RouterLink v-if="status === 'ready'" class="community-account-link ios-pressable" to="/community/me">
+            <CommunityAvatar :name="perms.manifest.value.displayName || viewer?.displayName || '林知行'" :size="28" />
             <span>我的</span>
           </RouterLink>
         </div>
@@ -329,4 +341,21 @@ void start();
 .hub-dot.is-cyan { background: #0ea5e9; }
 .hub-dot.is-green { background: #10b981; }
 .hub-dot.is-amber { background: #f59e0b; }
+.community-ops-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  font-size: 12.5px;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.community-ops-pill:hover {
+  background: rgba(37, 99, 235, 0.18);
+}
 </style>
