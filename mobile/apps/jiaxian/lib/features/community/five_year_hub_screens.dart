@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../design/liquid_glass_surface.dart';
+import '../agent_terminal/agent_hub_service.dart';
+import '../assistant/hitl_approval_sheet.dart';
 
 const Color _kBlue = Color(0xFF007AFF);
 const Color _kGreen = Color(0xFF059669);
@@ -17,6 +19,7 @@ class OperationsHubStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final canAudit = AgentHubController.instance.manifest.canViewAuditLog;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -36,11 +39,12 @@ class OperationsHubStrip extends StatelessWidget {
           dotColor: _kBlue,
           onTap: () => _push(context, const WarroomScreen()),
         ),
-        _HubChip(
-          label: 'L5 分身安全审计',
-          dotColor: const Color(0xFF6366F1),
-          onTap: () => _push(context, const SecurityCenterScreen()),
-        ),
+        if (canAudit)
+          _HubChip(
+            label: 'L5 分身安全审计',
+            dotColor: const Color(0xFF6366F1),
+            onTap: () => _push(context, const SecurityCenterScreen()),
+          ),
       ],
     );
   }
@@ -788,7 +792,7 @@ class CollisionBoardScreen extends StatelessWidget {
   }
 }
 
-/// F12: L5 专家数字分身 × 权限边界与安全审批中心 Screen
+/// F12: L5 专家数字分身 × 权限边界与真实安全审批中心 Screen（直连 Hub Phase 4 审批队列）
 class SecurityCenterScreen extends StatefulWidget {
   const SecurityCenterScreen({super.key});
 
@@ -797,38 +801,61 @@ class SecurityCenterScreen extends StatefulWidget {
 }
 
 class _SecurityCenterScreenState extends State<SecurityCenterScreen> {
-  bool _l2 = true;
-  bool _l4Blocked = true;
-  bool _approved = false;
+  @override
+  void initState() {
+    super.initState();
+    AgentHubController.instance.fetchPendingApprovals(notifyNew: false);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('F12 · L5 分身与安全审批中心')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          SwitchListTile(
-            title: const Text('L2 内部公开语料自动答疑'),
-            value: _l2,
-            onChanged: (v) => setState(() => _l2 = v),
+    return ListenableBuilder(
+      listenable: AgentHubController.instance,
+      builder: (context, _) {
+        final hub = AgentHubController.instance;
+        final canAudit = hub.manifest.canViewAuditLog;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('F12 · L5 分身与真实安全审批中心'),
+            actions: [
+              if (canAudit)
+                IconButton(
+                  tooltip: '刷新安全审批队列',
+                  icon: const Icon(CupertinoIcons.refresh),
+                  onPressed: () => hub.fetchPendingApprovals(notifyNew: false),
+                ),
+            ],
           ),
-          SwitchListTile(
-            title: const Text('L4 绝密参数严格隔离（禁止分身读取）'),
-            value: _l4Blocked,
-            onChanged: (v) => setState(() => _l4Blocked = v),
-          ),
-          const Divider(),
-          ListTile(
-            title: const Text('待审批：向制造部沈知微发送 AI DC 联调邀约函'),
-            subtitle: Text(_approved ? '已人工确认并写入审计日志 ✓' : '高风险跨部门写操作 · 需二次确认'),
-            trailing: FilledButton(
-              onPressed: () => setState(() => _approved = true),
-              child: Text(_approved ? '已执行 ✓' : '同意执行'),
-            ),
-          ),
-        ],
-      ),
+          body: !canAudit
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      '仅社区管理员（L0）可访问安全审计与 L3 审批中心（Fail-Closed）。',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    const SwitchListTile(
+                      title: Text('L4 绝密区硬隔离（服务端强制锁定，不可解除）'),
+                      subtitle: Text('严禁任何 Agent 令牌修改账号权限、执行换岗交接或审批 HITL'),
+                      value: true,
+                      onChanged: null,
+                    ),
+                    const Divider(),
+                    const SizedBox(height: 8),
+                    HitlApprovalCard(
+                      approvals: hub.pendingApprovals,
+                      canOperate: hub.canMutate('admin.permissions.manage'),
+                    ),
+                  ],
+                ),
+        );
+      },
     );
   }
 }

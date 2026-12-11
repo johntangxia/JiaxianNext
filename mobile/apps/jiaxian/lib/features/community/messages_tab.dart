@@ -173,7 +173,12 @@ class _MessagesTabState extends State<MessagesTab> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      hub.pendingApprovals.first.action,
+                                      hub.pendingApprovals
+                                          .firstWhere(
+                                            (a) => a.isPending,
+                                            orElse: () => hub.pendingApprovals.first,
+                                          )
+                                          .action,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(

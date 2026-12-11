@@ -436,7 +436,7 @@ class AgentHubController extends ChangeNotifier {
   String get myPartnerName {
     final raw = role == 'iphone' ? (room?.iphonePartnerName ?? '') : (room?.androidPartnerName ?? '');
     if (raw.isNotEmpty) return raw;
-    return role == 'iphone' ? '林致远' : '许嘉禾';
+    return role == 'iphone' ? '陈明轩' : '周毅';
   }
 
   /// 去掉括号头衔后的纯姓名（优先读取已鉴权账号姓名，不再硬编码）。

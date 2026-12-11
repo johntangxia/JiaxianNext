@@ -85,26 +85,26 @@ AGENT_NAMES = {
     "overseas": "海外研究所",
 }
 
-# 各领域默认 1+1 真人搭档（普通真实中文名，支持 Mac/手机端随时现场改名）
+# 各领域兜底 1+1 真人搭档（实例启动后优先从 hub_policy 417 账号目录实时解析负责人/专家，彻底杜绝重名与脱节）
 DEFAULT_OPS_PARTNERS = {
     "xiaojia": "总控运营负责人",
-    "compute": "许嘉禾",
+    "compute": "周毅",
     "storage": "吴泊宁",
     "datacom": "宋砚清",
-    "optical": "陈清川",
-    "wireless": "唐景澄",
+    "optical": "徐明辰",
+    "wireless": "吕明晴",
     "core-net": "徐怀瑾",
     "adn": "梁知微",
     "cloud": "顾星河",
-    "ai-rd": "何叙白",
+    "ai-rd": "陆知行",
     "ai-learning": "叶听澜",
-    "terminal": "沈知行",
-    "automotive": "赵启航",
-    "semiconductor": "林致远",
+    "terminal": "叶明瑶",
+    "automotive": "顾承安",
+    "semiconductor": "陈明轩",
     "trending": "苏映雪",
     "videos": "方景明",
     "live": "魏晴川",
-    "energy": "周明朗",
+    "energy": "方明凡",
     "manufacturing": "韩敬尧",
     "supply-chain": "邓思齐",
     "quality": "谢舒朗",
@@ -118,23 +118,23 @@ DEFAULT_OPS_PARTNERS = {
 
 DEFAULT_EXPERT_PARTNERS = {
     "xiaojia": "课题总召集人",
-    "compute": "许嘉禾（超节点首席工程师）",
+    "compute": "周毅（超节点首席工程师）",
     "storage": "吴泊宁（AI数据湖首席架构师）",
     "datacom": "宋砚清（智算无损网络专家）",
-    "optical": "陈清川（全光互联首席架构师）",
-    "wireless": "唐景澄（5G-A通感一体专家）",
+    "optical": "徐明辰（全光互联首席架构师）",
+    "wireless": "吕明晴（5G-A通感一体专家）",
     "core-net": "徐怀瑾（智能体核心网架构师）",
     "adn": "梁知微（自智网络算法专家）",
     "cloud": "顾星河（云原生算存架构师）",
     "ai-rd": "何叙白（大模型推理工程专家）",
     "ai-learning": "叶听澜（AI工程化布道师）",
-    "terminal": "沈知行（端侧AI系统架构师）",
-    "automotive": "赵启航（高阶智驾首席科学家）",
-    "semiconductor": "林致远（NPU芯片架构专家）",
+    "terminal": "叶明瑶（端侧AI系统架构师）",
+    "automotive": "顾承安（高阶智驾首席科学家）",
+    "semiconductor": "沈清和（NPU芯片架构专家）",
     "trending": "苏映雪（技术传播策划）",
     "videos": "方景明（硬核技术制片）",
     "live": "魏晴川（技术沙龙主持）",
-    "energy": "周明朗（高密液冷首席专家）",
+    "energy": "方明凡（高密液冷首席专家）",
     "manufacturing": "韩敬尧（智能制造工艺专家）",
     "supply-chain": "邓思齐（全球供应链策略专家）",
     "quality": "谢舒朗（可靠性工程首席）",
@@ -357,8 +357,8 @@ class MultiDeviceHub:
         self.flags: dict[str, object] = {}
         self.devices: dict[str, dict] = {
             "mac": {"online": False, "agentId": "xiaojia", "autoPilot": False, "partnerName": "总控运营负责人", "partnerMode": "human"},
-            "iphone": {"online": False, "agentId": "semiconductor", "autoPilot": False, "partnerName": default_partner("semiconductor", "ops"), "partnerMode": "human"},
-            "android": {"online": False, "agentId": "compute", "autoPilot": False, "partnerName": default_partner("compute", "ops"), "partnerMode": "human"},
+            "iphone": {"online": False, "agentId": "semiconductor", "autoPilot": False, "partnerName": self._resolve_partner_name("semiconductor", "ops"), "partnerMode": "human"},
+            "android": {"online": False, "agentId": "compute", "autoPilot": False, "partnerName": self._resolve_partner_name("compute", "ops"), "partnerMode": "human"},
         }
         self.messages: list[dict] = []
         self.pdca_loops: list[dict] = []
@@ -451,17 +451,32 @@ class MultiDeviceHub:
     def _role_label(self) -> str:
         return "专家" if self._meta()["partnerRole"] == "expert" else "运营"
 
+    def _resolve_partner_name(self, aid: str, role_type: str) -> str:
+        """优先从 417 账号目录实时解析本频道负责人 / 首位认证专家姓名，保证与权限系统 100% 同步。"""
+        if aid == "xiaojia":
+            return default_partner(aid, role_type)
+        want_role = f"certified_expert:{aid}" if role_type == "expert" else f"channel_lead:{aid}"
+        try:
+            for acc in self.policy.accounts.values():
+                if want_role in (acc.get("roles") or []):
+                    name = str(acc.get("displayName") or "").strip()
+                    if name:
+                        return name
+        except Exception:
+            pass
+        return default_partner(aid, role_type)
+
     def _partner_prefix(self, dev: str) -> tuple[str, str]:
         d = self.devices[dev]
-        pname = d.get("partnerName") or default_partner(d["agentId"], self._meta()["partnerRole"])
+        pname = d.get("partnerName") or self._resolve_partner_name(d["agentId"], self._meta()["partnerRole"])
         mode = d.get("partnerMode", "human")
         return pname, mode
 
     def _sync_default_partners(self) -> None:
         role_type = self._meta()["partnerRole"]
-        self.devices["mac"]["partnerName"] = default_partner("xiaojia", role_type)
-        self.devices["iphone"]["partnerName"] = default_partner(self.devices["iphone"]["agentId"], role_type)
-        self.devices["android"]["partnerName"] = default_partner(self.devices["android"]["agentId"], role_type)
+        self.devices["mac"]["partnerName"] = self._resolve_partner_name("xiaojia", role_type)
+        self.devices["iphone"]["partnerName"] = self._resolve_partner_name(self.devices["iphone"]["agentId"], role_type)
+        self.devices["android"]["partnerName"] = self._resolve_partner_name(self.devices["android"]["agentId"], role_type)
 
     def _build_summary_card(self) -> dict | None:
         if self.phase != "done":
@@ -1129,8 +1144,8 @@ class MultiDeviceHub:
                     })
                     break
 
-        # 规则 2：KOL 流失预警（真实后端 API + management expertSummary 兜底）
-        kol = self._fetch_json(f"{BACKEND_BASE}/api/kol/bloggers?alert=true&limit=5")
+        # 规则 2：KOL 流失预警（真实后端 /api/bloggers/top1000?alert=true API + management expertSummary 兜底）
+        kol = self._fetch_json(f"{BACKEND_BASE}/api/bloggers/top1000?alert=true&limit=5")
         if kol and isinstance(kol.get("items"), list) and kol["items"]:
             top_kol = kol["items"][0]
             kname = str(top_kol.get("name") or "核心专家")

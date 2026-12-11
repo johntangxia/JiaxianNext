@@ -5,6 +5,7 @@ import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../agent_terminal/agent_hub_service.dart';
 import '../agent_terminal/agent_permission_models.dart';
+import '../agent_terminal/agent_terminal_screen.dart';
 
 typedef HitlDecisionCallback = Future<String?> Function(
   String approvalId,
@@ -277,50 +278,56 @@ Future<void> showHitlApprovalSheet(
   BuildContext context, {
   HitlDecisionCallback? onDecide,
 }) async {
-  await showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) {
-      return SafeArea(
-        child: Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(ctx).height * 0.78,
-          ),
-          decoration: const BoxDecoration(
-            color: Color(0xFFF7F9FC),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: ListenableBuilder(
-            listenable: AgentHubController.instance,
-            builder: (context, _) {
-              final hub = AgentHubController.instance;
-              return SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color: Colors.black26,
-                        borderRadius: BorderRadius.circular(999),
+  AgentTerminalScreen.modalSheetCount.value += 1;
+  try {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return SafeArea(
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.78,
+            ),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF7F9FC),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: ListenableBuilder(
+              listenable: AgentHubController.instance,
+              builder: (context, _) {
+                final hub = AgentHubController.instance;
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.black26,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                       ),
-                    ),
-                    HitlApprovalCard(
-                      approvals: hub.pendingApprovals,
-                      canOperate: hub.canMutate('admin.permissions.manage'),
-                      onDecide: onDecide,
-                    ),
-                  ],
-                ),
-              );
-            },
+                      HitlApprovalCard(
+                        approvals: hub.pendingApprovals,
+                        canOperate: hub.canMutate('admin.permissions.manage'),
+                        onDecide: onDecide,
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
-        ),
-      );
-    },
-  );
+        );
+      },
+    );
+  } finally {
+    final next = AgentTerminalScreen.modalSheetCount.value - 1;
+    AgentTerminalScreen.modalSheetCount.value = next < 0 ? 0 : next;
+  }
 }

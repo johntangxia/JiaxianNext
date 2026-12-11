@@ -6,6 +6,7 @@ import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../agent_terminal/agent_hub_service.dart';
 import '../agent_terminal/agent_permission_models.dart';
+import '../agent_terminal/agent_terminal_screen.dart';
 
 /// 移动端 L1↔L2 课题研讨预研协同紧凑卡片（严格门控：仅 canInviteExpert || canParticipateSeminar 渲染，普通用户 L2 零渲染）。
 class SeminarCollabCard extends StatelessWidget {
@@ -136,6 +137,7 @@ void showSeminarCollabSheet(
   bool loadingExperts = false;
   bool initialized = false;
 
+  AgentTerminalScreen.modalSheetCount.value += 1;
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -522,5 +524,8 @@ void showSeminarCollabSheet(
         );
       },
     ),
-  );
+  ).whenComplete(() {
+    final next = AgentTerminalScreen.modalSheetCount.value - 1;
+    AgentTerminalScreen.modalSheetCount.value = next < 0 ? 0 : next;
+  });
 }

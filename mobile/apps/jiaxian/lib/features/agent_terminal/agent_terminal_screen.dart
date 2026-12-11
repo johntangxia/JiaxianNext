@@ -12,6 +12,7 @@ class AgentTerminalScreen extends StatefulWidget {
   const AgentTerminalScreen({super.key});
 
   static final ValueNotifier<bool> activeNotifier = ValueNotifier<bool>(false);
+  static final ValueNotifier<int> modalSheetCount = ValueNotifier<int>(0);
 
   @override
   State<AgentTerminalScreen> createState() => _AgentTerminalScreenState();
@@ -201,13 +202,16 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
                             : '⬜ 开启 13 场景演练席位跟随',
                       ),
                     ),
-                  if (_hub.hasCapability('sandbox.demo_seat')) const PopupMenuDivider(),
-                  const PopupMenuItem(value: 'demo:semiconductor|陈明轩', child: Text('👤 切换为 陈明轩 · 半导体')),
-                  const PopupMenuItem(value: 'demo:compute|周毅', child: Text('👤 切换为 周毅 · 计算')),
-                  const PopupMenuItem(value: 'demo:optical|陈清川（全光架构首席）', child: Text('🎓 切换为 陈清川 · 光')),
-                  const PopupMenuItem(value: 'demo:energy|周明朗（液冷首席专家）', child: Text('🎓 切换为 周明朗 · 能源')),
-                  const PopupMenuItem(value: 'demo:terminal|叶明瑶', child: Text('🎓 切换为 叶明瑶 · 终端')),
-                  const PopupMenuItem(value: 'demo:automotive|顾承安', child: Text('🎓 切换为 顾承安 · 智能汽车')),
+                  if (_hub.hasCapability('sandbox.demo_seat') ||
+                      _hub.hasCapability('sandbox.dispatch')) ...[
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(value: 'demo:semiconductor|陈明轩', child: Text('👤 演练席位：陈明轩 · 半导体')),
+                    const PopupMenuItem(value: 'demo:compute|周毅', child: Text('👤 演练席位：周毅 · 计算')),
+                    const PopupMenuItem(value: 'demo:optical|徐明辰', child: Text('🎓 演练席位：徐明辰 · 光')),
+                    const PopupMenuItem(value: 'demo:energy|方明凡', child: Text('🎓 演练席位：方明凡 · 能源')),
+                    const PopupMenuItem(value: 'demo:terminal|叶明瑶', child: Text('🎓 演练席位：叶明瑶 · 终端')),
+                    const PopupMenuItem(value: 'demo:automotive|顾承安', child: Text('🎓 演练席位：顾承安 · 智能汽车')),
+                  ],
                   const PopupMenuDivider(),
                   const PopupMenuItem(value: 'rename', child: Text('✎ 自定义当前姓名/头衔')),
                   const PopupMenuItem(value: 'scan', child: Text('📷 扫码联机 Mac 总控')),
@@ -281,33 +285,59 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              isDense: true,
-                              value: spec.id,
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                              items: [
-                                for (final item in kChannelAgents)
-                                  DropdownMenuItem(value: item.id, child: Text('${item.name} · ${item.mascotTitle}')),
-                              ],
-                              onChanged: (v) {
-                                if (v != null) _hub.setAgent(v);
-                              },
-                            ),
-                          ),
+                          child: (_hub.hasCapability('sandbox.demo_seat') ||
+                                  _hub.hasCapability('sandbox.dispatch'))
+                              ? DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    isDense: true,
+                                    isExpanded: true,
+                                    value: spec.id,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                    items: [
+                                      for (final item in kChannelAgents)
+                                        DropdownMenuItem(
+                                          value: item.id,
+                                          child: Text(
+                                            '${item.name} · ${item.mascotTitle}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) _hub.setAgent(v);
+                                    },
+                                  ),
+                                )
+                              : Text(
+                                  '${spec.name} · ${spec.mascotTitle}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
                         ),
-                        if (stat != null)
+                        if (stat != null) ...[
+                          const SizedBox(width: 8),
                           Text(
                             '${stat.lateViews} 浏览 · ${stat.viewChangePct >= 0 ? '+' : ''}${stat.viewChangePct.toStringAsFixed(1)}%',
+                            maxLines: 1,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w800,
                               color: stat.viewChangePct >= 0 ? const Color(0xFF15803D) : const Color(0xFFDC2626),
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),

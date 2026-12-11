@@ -10,6 +10,7 @@ import 'design/liquid_glass_theme.dart';
 import 'features/agent_terminal/agent_hub_service.dart';
 import 'features/agent_terminal/agent_notifications.dart';
 import 'features/agent_terminal/agent_terminal_screen.dart';
+import 'features/assistant/hitl_approval_sheet.dart';
 import 'features/assistant/xiaojia_avatar.dart';
 import 'features/assistant/xiaojia_pet_room.dart';
 import 'features/assistant/xiaojia_store.dart';
@@ -49,6 +50,7 @@ class _JiaxianAppState extends State<JiaxianApp> {
   void initState() {
     super.initState();
     AgentNotificationService.instance.onOpenTerminal = _openAgentTerminal;
+    AgentNotificationService.instance.onOpenHitlApproval = _openHitlApprovalSheet;
     AgentHubController.instance.startSession();
     if (widget.xiaoJiaStore == null) {
       XiaoJiaStore.load(
@@ -83,6 +85,13 @@ class _JiaxianAppState extends State<JiaxianApp> {
           ),
         )
         .whenComplete(() => _hideGlobalXiaoJia.value = false);
+  }
+
+  void _openHitlApprovalSheet() {
+    final ctx = _navKey.currentContext;
+    if (ctx == null) return;
+    if (!AgentHubController.instance.manifest.canViewAuditLog) return;
+    showHitlApprovalSheet(ctx);
   }
 
   void _openGlobalXiaoJia(XiaoJiaStore xj, {String? initialPrompt}) {
@@ -129,12 +138,20 @@ class _JiaxianAppState extends State<JiaxianApp> {
             children: [
               ?child,
               if (xj != null)
-                ValueListenableBuilder<bool>(
-                  valueListenable: AgentTerminalScreen.activeNotifier,
-                  builder: (_, hidden, _) => hidden
-                      ? const SizedBox.shrink()
-                      : Stack(
-                          children: [
+                ListenableBuilder(
+                  listenable: Listenable.merge([
+                    AgentTerminalScreen.activeNotifier,
+                    AgentTerminalScreen.modalSheetCount,
+                    _hideGlobalXiaoJia,
+                  ]),
+                  builder: (_, _) {
+                    final hidden = AgentTerminalScreen.activeNotifier.value ||
+                        AgentTerminalScreen.modalSheetCount.value > 0 ||
+                        _hideGlobalXiaoJia.value;
+                    return hidden
+                        ? const SizedBox.shrink()
+                        : Stack(
+                            children: [
                             XiaoJiaPeekCompanion(
                               store: xj,
                               collapsedListenable: _globalDockCollapsed,
@@ -197,7 +214,8 @@ class _JiaxianAppState extends State<JiaxianApp> {
                               },
                             ),
                           ],
-                        ),
+                        );
+                  },
                 ),
             ],
           );
