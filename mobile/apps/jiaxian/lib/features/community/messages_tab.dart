@@ -10,6 +10,7 @@ import '../../design/optical_water_ripple.dart';
 import '../agent_terminal/agent_hub_service.dart';
 import '../agent_terminal/agent_sprite_widget.dart';
 import '../agent_terminal/agent_terminal_screen.dart';
+import '../assistant/hitl_approval_sheet.dart';
 import '../assistant/seminar_collab_sheet.dart';
 import '../assistant/xiaojia_store.dart';
 import 'post_detail_screen.dart';
@@ -111,6 +112,90 @@ class _MessagesTabState extends State<MessagesTab> {
               ),
               slivers: [
                 SliverToBoxAdapter(child: SizedBox(height: topPadding + 104)),
+                // Phase 4: L3_CONFIRM 跨端安全审批置顶卡（严格门控：仅 L0 管理员且有审批单时渲染，非管理员零噪音）
+                if (hub.manifest.canViewAuditLog && hub.pendingApprovals.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalPadding.left,
+                        0,
+                        horizontalPadding.right,
+                        10,
+                      ),
+                      child: GestureDetector(
+                        key: const Key('messages.hitl_card'),
+                        onTap: () => showHitlApprovalSheet(context),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
+                            ),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF59E0B).withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(
+                                  CupertinoIcons.shield_lefthalf_fill,
+                                  color: Color(0xFFB45309),
+                                  size: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 11),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      hub.pendingHitlCount > 0
+                                          ? '🛡 ${hub.pendingHitlCount} 条 L3 高危动作待你确认'
+                                          : '🛡 L3 安全审批队列（已同步）',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF92400E),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      hub.pendingApprovals.first.action,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFF78350F),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              const Icon(
+                                CupertinoIcons.chevron_right,
+                                size: 16,
+                                color: Color(0xFFB45309),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 // Phase 3: L1↔L2 课题研讨邀请置顶卡（严格门控：仅认证专家 L2+ 或 L1/L0 且有邀请时显示，普通用户零噪音）
                 if ((hub.manifest.canParticipateSeminar ||
                         hub.manifest.canInviteExpert) &&

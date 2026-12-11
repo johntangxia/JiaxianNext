@@ -258,6 +258,65 @@ class SeminarInvitation {
 }
 
 @immutable
+class HitlApprovalItem {
+  const HitlApprovalItem({
+    required this.id,
+    required this.action,
+    required this.scope,
+    required this.capability,
+    required this.actionType,
+    required this.requesterAccountId,
+    required this.requesterName,
+    required this.requesterActorType,
+    required this.payloadSummary,
+    required this.status,
+    this.createdAt = '',
+  });
+
+  final String id;
+  final String action;
+  final String scope;
+  final String capability;
+  final String actionType;
+  final String requesterAccountId;
+  final String requesterName;
+  final String requesterActorType;
+  final String payloadSummary;
+  final String status; // pending | approved | consumed | rejected
+  final String createdAt;
+
+  bool get isPending => status == 'pending';
+
+  String get statusLabel {
+    switch (status) {
+      case 'pending':
+        return '待你确认';
+      case 'approved':
+        return '已批准执行 ✓';
+      case 'consumed':
+        return '已核销执行 ✓';
+      case 'rejected':
+      default:
+        return '已驳回';
+    }
+  }
+
+  factory HitlApprovalItem.fromJson(Map<String, dynamic> j) => HitlApprovalItem(
+        id: j['id'] as String? ?? '',
+        action: j['action'] as String? ?? '',
+        scope: j['scope'] as String? ?? 'L3_CONFIRM',
+        capability: j['capability'] as String? ?? '',
+        actionType: j['actionType'] as String? ?? '',
+        requesterAccountId: j['requesterAccountId'] as String? ?? '',
+        requesterName: j['requesterName'] as String? ?? '',
+        requesterActorType: j['requesterActorType'] as String? ?? 'agent',
+        payloadSummary: j['payloadSummary'] as String? ?? '',
+        status: j['status'] as String? ?? 'pending',
+        createdAt: j['createdAt'] as String? ?? '',
+      );
+}
+
+@immutable
 class PermissionManifest {
   const PermissionManifest({
     required this.accountId,

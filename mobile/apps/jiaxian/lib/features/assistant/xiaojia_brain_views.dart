@@ -6,6 +6,7 @@ import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
 import '../agent_terminal/agent_hub_service.dart';
+import 'hitl_approval_sheet.dart';
 import 'xiaojia_avatar.dart';
 import 'xiaojia_models.dart';
 import 'xiaojia_store.dart';
@@ -1137,6 +1138,15 @@ class _XiaoJiaBrainViewState extends State<XiaoJiaBrainView> {
           ],
         ),
         const SizedBox(height: 14),
+
+        // Phase 4: L3_CONFIRM 跨端安全审批区（仅 L0 管理员渲染，非管理员零噪音）
+        if (hub.manifest.canViewAuditLog) ...[
+          HitlApprovalCard(
+            approvals: hub.pendingApprovals,
+            canOperate: hub.canMutate('admin.permissions.manage'),
+          ),
+          const SizedBox(height: 14),
+        ],
 
         // 4. Artifacts Library (交付产物库)
         Text(

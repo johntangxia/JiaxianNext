@@ -131,6 +131,7 @@ class DeviceHubState {
   const DeviceHubState({
     required this.permissionsVersion,
     this.a2aVersion = 1,
+    this.securityVersion = 1,
     required this.scenarioId,
     required this.partnerRole,
     required this.scenarios,
@@ -155,6 +156,7 @@ class DeviceHubState {
 
   final int permissionsVersion;
   final int a2aVersion;
+  final int securityVersion;
   final String scenarioId;
   final String partnerRole;
   final List<DeviceScenarioMeta> scenarios;
@@ -197,6 +199,7 @@ class DeviceHubState {
     return DeviceHubState(
       permissionsVersion: (j['permissionsVersion'] as num?)?.toInt() ?? 1,
       a2aVersion: (j['a2aVersion'] as num?)?.toInt() ?? 1,
+      securityVersion: (j['securityVersion'] as num?)?.toInt() ?? 1,
       scenarioId: j['scenarioId'] as String? ?? 'l1',
       partnerRole: j['partnerRole'] as String? ?? 'ops',
       scenarios: scs,
@@ -236,6 +239,7 @@ class AgentHubController extends ChangeNotifier {
   String authToken = '';
   int permissionsVersion = 1;
   int a2aVersion = 0;
+  int securityVersion = 0;
   bool demoSeatFollow = true;
   PermissionManifest _manifest = _initialDefaultManifest();
   String activeContextId = '';
@@ -243,10 +247,25 @@ class AgentHubController extends ChangeNotifier {
   List<ScopedMemoryItem> scopedMemories = const [];
   List<SeminarInvitation> seminarInvitations = const [];
   List<CertifiedExpertItem> channelExperts = const [];
+  List<HitlApprovalItem> pendingApprovals = const [];
+  final Set<String> _notifiedApprovalIds = <String>{};
+  bool _hitlBaselineLoaded = false;
+  int _hitlForbiddenVersion = 0;
 
   int get pendingSeminarInviteCount => seminarInvitations
       .where((i) => i.expertAccountId == accountId && i.isPendingForExpert)
       .length;
+
+  int get pendingHitlCount =>
+      pendingApprovals.where((a) => a.isPending).length;
+
+  void _clearHitlState() {
+    pendingApprovals = const [];
+    securityVersion = 0;
+    _notifiedApprovalIds.clear();
+    _hitlBaselineLoaded = false;
+    _hitlForbiddenVersion = 0;
+  }
 
   static List<AgentContextSummary> _defaultContextsForManifest(
     PermissionManifest m,
@@ -345,6 +364,7 @@ class AgentHubController extends ChangeNotifier {
     seminarInvitations = const [];
     channelExperts = const [];
     a2aVersion = 0;
+    _clearHitlState();
     debugSetManifestForTest(
       PermissionManifest.adminDefault(),
       isConnected: true,
@@ -356,6 +376,13 @@ class AgentHubController extends ChangeNotifier {
     seminarInvitations = List.unmodifiable(next);
     notifyListeners();
   }
+
+  void debugSetPendingApprovalsForTest(List<HitlApprovalItem> next) {
+    pendingApprovals = List.unmodifiable(next);
+    notifyListeners();
+  }
+
+  int get debugNotifiedApprovalCountForTest => _notifiedApprovalIds.length;
 
   /// 仅供单测验证换岗吊销（contextRevoked == true）优雅回落逻辑。
   Future<bool> debugApplyPermissionsPayloadForTest(
@@ -575,9 +602,13 @@ class AgentHubController extends ChangeNotifier {
           seminarInvitations = const [];
           channelExperts = const [];
           a2aVersion = 0;
+          _clearHitlState();
           notifyListeners();
           unawaited(fetchScopedMemories());
           unawaited(fetchSeminarInvitations());
+          if (_manifest.canViewAuditLog) {
+            unawaited(fetchPendingApprovals(notifyNew: false));
+          }
           return true;
         }
       }
@@ -623,9 +654,13 @@ class AgentHubController extends ChangeNotifier {
           seminarInvitations = const [];
           channelExperts = const [];
           a2aVersion = 0;
+          _clearHitlState();
           notifyListeners();
           unawaited(fetchScopedMemories());
           unawaited(fetchSeminarInvitations());
+          if (_manifest.canViewAuditLog) {
+            unawaited(fetchPendingApprovals(notifyNew: false));
+          }
           return true;
         }
       }
@@ -664,10 +699,14 @@ class AgentHubController extends ChangeNotifier {
     seminarInvitations = const [];
     channelExperts = const [];
     a2aVersion = 0;
+    _clearHitlState();
     notifyListeners();
     if (!_isHubWidgetTest) {
       unawaited(fetchScopedMemories());
       unawaited(fetchSeminarInvitations());
+      if (_manifest.canViewAuditLog) {
+        unawaited(fetchPendingApprovals(notifyNew: false));
+      }
     }
     return true;
   }
@@ -836,6 +875,102 @@ class AgentHubController extends ChangeNotifier {
       }
     } catch (_) {}
     return null;
+  }
+
+  Future<List<HitlApprovalItem>?> fetchPendingApprovals({
+    bool notifyNew = false,
+  }) async {
+    if (_isHubWidgetTest || authToken.isEmpty || !_manifest.canViewAuditLog) {
+      return null;
+    }
+    final expectedAccount = accountId;
+    final expectedCtx = _manifest.contextId;
+    try {
+      final res = await http
+          .get(
+            Uri.http('$macHost:5192', '/api/security/overview'),
+            headers: {'Authorization': 'Bearer $authToken'},
+          )
+          .timeout(const Duration(seconds: 4));
+      if (accountId != expectedAccount || _manifest.contextId != expectedCtx) {
+        return null;
+      }
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+        final list = (decoded['approvals'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(HitlApprovalItem.fromJson)
+            .toList();
+        pendingApprovals = List.unmodifiable(list);
+        securityVersion =
+            (decoded['securityVersion'] as num?)?.toInt() ?? securityVersion;
+        _hitlForbiddenVersion = 0;
+        if (notifyNew && _hitlBaselineLoaded) {
+          for (final item in list) {
+            if (item.isPending &&
+                item.id.isNotEmpty &&
+                !_notifiedApprovalIds.contains(item.id)) {
+              _notifiedApprovalIds.add(item.id);
+              unawaited(AgentNotificationService.instance.notifyHitlApproval(item));
+            }
+          }
+        } else {
+          for (final item in list) {
+            if (item.id.isNotEmpty) {
+              _notifiedApprovalIds.add(item.id);
+            }
+          }
+          _hitlBaselineLoaded = true;
+        }
+        notifyListeners();
+        return list;
+      } else if (res.statusCode == 403) {
+        // 意外 403 同步记录已见版本号并熔断自动重拉，防 SSE 403 放大死循环
+        _hitlForbiddenVersion =
+            (room?.securityVersion ?? securityVersion) > 0
+                ? (room?.securityVersion ?? securityVersion)
+                : 1;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<String?> decideHitlApproval(String approvalId, String decision) async {
+    if (_isHubWidgetTest) return null;
+    if (!canMutate('admin.permissions.manage')) {
+      return '离线或缺少 L0 人类管理员权限（Fail-Closed）';
+    }
+    if (!AgentNotificationService.isValidApprovalId(approvalId)) {
+      return '审批单编号格式非法';
+    }
+    if (authToken.isEmpty) return '当前未登录权限中枢';
+    try {
+      final res = await http
+          .post(
+            Uri.http(
+              '$macHost:5192',
+              '/api/security/approvals/${Uri.encodeComponent(approvalId)}/decide',
+            ),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $authToken',
+            },
+            body: jsonEncode({'decision': decision}),
+          )
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        await fetchPendingApprovals(notifyNew: false);
+        return null;
+      }
+      try {
+        final err = jsonDecode(res.body) as Map<String, dynamic>;
+        return '审批失败 (${res.statusCode}: ${err['reason'] ?? err['error'] ?? 'error'})';
+      } catch (_) {
+        return '审批失败 (${res.statusCode})';
+      }
+    } catch (_) {
+      return '网络异常，请稍后重试';
+    }
   }
 
   Future<String?> createSeminarInvitation({
@@ -1296,12 +1431,18 @@ class AgentHubController extends ChangeNotifier {
 
   void _handleRoomUpdate(DeviceHubState next) {
     room = next;
-    // 权限与 A2A 研讨版本热更新：必须置于下方早退守卫之前，确保 L2+ 受邀专家实时收到研讨邀请
+    // 权限、A2A 研讨与 Phase 4 安全审计版本热更新：必须置于下方早退守卫之前
     if (next.permissionsVersion > permissionsVersion) {
       unawaited(refreshPermissions());
     }
     if (next.a2aVersion > a2aVersion && authToken.isNotEmpty) {
       unawaited(fetchSeminarInvitations());
+    }
+    if (next.securityVersion > securityVersion &&
+        next.securityVersion > _hitlForbiddenVersion &&
+        authToken.isNotEmpty &&
+        _manifest.canViewAuditLog) {
+      unawaited(fetchPendingApprovals(notifyNew: _hitlBaselineLoaded));
     }
     // 账号会话与演练席位解耦：仅当具备 sandbox.demo_seat 且开启跟随开关时，才同步席位 agentId
     final syncedAgent = role == 'iphone' ? next.iphoneAgentId : next.androidAgentId;

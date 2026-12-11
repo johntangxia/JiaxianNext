@@ -6,6 +6,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'agent_permission_models.dart';
+
 const String kPrefMacHost = 'agent_terminal_mac_host';
 const String kPrefDeviceRole = 'agent_terminal_role';
 const String kPrefAgentId = 'agent_terminal_agent_id';
@@ -31,6 +33,13 @@ class AgentNotificationService {
 
   /// 用户点击通知正文时触发，用于跳入多智能体协同终端页。
   VoidCallback? onOpenTerminal;
+
+  /// 用户点击 HITL L3 审批通知正文时触发，直达跨端审批弹窗。
+  VoidCallback? onOpenHitlApproval;
+
+  static final RegExp _approvalIdPattern = RegExp(r'^[A-Za-z0-9_-]{1,80}$');
+
+  static bool isValidApprovalId(String id) => _approvalIdPattern.hasMatch(id);
 
   Future<void> init() async {
     if (_initialized || kIsWeb) return;
@@ -235,6 +244,13 @@ class AgentNotificationService {
           DarwinNotificationAction.plain('rs_resp_b', '🧭 端云多模态实时导航'),
         ],
       ),
+      DarwinNotificationCategory(
+        'jiaxian_hitl_l3',
+        actions: <DarwinNotificationAction>[
+          DarwinNotificationAction.plain('hitl_approve', '✓ 批准执行'),
+          DarwinNotificationAction.plain('hitl_reject', '✕ 驳回'),
+        ],
+      ),
     ];
 
     final darwinInit = DarwinInitializationSettings(
@@ -256,7 +272,17 @@ class AgentNotificationService {
         if (response.actionId != null && response.actionId!.isNotEmpty) {
           await handleActionResponse(response);
         } else {
-          onOpenTerminal?.call();
+          Map<String, dynamic>? payload;
+          if (response.payload != null && response.payload!.isNotEmpty) {
+            try {
+              payload = jsonDecode(response.payload!) as Map<String, dynamic>;
+            } catch (_) {}
+          }
+          if (payload?['kind'] == 'hitl_l3' && onOpenHitlApproval != null) {
+            onOpenHitlApproval!.call();
+          } else {
+            onOpenTerminal?.call();
+          }
         }
       },
       onDidReceiveBackgroundNotificationResponse: onBackgroundAgentNotification,
@@ -280,17 +306,22 @@ class AgentNotificationService {
   }
 
   /// 通知栏按钮点击 → 直接后台 HTTP POST 到 Mac 协同中枢（携带 Bearer 会话令牌）。
-  static Future<void> handleActionResponse(NotificationResponse response) async {
+  /// 100% 兼容既有 step 通知，同时支持 Phase 4 L3_CONFIRM HITL 审批动作（严格白名单防路径注入 + 双重 Fail-Closed）。
+  static Future<bool> handleActionResponse(
+    NotificationResponse response, {
+    http.Client? client,
+  }) async {
     final actionId = response.actionId;
-    if (actionId == null || actionId.isEmpty) return;
+    if (actionId == null || actionId.isEmpty) return false;
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final token = prefs.getString(kPrefAuthToken)?.trim() ?? '';
     if (token.isEmpty) {
       // 无有效令牌时 Fail-Closed 安全中止，不发送未认证请求
-      return;
+      return false;
     }
+    // 始终只信任本地 prefs 中保存的 macHost，不信任 payload 传入的外部主机
     final macHost = prefs.getString(kPrefMacHost) ?? '192.168.100.104';
     final role = prefs.getString(kPrefDeviceRole) ?? (Platform.isIOS ? 'iphone' : 'android');
 
@@ -301,21 +332,57 @@ class AgentNotificationService {
       } catch (_) {}
     }
 
-    final body = <String, dynamic>{
-      'action': 'step',
-      'device': role,
-      'buttonId': actionId,
-    };
-    if (actionId == 'l1_check' && payload?['selfCheckText'] is String) {
-      body['text'] = payload!['selfCheckText'];
-    } else if (actionId == 'l1_consult' && payload?['consultText'] is String) {
-      body['text'] = payload!['consultText'];
-    }
-
+    final httpClient = client ?? http.Client();
+    final shouldClose = client == null;
     try {
-      await http
+      // Phase 4: L3_CONFIRM 跨端 HITL 系统通知栏审批
+      if (actionId == 'hitl_approve' || actionId == 'hitl_reject') {
+        final cachedManifest = PermissionManifest.tryParseJsonString(
+          prefs.getString(kPrefManifestJson),
+        );
+        if (cachedManifest == null || !cachedManifest.canViewAuditLog) {
+          // 切号为非管理员或缓存权限失效时 Fail-Closed 拦截
+          return false;
+        }
+        final approvalId = (payload?['approvalId'] as String?)?.trim() ?? '';
+        if (!isValidApprovalId(approvalId)) {
+          // 白名单校验阻断空 ID 或路径穿越（如 ../policy）
+          return false;
+        }
+        final uri = Uri.http(
+          '$macHost:5192',
+          '/api/security/approvals/${Uri.encodeComponent(approvalId)}/decide',
+        );
+        await httpClient
+            .post(
+              uri,
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer $token',
+              },
+              body: jsonEncode({
+                'decision': actionId == 'hitl_approve' ? 'approved' : 'rejected',
+              }),
+            )
+            .timeout(const Duration(seconds: 5));
+        return true;
+      }
+
+      // 既有协同 step 通知路由
+      final body = <String, dynamic>{
+        'action': 'step',
+        'device': role,
+        'buttonId': actionId,
+      };
+      if (actionId == 'l1_check' && payload?['selfCheckText'] is String) {
+        body['text'] = payload!['selfCheckText'];
+      } else if (actionId == 'l1_consult' && payload?['consultText'] is String) {
+        body['text'] = payload!['consultText'];
+      }
+
+      await httpClient
           .post(
-            Uri.parse('http://$macHost:5192/action'),
+            Uri.http('$macHost:5192', '/action'),
             headers: {
               'Content-Type': 'application/json',
               'Authorization': 'Bearer $token',
@@ -323,9 +390,45 @@ class AgentNotificationService {
             body: jsonEncode(body),
           )
           .timeout(const Duration(seconds: 5));
+      return true;
     } catch (_) {
       // 网络波动忽略，回到 App 会自动重同步
+      return false;
+    } finally {
+      if (shouldClose) {
+        httpClient.close();
+      }
     }
+  }
+
+  /// 推送跨端 L3_CONFIRM HITL 审批系统通知（独立 ID 区间 400..449，不与 step 通知 200..249 冲突）。
+  Future<void> notifyHitlApproval(HitlApprovalItem item) async {
+    if (kIsWeb || item.id.isEmpty) return;
+    final nid = 400 + (item.id.hashCode.abs() % 50);
+    await showActionable(
+      id: nid,
+      title: '🛡 L3 高危动作待管理员确认',
+      body: '${item.action}（发起：${item.requesterName}）',
+      categoryId: 'jiaxian_hitl_l3',
+      androidActions: const [
+        AndroidNotificationAction(
+          'hitl_approve',
+          '✓ 批准执行',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+        AndroidNotificationAction(
+          'hitl_reject',
+          '✕ 驳回',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+      ],
+      payload: {
+        'kind': 'hitl_l3',
+        'approvalId': item.id,
+      },
+    );
   }
 
   Future<void> showActionable({
