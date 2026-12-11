@@ -53,6 +53,16 @@ async function checkOperations() {
 watch(() => route.meta.community, community => {
   if (!community) void checkOperations();
 }, { immediate: true });
+// Phase 2: 监听权限热更新/换岗吊销，若当前非社区页面无权访问立即回落至安全默认页，杜绝路由滞留
+watch(
+  () => [perms.manifest.value.contextId, perms.manifest.value.manifestVersion] as const,
+  () => {
+    if (route.meta.community) return;
+    if (!perms.canAccessPath(route.path)) {
+      void router.replace({ path: perms.defaultLandingPath() });
+    }
+  },
+);
 </script>
 
 <template>
@@ -91,7 +101,7 @@ watch(() => route.meta.community, community => {
             :title="`打开 ${perms.manifest.value.uiProfile.agentName}（快捷键 ⌘J）`"
             @click="xiaoJia.openWorkbench({ tab: 'feed' })"
           >
-            <XiaoJiaAvatar :size="26" show-dot />
+            <XiaoJiaAvatar :size="26" show-dot follow-context />
             <span>{{ perms.manifest.value.uiProfile.agentName }}</span>
           </button>
           <RouterLink v-if="viewer?.available" to="/community" class="community-cta ios-pressable">

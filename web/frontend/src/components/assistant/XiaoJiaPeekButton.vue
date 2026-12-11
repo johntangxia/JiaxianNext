@@ -1031,6 +1031,7 @@ onBeforeUnmount(() => {
               :size="petSize"
               :action="action"
               :flip-x="flipX"
+              follow-context
               :show-ground-shadow="!showHabitat && perchedKind === 'floor' && !isMoving"
             />
           </button>

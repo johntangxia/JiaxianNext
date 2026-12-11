@@ -69,6 +69,37 @@ watch(
   },
 );
 
+// Phase 2: 切换至个人分身或失去 PDCA 权限时，自动复位闭环 Tab 避免停留在空白面板
+watch(
+  () => perms.canExecutePdca.value,
+  (canPdca) => {
+    if (!canPdca && state.activeTab === 'pdca') {
+      xj.setActiveTab('feed');
+    }
+  },
+);
+
+const nextSwitchableContext = computed(() => {
+  const list = perms.availableContexts.value;
+  if (list.length <= 1) return null;
+  const idx = list.findIndex((c) => c.contextId === perms.activeContextId.value);
+  return list[(idx + 1) % list.length] ?? list[0];
+});
+
+const contextSwitchLabel = computed(() => {
+  const next = nextSwitchableContext.value;
+  if (!next) return '';
+  if (next.tier === 'L2_PERSONAL') return '切至个人分身';
+  if (next.tier === 'L0_GLOBAL') return '切回全站总控';
+  return `切至${next.label}`;
+});
+
+async function handleQuickContextSwitch() {
+  const next = nextSwitchableContext.value;
+  if (!next) return;
+  await perms.switchContext(next.contextId, router);
+}
+
 watch(
   () => state.messages.length,
   async () => {
@@ -173,17 +204,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
           <!-- Pure Apple iOS 27 Liquid Glass Header -->
           <header class="xj-header">
             <div class="xj-brand">
-              <XiaoJiaAvatar :size="38" show-dot />
+              <XiaoJiaAvatar :size="38" show-dot follow-context />
               <div class="xj-brand-text">
                 <div class="xj-brand-row">
-                  <strong>{{ state.soul.personaName }}</strong>
-                  <span class="xj-avatar-name">{{ state.customMediaUrl ? '自定义形象' : currentAvatar.name }}</span>
+                  <strong>{{ perms.manifest.value.uiProfile.agentName || state.soul.personaName }}</strong>
+                  <span class="xj-avatar-name">{{ perms.manifest.value.uiProfile.mascotType === 'channel' ? perms.manifest.value.roleTierLabel : (state.customMediaUrl ? '自定义形象' : currentAvatar.name) }}</span>
                 </div>
-                <span class="xj-engine-sub">{{ currentProvider.name }}</span>
+                <span class="xj-engine-sub">{{ perms.memoryScopeBadge.value.label }} · {{ currentProvider.name }}</span>
               </div>
             </div>
 
             <div class="xj-header-actions">
+              <button
+                v-if="perms.hasMultipleContexts.value && nextSwitchableContext"
+                type="button"
+                class="xj-hdr-btn xj-ctx-switch-btn"
+                data-testid="context-switcher-btn"
+                :disabled="perms.state.switching"
+                @click="handleQuickContextSwitch"
+              >
+                ⇄ {{ contextSwitchLabel }}
+              </button>
               <button
                 type="button"
                 class="xj-hdr-btn"
@@ -235,10 +276,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
               <div v-if="state.activeTab === 'feed'" class="xj-pane-scroll">
                 <XiaoJiaBackstageBriefing />
                 <section class="xj-hero-card">
-                  <XiaoJiaAvatar :size="68" action="happy" show-ground-shadow />
+                  <XiaoJiaAvatar :size="68" action="happy" show-ground-shadow follow-context />
                   <div>
-                    <strong>小稼的主动简报</strong>
-                    <p>汪！我已经帮你把 {{ state.snapshot.channelsCount }} 个社区频道和运营分析大盘巡检完毕，挑出 3 件最值得现在处理的事：</p>
+                    <strong>{{ perms.manifest.value.uiProfile.agentName || '小稼' }}的主动简报</strong>
+                    <p>{{ perms.isPersonalContext.value ? `已为你按个人偏好巡检 ${state.snapshot.channelsCount} 个社区频道，挑出最值得关注的干货：` : `汪！我已经帮你把 ${state.snapshot.channelsCount} 个社区频道和运营分析大盘巡检完毕，挑出最值得现在处理的事：` }}</p>
                   </div>
                 </section>
 
@@ -1233,6 +1274,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
 .xj-backdrop-leave-to .xj-shell {
   transform: translateX(24px) scale(0.98);
   opacity: 0;
+}
+
+.xj-ctx-switch-btn {
+  background: rgba(0, 122, 255, 0.12) !important;
+  color: var(--apple-blue, #007aff) !important;
+  border-color: rgba(0, 122, 255, 0.28) !important;
+  font-weight: 600 !important;
+}
+.xj-ctx-switch-btn:hover:not(:disabled) {
+  background: rgba(0, 122, 255, 0.2) !important;
 }
 
 @media (max-width: 960px) {

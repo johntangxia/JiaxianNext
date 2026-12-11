@@ -76,11 +76,41 @@ export interface PermissionManifest {
 export interface AuthSessionBundle {
   token?: string;
   actorType?: 'human' | 'agent';
+  contextRevoked?: boolean;
   account: AccountRecord;
   availableContexts: AgentContextSummary[];
   activeContextId: string;
   manifest: PermissionManifest;
   permissionsVersion: number;
+}
+
+export interface ScopedMemoryEntry {
+  id: string;
+  namespace: string;
+  text: string;
+  source: 'manual' | 'pdca_playbook' | 'handover' | 'seed' | string;
+  createdBy: string;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface ScopedMemoryResponse {
+  namespace: string;
+  scopeLabel: string;
+  items: ScopedMemoryEntry[];
+  entry?: ScopedMemoryEntry;
+  deletedId?: string;
+}
+
+export interface HandoverResponse {
+  channelId: string;
+  channelName: string;
+  fromAccount: AccountRecord;
+  toAccount: AccountRecord;
+  fromManifest: PermissionManifest;
+  toManifest: PermissionManifest;
+  permissionsVersion: number;
+  channelMemoryCount?: number;
 }
 
 export interface CapabilityMeta {
@@ -285,4 +315,77 @@ export async function fetchDemoDirectoryApi(params: {
     3000,
   );
   return res.ok ? res.data : null;
+}
+
+export async function switchSessionContextApi(
+  contextId: string,
+): Promise<{ ok: boolean; status: number; data: AuthSessionBundle | null }> {
+  const res = await fetchJsonWithTimeout<AuthSessionBundle>(
+    '/device-hub/auth/session',
+    {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ contextId }),
+    },
+    3000,
+  );
+  if (res.ok && res.data?.token) {
+    setStoredAuthToken(res.data.token);
+  }
+  return res;
+}
+
+export async function fetchScopedMemoriesApi(
+  namespace?: string,
+): Promise<{ ok: boolean; status: number; data: ScopedMemoryResponse | null }> {
+  const qs = namespace ? `?namespace=${encodeURIComponent(namespace)}` : '';
+  return fetchJsonWithTimeout<ScopedMemoryResponse>(
+    `/device-hub/api/memories${qs}`,
+    { method: 'GET', headers: getAuthHeaders() },
+    3000,
+  );
+}
+
+export async function addScopedMemoryApi(
+  text: string,
+  namespace?: string,
+): Promise<{ ok: boolean; status: number; data: ScopedMemoryResponse | null }> {
+  return fetchJsonWithTimeout<ScopedMemoryResponse>(
+    '/device-hub/api/memories',
+    {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(namespace ? { text, namespace } : { text }),
+    },
+    3000,
+  );
+}
+
+export async function deleteScopedMemoryApi(
+  memoryId: string,
+  namespace?: string,
+): Promise<{ ok: boolean; status: number; data: ScopedMemoryResponse | null }> {
+  const qs = namespace ? `?namespace=${encodeURIComponent(namespace)}` : '';
+  return fetchJsonWithTimeout<ScopedMemoryResponse>(
+    `/device-hub/api/memories/${encodeURIComponent(memoryId)}${qs}`,
+    { method: 'DELETE', headers: getAuthHeaders() },
+    3000,
+  );
+}
+
+export async function handoverChannelLeadApi(payload: {
+  channelId: string;
+  fromAccountId: string;
+  toAccountId: string;
+  note?: string;
+}): Promise<{ ok: boolean; status: number; data: HandoverResponse | null }> {
+  return fetchJsonWithTimeout<HandoverResponse>(
+    '/device-hub/api/permissions/handover',
+    {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+    4000,
+  );
 }

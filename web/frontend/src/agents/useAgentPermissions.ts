@@ -11,8 +11,10 @@ import {
   getStoredAuthToken,
   setStoredAuthToken,
   switchDemoAccountApi,
+  switchSessionContextApi,
   type AccountRecord,
   type AgentContextSummary,
+  type AuthSessionBundle,
   type AutonomyLevel,
   type CapabilityId,
   type PermissionManifest,
@@ -173,6 +175,22 @@ export function onManifestChange(listener: (m: PermissionManifest) => void): () 
   return () => changeListeners.delete(listener);
 }
 
+/**
+ * 换岗吊销优雅恢复（1-shot 非递归）：
+ * 当服务端告知旧岗位上下文已吊销（contextRevoked === true）时，自动用旧令牌换发回落上下文（如 personal:<uid>）的新令牌。
+ */
+async function handleRevokedContextIfNeeded(bundle: AuthSessionBundle): Promise<void> {
+  if (bundle.contextRevoked && bundle.activeContextId) {
+    const res = await switchSessionContextApi(bundle.activeContextId);
+    if (res.ok && res.data) {
+      applyBundle(res.data);
+      state.lastNotice = `原岗位角色已交接，已自动切换至「${res.data.manifest.uiProfile.agentName}」`;
+      return;
+    }
+  }
+  applyBundle(bundle);
+}
+
 export async function ensureSession(defaultAccountId = 'acc_admin_01'): Promise<void> {
   if (typeof window === 'undefined') {
     state.ready = true;
@@ -186,7 +204,7 @@ export async function ensureSession(defaultAccountId = 'acc_admin_01'): Promise<
     if (existingTok) {
       const { status, bundle } = await fetchMyPermissionsApi();
       if (bundle) {
-        applyBundle(bundle);
+        await handleRevokedContextIfNeeded(bundle);
         return;
       }
       if (status === 401) {
@@ -230,7 +248,7 @@ export async function refreshMyPermissions(): Promise<boolean> {
   refreshPromise = (async () => {
     const { status, bundle } = await fetchMyPermissionsApi();
     if (bundle) {
-      applyBundle(bundle);
+      await handleRevokedContextIfNeeded(bundle);
     } else if (status === 401) {
       setStoredAuthToken(null);
       await ensureSession();
@@ -316,8 +334,36 @@ export async function switchAccount(accountId: string, router?: Router): Promise
   }
 }
 
+export async function switchContext(contextId: string, router?: Router): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  if (!contextId || contextId === state.activeContextId) return true;
+  state.switching = true;
+  try {
+    const res = await switchSessionContextApi(contextId);
+    if (!res.ok || !res.data) {
+      if (res.status === 0) state.hubOnline = false;
+      state.lastNotice = res.status === 403 ? '无权切换至目标视角上下文。' : '切换公私视角失败，请检查策略中枢连接。';
+      return false;
+    }
+    applyBundle(res.data);
+    state.lastNotice = `已切换至「${res.data.manifest.uiProfile.agentName}」`;
+    if (router) {
+      const curPath = router.currentRoute.value.path;
+      if (!canAccessPath(curPath)) {
+        await router.replace({ path: defaultLandingPath() });
+      }
+    }
+    return true;
+  } finally {
+    state.switching = false;
+  }
+}
+
 /** 仅供 Vitest 单测注入指定角色 Manifest 与在线状态。 */
-export function setManifestForTest(manifest: PermissionManifest, opts?: { hubOnline?: boolean }): void {
+export function setManifestForTest(
+  manifest: PermissionManifest,
+  opts?: { hubOnline?: boolean; availableContexts?: AgentContextSummary[] },
+): void {
   state.manifest = manifest;
   state.account = {
     accountId: manifest.accountId,
@@ -328,6 +374,28 @@ export function setManifestForTest(manifest: PermissionManifest, opts?: { hubOnl
     autonomyOverrides: {},
   };
   state.activeContextId = manifest.contextId;
+  if (opts?.availableContexts) {
+    state.availableContexts = opts.availableContexts;
+  } else {
+    const primaryCtx: AgentContextSummary = {
+      contextId: manifest.contextId,
+      tier: manifest.tier,
+      label: manifest.uiProfile.agentName,
+      channelId: manifest.tier === 'L1_CHANNEL' ? manifest.dataScope.channelIds[0] ?? null : null,
+      memoryNamespace: manifest.memoryNamespace,
+    };
+    const contexts: AgentContextSummary[] = [primaryCtx];
+    if (manifest.tier !== 'L2_PERSONAL') {
+      contexts.push({
+        contextId: `personal:${manifest.accountId}`,
+        tier: 'L2_PERSONAL',
+        label: `${manifest.displayName}的个人分身`,
+        channelId: null,
+        memoryNamespace: `personal:${manifest.accountId}`,
+      });
+    }
+    state.availableContexts = contexts;
+  }
   state.permissionsVersion = manifest.manifestVersion;
   state.ready = true;
   state.hubOnline = opts?.hubOnline ?? true;
@@ -338,10 +406,31 @@ export function resetPermissionsForTest(): void {
   setManifestForTest(buildDefaultAdminManifest(), { hubOnline: true });
 }
 
+export function formatMemoryScopeBadge(manifest: PermissionManifest): {
+  label: string;
+  shortLabel: string;
+  tone: 'global' | 'channel' | 'personal';
+} {
+  const ns = manifest.memoryNamespace || '';
+  if (ns === 'global') {
+    return { label: '🌐 全站组织记忆', shortLabel: '全站组织', tone: 'global' };
+  }
+  if (ns.startsWith('channel:')) {
+    const chLabel = manifest.uiProfile.agentName.replace(/\s*Agent$/i, '') || ns.slice(8);
+    return { label: `🏢 ${chLabel}频道组织资产`, shortLabel: `${chLabel}频道资产`, tone: 'channel' };
+  }
+  return { label: '🔒 个人私有记忆', shortLabel: '个人私有', tone: 'personal' };
+}
+
 export function useAgentPermissions() {
   return {
     state,
     manifest: computed(() => state.manifest),
+    availableContexts: computed(() => state.availableContexts),
+    activeContextId: computed(() => state.activeContextId),
+    hasMultipleContexts: computed(() => state.availableContexts.length > 1),
+    isPersonalContext: computed(() => state.manifest.tier === 'L2_PERSONAL'),
+    memoryScopeBadge: computed(() => formatMemoryScopeBadge(state.manifest)),
     hubOnline: computed(() => state.hubOnline),
     ready: computed(() => state.ready),
     canViewGlobalOps: computed(() => hasCapability('analytics.global.read')),
@@ -358,6 +447,7 @@ export function useAgentPermissions() {
     ensureSession,
     refreshMyPermissions,
     switchAccount,
+    switchContext,
     onHubPermissionsVersion,
     onManifestChange,
   };

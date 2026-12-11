@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import {
   fetchAllAccountsApi,
   fetchPermissionCatalogApi,
+  handoverChannelLeadApi,
   updateAccountPermissionsApi,
   type AccountCounts,
   type AccountRecord,
@@ -38,6 +39,99 @@ const draftRevoke = ref<CapabilityId[]>([]);
 const draftAutonomy = ref<Partial<Record<CapabilityId, AutonomyLevel>>>({});
 const newLeadChannel = ref('semiconductor');
 const newExpertChannel = ref('ai-rd');
+
+// Phase 2: 频道负责人换岗交接弹层状态（独立查服务端，不受 25 条分页限制）
+const handoverOpen = ref(false);
+const handoverChannel = ref('semiconductor');
+const handoverLeads = ref<AccountRecord[]>([]);
+const handoverFromId = ref('');
+const handoverCandidateQuery = ref('');
+const handoverCandidates = ref<AccountRecord[]>([]);
+const handoverToId = ref('');
+const handoverNote = ref('');
+const handoverBusy = ref(false);
+const handoverError = ref('');
+
+function syncHandoverFromForChannel(cid: string) {
+  const roleKey = `channel_lead:${cid}`;
+  const currentLead = handoverLeads.value.find((a) => a.roles.includes(roleKey));
+  handoverFromId.value = currentLead?.accountId ?? '';
+}
+
+async function searchHandoverCandidates() {
+  const res = await fetchAllAccountsApi({
+    q: handoverCandidateQuery.value.trim(),
+    channel: handoverCandidateQuery.value.trim() ? 'all' : handoverChannel.value,
+    page: 1,
+    pageSize: 30,
+  });
+  if (res.ok && res.data) {
+    handoverCandidates.value = res.data.accounts.filter((a) => a.accountId !== handoverFromId.value);
+    if (!handoverCandidates.value.some((a) => a.accountId === handoverToId.value)) {
+      handoverToId.value = handoverCandidates.value[0]?.accountId ?? '';
+    }
+  }
+}
+
+async function openHandoverModal() {
+  handoverOpen.value = true;
+  handoverError.value = '';
+  handoverNote.value = '';
+  handoverCandidateQuery.value = '';
+  const leadRes = await fetchAllAccountsApi({ role: 'lead', page: 1, pageSize: 50 });
+  if (leadRes.ok && leadRes.data) {
+    handoverLeads.value = leadRes.data.accounts;
+  }
+  syncHandoverFromForChannel(handoverChannel.value);
+  await searchHandoverCandidates();
+}
+
+let handoverSearchTimer: number | null = null;
+watch(handoverChannel, (cid) => {
+  if (!handoverOpen.value) return;
+  syncHandoverFromForChannel(cid);
+  void searchHandoverCandidates();
+});
+watch(handoverCandidateQuery, () => {
+  if (!handoverOpen.value) return;
+  if (handoverSearchTimer) window.clearTimeout(handoverSearchTimer);
+  handoverSearchTimer = window.setTimeout(() => {
+    void searchHandoverCandidates();
+  }, 200);
+});
+
+async function submitHandover() {
+  if (!handoverChannel.value || !handoverFromId.value || !handoverToId.value) {
+    handoverError.value = '请确认频道、原负责人与接任人均已选择。';
+    return;
+  }
+  handoverBusy.value = true;
+  handoverError.value = '';
+  try {
+    const res = await handoverChannelLeadApi({
+      channelId: handoverChannel.value,
+      fromAccountId: handoverFromId.value,
+      toAccountId: handoverToId.value,
+      note: handoverNote.value.trim(),
+    });
+    if (!res.ok || !res.data) {
+      handoverError.value =
+        res.status === 409
+          ? '所选原负责人当前未持有该频道负责人角色，请刷新后重试。'
+          : res.status === 403
+            ? '仅人类社区管理员可执行换岗交接（L4 门禁）。'
+            : '换岗交接失败，请检查策略中枢连接。';
+      return;
+    }
+    const handoverBanner = `已完成「${res.data.channelName}」换岗交接：${res.data.fromAccount.displayName} → ${res.data.toAccount.displayName}（频道组织记忆 ${res.data.channelMemoryCount ?? 0} 条已完整移交，原负责人旧岗位令牌已即时吊销）。`;
+    handoverOpen.value = false;
+    await loadList(true);
+    statusMsg.value = handoverBanner;
+    await perms.refreshMyPermissions();
+  } finally {
+    handoverBusy.value = false;
+  }
+}
 
 const selectedAccount = computed(() => accounts.value.find(a => a.accountId === selectedId.value) ?? null);
 const selectedManifest = computed(() => (selectedId.value ? manifests.value[selectedId.value] ?? null : null));
@@ -194,12 +288,22 @@ onMounted(async () => {
           社区管理员配置账号角色、能力覆写与 L1–L4 风险闸门；保存后通过策略中枢（:5192）毫秒级热推送至 Web 端及 iPhone / 华为真机。
         </p>
       </div>
-      <div class="stat-pills" data-testid="perm-counts">
-        <div class="stat-pill"><span>全部账号</span><strong>{{ counts.all }}</strong></div>
-        <div class="stat-pill tone-admin"><span>管理员 L0</span><strong>{{ counts.admin }}</strong></div>
-        <div class="stat-pill tone-lead"><span>频道负责人 L1</span><strong>{{ counts.lead }}</strong></div>
-        <div class="stat-pill tone-expert"><span>认证专家 L2+</span><strong>{{ counts.expert }}</strong></div>
-        <div class="stat-pill tone-member"><span>普通用户 L2</span><strong>{{ counts.member }}</strong></div>
+      <div class="hero-right">
+        <div class="stat-pills" data-testid="perm-counts">
+          <div class="stat-pill"><span>全部账号</span><strong>{{ counts.all }}</strong></div>
+          <div class="stat-pill tone-admin"><span>管理员 L0</span><strong>{{ counts.admin }}</strong></div>
+          <div class="stat-pill tone-lead"><span>频道负责人 L1</span><strong>{{ counts.lead }}</strong></div>
+          <div class="stat-pill tone-expert"><span>认证专家 L2+</span><strong>{{ counts.expert }}</strong></div>
+          <div class="stat-pill tone-member"><span>普通用户 L2</span><strong>{{ counts.member }}</strong></div>
+        </div>
+        <button
+          type="button"
+          class="btn-primary handover-trigger-btn"
+          data-testid="open-handover-btn"
+          @click="openHandoverModal"
+        >
+          🔄 频道负责人换岗交接
+        </button>
       </div>
     </header>
 
@@ -358,6 +462,79 @@ onMounted(async () => {
         </div>
       </section>
     </div>
+
+    <!-- Phase 2: 频道负责人换岗交接弹层 (A → B) -->
+    <div v-if="handoverOpen" class="handover-backdrop" @click.self="handoverOpen = false">
+      <div class="panel handover-modal" role="dialog" aria-modal="true" data-testid="handover-modal">
+        <header class="handover-head">
+          <div>
+            <h2>🔄 频道负责人换岗交接（A → B）</h2>
+            <p class="muted">组织资产（频道记忆 / PDCA Playbook）完整移交继任者；原负责人旧岗位令牌即时吊销，个人私有记忆不受影响。</p>
+          </div>
+          <button type="button" class="btn-ghost" @click="handoverOpen = false">✕</button>
+        </header>
+
+        <div v-if="handoverError" class="perm-banner err">{{ handoverError }}</div>
+
+        <div class="handover-form">
+          <label class="ho-field">
+            <span>1. 选择交接频道</span>
+            <select v-model="handoverChannel" class="ctrl-select" data-testid="handover-channel-select">
+              <option v-for="ch in catalog?.channels ?? []" :key="ch.id" :value="ch.id">{{ ch.name }} ({{ ch.id }})</option>
+            </select>
+          </label>
+
+          <label class="ho-field">
+            <span>2. 原频道负责人（自动匹配当前持岗人）</span>
+            <select v-model="handoverFromId" class="ctrl-select" data-testid="handover-from-select">
+              <option v-for="acc in handoverLeads" :key="acc.accountId" :value="acc.accountId">
+                {{ acc.displayName }} ({{ acc.accountId }} · {{ acc.title }})
+              </option>
+            </select>
+          </label>
+
+          <div class="ho-field">
+            <span>3. 检索并选择接任人 B（支持全量 417 人服务端检索）</span>
+            <input
+              v-model="handoverCandidateQuery"
+              type="search"
+              class="ctrl-input"
+              data-testid="handover-candidate-search"
+              placeholder="输入接任人姓名或账号 ID（如：沈清和）…"
+            />
+            <select v-model="handoverToId" class="ctrl-select" data-testid="handover-to-select">
+              <option v-for="cand in handoverCandidates" :key="cand.accountId" :value="cand.accountId">
+                {{ cand.displayName }} ({{ cand.accountId }} · {{ cand.title }})
+              </option>
+            </select>
+          </div>
+
+          <label class="ho-field">
+            <span>4. 交接备注（将自动归档至该频道组织记忆）</span>
+            <input
+              v-model="handoverNote"
+              type="text"
+              class="ctrl-input"
+              data-testid="handover-note-input"
+              placeholder="例如：Q4 频道轮岗交接"
+            />
+          </label>
+        </div>
+
+        <footer class="handover-foot">
+          <button type="button" class="btn-ghost" @click="handoverOpen = false">取消</button>
+          <button
+            type="button"
+            class="btn-primary"
+            :disabled="handoverBusy || !handoverFromId || !handoverToId"
+            data-testid="handover-submit-btn"
+            @click="submitHandover"
+          >
+            {{ handoverBusy ? '交接执行中…' : '确认原子交接' }}
+          </button>
+        </footer>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -482,6 +659,34 @@ onMounted(async () => {
 .cap-id { font-family: ui-monospace, monospace; font-size: 11px; color: #64748b; }
 .cap-desc { color: #475569; }
 .risk-select { height: 30px; font-size: 12px; }
+.hero-right { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.handover-trigger-btn { white-space: nowrap; }
+.handover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.handover-modal {
+  width: min(540px, 100%);
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: #fff;
+  border-radius: 20px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+}
+.handover-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.handover-head h2 { margin: 0 0 4px; font-size: 17px; }
+.handover-form { display: flex; flex-direction: column; gap: 12px; }
+.ho-field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: #0f172a; }
+.handover-foot { display: flex; justify-content: flex-end; gap: 10px; padding-top: 6px; }
 @media (max-width: 1024px) {
   .perm-grid { grid-template-columns: 1fr; }
 }

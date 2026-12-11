@@ -14,7 +14,21 @@ import {
   fetchTasks,
   updateAlertStatus,
 } from '../api/growth';
-import { canMutate, hasCapability, onManifestChange } from '../agents/useAgentPermissions';
+import {
+  canMutate,
+  hasCapability,
+  onManifestChange,
+  refreshMyPermissions,
+  useAgentPermissions,
+} from '../agents/useAgentPermissions';
+import {
+  addScopedMemoryApi,
+  deleteScopedMemoryApi,
+  fetchScopedMemoriesApi,
+  getStoredAuthToken,
+  type PermissionManifest,
+  type ScopedMemoryEntry,
+} from '../agents/permissionClient';
 import { loadSandboxDataset, type SandboxDataset } from '../agents/sandboxData';
 import { callXiaoJiaLlm, getProviderPreset } from './llmClient';
 import { OPS_QUICK_PROMPTS, buildOpsReply, describePageContext, detectOpsIntent } from './opsSkills';
@@ -42,6 +56,35 @@ import {
 } from './types';
 
 const STORAGE_KEY = 'jiaxian.xiaojia.web.v1';
+const V2_MIGRATED_KEY = 'jiaxian.xiaojia.v2_migrated';
+
+function ctxStorageKey(accountId: string, contextId: string): string {
+  return `jiaxian.ctx.${accountId}.${contextId}.v2`;
+}
+
+function secretsStorageKey(accountId: string): string {
+  return `jiaxian.personal.${accountId}.secrets.v2`;
+}
+
+interface PersistedSecretsSlice {
+  providerId: LlmProviderId;
+  selectedModel: string;
+  apiKeys: Partial<Record<LlmProviderId, string>>;
+}
+
+interface PersistedContextSlice {
+  avatarPresetId: string;
+  customMediaUrl: string | null;
+  customMediaKind: 'image' | 'video' | null;
+  peekEnabled: boolean;
+  petMode?: XiaoJiaPetMode;
+  guidePosition?: XiaoJiaGuidePosition;
+  soul: XiaoJiaSoul;
+  memories: string[];
+  memoryItems?: ScopedMemoryEntry[];
+  automations: Array<{ id: string; enabled: boolean; lastRunLabel?: string }>;
+  artifacts: XiaoJiaArtifact[];
+}
 
 interface LiveSnapshot {
   channelsCount: number;
@@ -306,6 +349,17 @@ const state = reactive({
 
   soul: { ...DEFAULT_SOUL } as XiaoJiaSoul,
   memories: [...DEFAULT_MEMORIES],
+  memoryItems: DEFAULT_MEMORIES.map((text, idx) => ({
+    id: `local_mem_seed_${idx}`,
+    namespace: 'global',
+    text,
+    source: 'seed',
+    createdBy: 'acc_admin_01',
+    createdByName: '默认记忆',
+    createdAt: '',
+  })) as ScopedMemoryEntry[],
+  memoryScopeLabel: '🌐 全站组织记忆 (global)',
+  memorySyncing: false,
 
   feed: createDefaultFeed(),
   messages: createInitialMessages(),
@@ -341,65 +395,199 @@ const state = reactive({
   } as LiveSnapshot,
 });
 
-function loadPersisted() {
+const permsRuntime = useAgentPermissions();
+let activeAccountId = permsRuntime.manifest.value.accountId;
+let activeContextId = permsRuntime.manifest.value.contextId;
+let activeScopeKey = `${activeAccountId}::${activeContextId}`;
+let activeNamespace = permsRuntime.manifest.value.memoryNamespace || 'global';
+let scopeHydrated = false;
+let scopeLoadSeq = 0;
+
+function makeLocalEntries(texts: string[], namespace: string, accountId: string): ScopedMemoryEntry[] {
+  return texts.map((text, idx) => ({
+    id: `local_mem_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+    namespace,
+    text,
+    source: 'seed',
+    createdBy: accountId,
+    createdByName: '本地记忆',
+    createdAt: '',
+  }));
+}
+
+function defaultMemoriesForManifest(manifest: PermissionManifest): string[] {
+  if (manifest.tier === 'L0_GLOBAL') return [...DEFAULT_MEMORIES];
+  if (manifest.tier === 'L1_CHANNEL') {
+    const chName = manifest.uiProfile.agentName.replace(/\s*Agent$/i, '');
+    return [
+      `【${chName}频道 SOP】每日 09:00 巡检本频道流量与头部实战帖，优先联动相邻频道互推`,
+      `【${chName} 1+1 规范】跨领域研讨时优先邀约本领域认证专家入席并准备数据简报`,
+    ];
+  }
+  return [
+    '个人阅读偏好：偏好结构化对比表格与一线架构实测数据，结论先行',
+    '个人创作习惯：零散技术笔记优先整理为「背景问题 → 落地架构 → 实测收益」三段式草稿',
+  ];
+}
+
+function defaultSoulForManifest(manifest: PermissionManifest): XiaoJiaSoul {
+  return {
+    ...DEFAULT_SOUL,
+    personaName: manifest.uiProfile.agentName || DEFAULT_SOUL.personaName,
+    roleTitle: manifest.uiProfile.roleTitle || DEFAULT_SOUL.roleTitle,
+  };
+}
+
+function defaultScopeLabelForManifest(manifest: PermissionManifest): string {
+  const ns = manifest.memoryNamespace || 'global';
+  if (ns === 'global') return '🌐 全站组织记忆 (global)';
+  if (ns.startsWith('channel:')) {
+    const chName = manifest.uiProfile.agentName.replace(/\s*Agent$/i, '') || ns.slice(8);
+    return `🏢 ${chName}频道组织资产 (${ns})`;
+  }
+  return `🔒 个人私有记忆 (${ns})`;
+}
+
+function migrateLegacyV1IfNeeded(): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
+    if (window.localStorage.getItem(V2_MIGRATED_KEY) === '1') return;
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
-    const data = JSON.parse(raw) as Partial<PersistedSlice>;
-    if (data.avatarPresetId) state.avatarPresetId = data.avatarPresetId;
-    if (typeof data.customMediaUrl !== 'undefined') state.customMediaUrl = data.customMediaUrl;
-    if (typeof data.customMediaKind !== 'undefined') state.customMediaKind = data.customMediaKind;
-    if (typeof data.peekEnabled === 'boolean') state.peekEnabled = data.peekEnabled;
-    if (data.petMode === 'roam' || data.petMode === 'peek' || data.petMode === 'hidden') {
-      state.petMode = data.petMode;
-      state.peekEnabled = data.petMode !== 'hidden';
+    const legacy = JSON.parse(raw) as Partial<PersistedSlice>;
+    const adminCtxKey = ctxStorageKey('acc_admin_01', 'global:xiaojia');
+    const adminSecKey = secretsStorageKey('acc_admin_01');
+    if (!window.localStorage.getItem(adminCtxKey)) {
+      const ctxSlice: PersistedContextSlice = {
+        avatarPresetId: legacy.avatarPresetId ?? 'corgi',
+        customMediaUrl: legacy.customMediaUrl ?? null,
+        customMediaKind: legacy.customMediaKind ?? null,
+        peekEnabled: typeof legacy.peekEnabled === 'boolean' ? legacy.peekEnabled : true,
+        petMode: legacy.petMode ?? 'roam',
+        guidePosition: legacy.guidePosition ?? 'follow',
+        soul: legacy.soul ? { ...DEFAULT_SOUL, ...legacy.soul } : { ...DEFAULT_SOUL },
+        memories: Array.isArray(legacy.memories) && legacy.memories.length > 0 ? [...legacy.memories] : [...DEFAULT_MEMORIES],
+        automations: Array.isArray(legacy.automations) ? legacy.automations : [],
+        artifacts: Array.isArray(legacy.artifacts) && legacy.artifacts.length > 0 ? legacy.artifacts : createInitialArtifacts(),
+      };
+      window.localStorage.setItem(adminCtxKey, JSON.stringify(ctxSlice));
     }
-    if (data.guidePosition === 'follow' || data.guidePosition === 'dock') {
-      state.guidePosition = data.guidePosition;
+    if (!window.localStorage.getItem(adminSecKey)) {
+      const secSlice: PersistedSecretsSlice = {
+        providerId: legacy.providerId ?? 'offline',
+        selectedModel: legacy.selectedModel ?? 'xiaojia-local-v1',
+        apiKeys: legacy.apiKeys ? { ...legacy.apiKeys } : {},
+      };
+      window.localStorage.setItem(adminSecKey, JSON.stringify(secSlice));
     }
-    if (data.providerId) state.providerId = data.providerId;
-    if (data.selectedModel) state.selectedModel = data.selectedModel;
-    if (data.apiKeys) state.apiKeys = { ...data.apiKeys };
-    if (data.soul) state.soul = { ...DEFAULT_SOUL, ...data.soul };
-    if (Array.isArray(data.memories) && data.memories.length > 0) state.memories = [...data.memories];
-    if (Array.isArray(data.automations)) {
-      for (const saved of data.automations) {
-        const hit = state.automations.find((a) => a.id === saved.id);
-        if (hit) {
-          hit.enabled = saved.enabled;
-          if (saved.lastRunLabel) hit.lastRunLabel = saved.lastRunLabel;
-        }
-      }
-    }
-    if (Array.isArray(data.artifacts) && data.artifacts.length > 0) {
-      state.artifacts = data.artifacts;
-    }
+    window.localStorage.setItem(V2_MIGRATED_KEY, '1');
   } catch {
-    // Ignore malformed localStorage
+    // Ignore malformed legacy storage
   }
 }
 
+function loadScope(manifest: PermissionManifest): void {
+  migrateLegacyV1IfNeeded();
+
+  activeAccountId = manifest.accountId;
+  activeContextId = manifest.contextId;
+  activeScopeKey = `${activeAccountId}::${activeContextId}`;
+  activeNamespace = manifest.memoryNamespace || `personal:${activeAccountId}`;
+
+  // Reset context-scoped state to clean defaults for this manifest
+  state.avatarPresetId = 'corgi';
+  state.customMediaUrl = null;
+  state.customMediaKind = null;
+  state.peekEnabled = true;
+  state.petMode = 'roam';
+  state.guidePosition = 'follow';
+  state.soul = defaultSoulForManifest(manifest);
+  const seedTexts = defaultMemoriesForManifest(manifest);
+  state.memories = [...seedTexts];
+  state.memoryItems = makeLocalEntries(seedTexts, activeNamespace, activeAccountId);
+  state.memoryScopeLabel = defaultScopeLabelForManifest(manifest);
+  state.artifacts = createInitialArtifacts();
+
+  // Reset account-scoped secrets before loading target account's secrets (zero cross-account leak!)
+  state.providerId = 'offline';
+  state.selectedModel = 'xiaojia-local-v1';
+  state.apiKeys = {};
+
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const ctxRaw = window.localStorage.getItem(ctxStorageKey(activeAccountId, activeContextId));
+      if (ctxRaw) {
+        const data = JSON.parse(ctxRaw) as Partial<PersistedContextSlice>;
+        if (data.avatarPresetId) state.avatarPresetId = data.avatarPresetId;
+        if (typeof data.customMediaUrl !== 'undefined') state.customMediaUrl = data.customMediaUrl;
+        if (typeof data.customMediaKind !== 'undefined') state.customMediaKind = data.customMediaKind;
+        if (typeof data.peekEnabled === 'boolean') state.peekEnabled = data.peekEnabled;
+        if (data.petMode === 'roam' || data.petMode === 'peek' || data.petMode === 'hidden') {
+          state.petMode = data.petMode;
+          state.peekEnabled = data.petMode !== 'hidden';
+        }
+        if (data.guidePosition === 'follow' || data.guidePosition === 'dock') {
+          state.guidePosition = data.guidePosition;
+        }
+        if (data.soul) state.soul = { ...defaultSoulForManifest(manifest), ...data.soul };
+        if (Array.isArray(data.memoryItems) && data.memoryItems.length > 0) {
+          state.memoryItems = data.memoryItems.map((m) => ({ ...m }));
+          state.memories = state.memoryItems.map((m) => m.text);
+        } else if (Array.isArray(data.memories)) {
+          state.memories = [...data.memories];
+          state.memoryItems = makeLocalEntries(state.memories, activeNamespace, activeAccountId);
+        }
+        if (Array.isArray(data.automations)) {
+          for (const saved of data.automations) {
+            const hit = state.automations.find((a) => a.id === saved.id);
+            if (hit) {
+              hit.enabled = saved.enabled;
+              if (saved.lastRunLabel) hit.lastRunLabel = saved.lastRunLabel;
+            }
+          }
+        }
+        if (Array.isArray(data.artifacts) && data.artifacts.length > 0) {
+          state.artifacts = data.artifacts;
+        }
+      }
+    } catch {
+      // Ignore malformed context cache
+    }
+
+    try {
+      const secRaw = window.localStorage.getItem(secretsStorageKey(activeAccountId));
+      if (secRaw) {
+        const sec = JSON.parse(secRaw) as Partial<PersistedSecretsSlice>;
+        if (sec.providerId) state.providerId = sec.providerId;
+        if (sec.selectedModel) state.selectedModel = sec.selectedModel;
+        if (sec.apiKeys) state.apiKeys = { ...sec.apiKeys };
+      }
+    } catch {
+      // Ignore malformed secrets cache
+    }
+  }
+
+  scopeHydrated = true;
+}
+
 function persist() {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined' || !window.localStorage || !scopeHydrated) return;
   try {
     // Never persist huge blob: URLs; keep data: URLs under ~1.2MB
     const safeCustomUrl =
       state.customMediaUrl && state.customMediaUrl.startsWith('data:') && state.customMediaUrl.length < 1_500_000
         ? state.customMediaUrl
         : null;
-    const payload: PersistedSlice = {
+    const ctxPayload: PersistedContextSlice = {
       avatarPresetId: state.avatarPresetId,
       customMediaUrl: safeCustomUrl,
       customMediaKind: safeCustomUrl ? state.customMediaKind : null,
       peekEnabled: state.peekEnabled,
       petMode: state.petMode,
       guidePosition: state.guidePosition,
-      providerId: state.providerId,
-      selectedModel: state.selectedModel,
-      apiKeys: { ...state.apiKeys },
       soul: { ...state.soul },
       memories: [...state.memories],
+      memoryItems: state.memoryItems.slice(0, 120),
       automations: state.automations.map((a) => ({
         id: a.id,
         enabled: a.enabled,
@@ -407,14 +595,47 @@ function persist() {
       })),
       artifacts: state.artifacts.slice(0, 20),
     };
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    const secPayload: PersistedSecretsSlice = {
+      providerId: state.providerId,
+      selectedModel: state.selectedModel,
+      apiKeys: { ...state.apiKeys },
+    };
+    window.localStorage.setItem(ctxStorageKey(activeAccountId, activeContextId), JSON.stringify(ctxPayload));
+    window.localStorage.setItem(secretsStorageKey(activeAccountId), JSON.stringify(secPayload));
   } catch {
     // Quota exceeded or disabled storage
   }
 }
 
+function canSyncMemoriesWithHub(): boolean {
+  return typeof window !== 'undefined' && Boolean(getStoredAuthToken()) && permsRuntime.hubOnline.value;
+}
+
+async function syncMemoriesFromHub(): Promise<void> {
+  if (!canSyncMemoriesWithHub()) return;
+  const seq = ++scopeLoadSeq;
+  const expectedNs = activeNamespace;
+  state.memorySyncing = true;
+  try {
+    const res = await fetchScopedMemoriesApi(expectedNs);
+    if (seq !== scopeLoadSeq || activeNamespace !== expectedNs) return;
+    if (res.ok && res.data) {
+      state.memoryItems = res.data.items;
+      state.memories = res.data.items.map((item) => item.text);
+      state.memoryScopeLabel = res.data.scopeLabel || state.memoryScopeLabel;
+      persist();
+    } else if (res.status === 403) {
+      void refreshMyPermissions();
+    }
+  } finally {
+    if (seq === scopeLoadSeq) {
+      state.memorySyncing = false;
+    }
+  }
+}
+
 if (typeof window !== 'undefined') {
-  loadPersisted();
+  loadScope(permsRuntime.manifest.value);
 }
 
 function logActivity(action: string, detail: string, status: XiaoJiaActivityLog['status'] = 'ok') {
@@ -835,6 +1056,7 @@ export function useXiaoJia() {
     if (typeof options?.expanded === 'boolean') state.expanded = options.expanded;
     if (options?.tab) state.activeTab = options.tab;
     void syncLiveContext();
+    void syncMemoriesFromHub();
     if (options?.prompt) {
       state.activeTab = 'chat';
       void sendPrompt(options.prompt);
@@ -960,16 +1182,58 @@ export function useXiaoJia() {
   function addMemory(text: string) {
     const clean = text.trim();
     if (!clean) return;
+    const expectedNs = activeNamespace;
+    const tempEntry: ScopedMemoryEntry = {
+      id: uid('local_mem'),
+      namespace: expectedNs,
+      text: clean,
+      source: 'manual',
+      createdBy: activeAccountId,
+      createdByName: permsRuntime.manifest.value.displayName || activeAccountId,
+      createdAt: nowTimeLabel(),
+    };
     state.memories.unshift(clean);
+    state.memoryItems.unshift(tempEntry);
     persist();
-    logActivity('写入长期记忆', clean.slice(0, 32));
+    logActivity('写入隔离记忆', `[${expectedNs}] ${clean.slice(0, 32)}`);
+
+    if (canSyncMemoriesWithHub()) {
+      const seq = ++scopeLoadSeq;
+      void addScopedMemoryApi(clean, expectedNs).then((res) => {
+        if (seq !== scopeLoadSeq || activeNamespace !== expectedNs) return;
+        if (res.ok && res.data) {
+          state.memoryItems = res.data.items;
+          state.memories = res.data.items.map((item) => item.text);
+          state.memoryScopeLabel = res.data.scopeLabel || state.memoryScopeLabel;
+          persist();
+        } else if (res.status === 403) {
+          void refreshMyPermissions();
+        }
+      });
+    }
   }
 
   function removeMemory(index: number) {
     if (index < 0 || index >= state.memories.length) return;
+    const expectedNs = activeNamespace;
     const [removed] = state.memories.splice(index, 1);
+    const [removedItem] = state.memoryItems.splice(index, 1);
     persist();
-    logActivity('移除长期记忆', removed.slice(0, 32));
+    logActivity('移除隔离记忆', `[${expectedNs}] ${removed.slice(0, 32)}`);
+
+    if (canSyncMemoriesWithHub() && removedItem && !removedItem.id.startsWith('local_mem_')) {
+      const seq = ++scopeLoadSeq;
+      void deleteScopedMemoryApi(removedItem.id, expectedNs).then((res) => {
+        if (seq !== scopeLoadSeq || activeNamespace !== expectedNs) return;
+        if (res.ok && res.data) {
+          state.memoryItems = res.data.items;
+          state.memories = res.data.items.map((item) => item.text);
+          persist();
+        } else if (res.status === 403) {
+          void refreshMyPermissions();
+        }
+      });
+    }
   }
 
   function updateSoul(patch: Partial<XiaoJiaSoul>) {
@@ -1200,27 +1464,40 @@ export function useXiaoJia() {
     }
   }
 
+  function handleManifestSwitch(nextManifest: PermissionManifest) {
+    scopeLoadSeq += 1;
+    loadScope(nextManifest);
+    applyDataScopeToState();
+    state.snapshot.syncedAt = '未同步';
+    void syncMemoriesFromHub();
+  }
+
   if (!manifestListenerBound) {
     manifestListenerBound = true;
-    onManifestChange(() => {
-      applyDataScopeToState();
-      state.snapshot.syncedAt = '未同步';
+    onManifestChange((nextManifest) => {
+      handleManifestSwitch(nextManifest);
     });
+  }
+  const desiredScopeKey = `${permsRuntime.manifest.value.accountId}::${permsRuntime.manifest.value.contextId}`;
+  if (!scopeHydrated || activeScopeKey !== desiredScopeKey) {
+    handleManifestSwitch(permsRuntime.manifest.value);
   }
 
   function resetForTest() {
+    scopeLoadSeq += 1;
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.removeItem(STORAGE_KEY);
+      const keysToClear: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const k = window.localStorage.key(i);
+        if (k && (k === STORAGE_KEY || k === V2_MIGRATED_KEY || k.startsWith('jiaxian.ctx.') || k.startsWith('jiaxian.personal.'))) {
+          keysToClear.push(k);
+        }
+      }
+      for (const k of keysToClear) {
+        window.localStorage.removeItem(k);
+      }
     }
-    state.avatarPresetId = 'corgi';
-    state.customMediaUrl = null;
-    state.customMediaKind = null;
-    state.peekEnabled = true;
-    state.petMode = 'roam';
-    state.providerId = 'offline';
-    state.selectedModel = 'xiaojia-local-v1';
-    state.apiKeys = {};
-    state.memories = [...DEFAULT_MEMORIES];
+    loadScope(permsRuntime.manifest.value);
     state.approvals = [];
     state.artifacts = createInitialArtifacts();
     state.pageContext = null;
@@ -1240,6 +1517,7 @@ export function useXiaoJia() {
     opsQuickPrompts,
     setPageContext,
     syncLiveContext,
+    syncMemoriesFromHub,
     openWorkbench,
     closeWorkbench,
     toggleExpanded,
