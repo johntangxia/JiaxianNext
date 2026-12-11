@@ -9,12 +9,15 @@ import XiaoJiaBrainPanel from './XiaoJiaBrainPanel.vue';
 import XiaoJiaTradeoffStudio from './XiaoJiaTradeoffStudio.vue';
 import XiaoJiaBackstageBriefing from './XiaoJiaBackstageBriefing.vue';
 import XiaoJiaPdcaPanel from './XiaoJiaPdcaPanel.vue';
+import XiaoJiaSeminarPanel from './XiaoJiaSeminarPanel.vue';
 import { usePdcaHub } from '../../agents/usePdcaHub';
 import { useAgentPermissions } from '../../agents/useAgentPermissions';
+import { useSeminarA2A } from '../../agents/useSeminarA2A';
 
 const xj = useXiaoJia();
 const pdca = usePdcaHub();
 const perms = useAgentPermissions();
+const sem = useSeminarA2A();
 const { state, currentAvatar, currentProvider, pendingApprovalCount, connectors, isOpsPage, opsQuickPrompts } = xj;
 const route = useRoute();
 const router = useRouter();
@@ -49,7 +52,7 @@ const presetPrompts = computed(() => (isOpsPage.value && perms.canViewChannelOps
 
 const mainTabs = computed<Array<{ id: XiaoJiaTab; label: string; badge?: number }>>(() => {
   const base: Array<{ id: XiaoJiaTab; label: string; badge?: number }> = [
-    { id: 'feed', label: '动态' },
+    { id: 'feed', label: '动态', badge: sem.pendingInviteCount.value || undefined },
     { id: 'chat', label: '对话' },
     ...(isOpsPage.value && perms.canExecutePdca.value ? [{ id: 'pdca' as XiaoJiaTab, label: '闭环', badge: pdca.totalAttention.value || undefined }] : []),
     { id: 'skills', label: '技能' },
@@ -59,6 +62,10 @@ const mainTabs = computed<Array<{ id: XiaoJiaTab; label: string; badge?: number 
   }
   return base;
 });
+
+const showBackstageOpsCards = computed(
+  () => perms.canViewChannelOps.value || perms.hasCapability('seminar.participate'),
+);
 
 watch(
   () => state.expanded,
@@ -274,7 +281,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
 
               <!-- 1. FEED TAB (Muse-style proactive actionable briefing) -->
               <div v-if="state.activeTab === 'feed'" class="xj-pane-scroll">
-                <XiaoJiaBackstageBriefing />
+                <XiaoJiaSeminarPanel v-if="sem.showSeminarPanel.value" />
+                <XiaoJiaBackstageBriefing v-if="showBackstageOpsCards" />
                 <section class="xj-hero-card">
                   <XiaoJiaAvatar :size="68" action="happy" show-ground-shadow follow-context />
                   <div>
@@ -429,15 +437,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                     </div>
                   </div>
 
-                  <div v-if="state.busy" class="xj-typing">小稼正在结合社区与运营数据思考…</div>
+                  <div v-if="state.busy" class="xj-typing">
+                    {{ perms.isPersonalContext.value ? `${perms.manifest.value.uiProfile.agentName}正在结合社区内容与你的私有记忆思考…` : '小稼正在结合社区与运营数据思考…' }}
+                  </div>
                 </div>
 
                 <form class="xj-composer" @submit.prevent="submitChat">
-                  <XiaoJiaAvatar :size="34" />
+                  <XiaoJiaAvatar :size="34" follow-context />
                   <input
                     v-model="draftInput"
                     type="text"
-                    :placeholder="isOpsPage ? '问小稼：解读看板、诊断频道异常、全频道晨报、运营周报…' : '问小稼：早报、多帖对比、整理草稿、诊断运营异动…'"
+                    :placeholder="
+                      isOpsPage && perms.canViewChannelOps.value
+                        ? '问小稼：解读看板、诊断频道异常、全频道晨报、运营周报…'
+                        : perms.isPersonalContext.value
+                          ? '问个人分身：社区早报、帖子导读、多帖对比、笔记润色成稿…'
+                          : '问小稼：早报、多帖对比、整理草稿、诊断运营异动…'
+                    "
                     :disabled="state.busy"
                   />
                   <button type="submit" class="xj-send-btn" :disabled="!draftInput.trim() || state.busy" aria-label="发送">
@@ -448,9 +464,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
 
               <!-- 3. SKILLS & CONNECTORS TAB (WorkBuddy capabilities + Muse Goals) -->
               <div v-else-if="state.activeTab === 'skills'" class="xj-pane-scroll">
-                <XiaoJiaTradeoffStudio />
+                <XiaoJiaTradeoffStudio v-if="showBackstageOpsCards" />
                 <section class="xj-section-box">
-                  <div class="xj-box-title">已挂载稼先双端连接器 (4)</div>
+                  <div class="xj-box-title">已挂载稼先双端连接器 ({{ connectors.length }})</div>
                   <div class="xj-conn-grid">
                     <div v-for="c in connectors" :key="c.id" class="xj-conn-card">
                       <div class="xj-conn-head">

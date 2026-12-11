@@ -991,6 +991,47 @@ video.community-reader-image { object-fit: contain; }
 }
 .community-field textarea { resize: vertical; }
 
+.community-xiaojia-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 9px 0 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 122, 255, 0.22);
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--jx-ink, #0f172a);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.community-xiaojia-pill:hover {
+  background: #ffffff;
+  border-color: rgba(0, 122, 255, 0.42);
+  color: var(--jx-blue, #007aff);
+}
+.community-xiaojia-label {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.community-xiaojia-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ff3b30;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* ---- Mobile Responsive + Floating Liquid Glass Capsule Dock ---- */
 @media (max-width: 760px) {
   .community-ui { padding-bottom: 78px; }
@@ -1005,6 +1046,8 @@ video.community-reader-image { object-fit: contain; }
   .community-account-link,
   .community-ops-pill,
   .community-demo-label { display: none; }
+  .community-xiaojia-label { display: none; }
+  .community-xiaojia-pill { padding: 0 6px; }
   .community-search { flex: 1; min-height: 42px; padding: 0 10px; gap: 5px; }
   .community-search input { font-size: 12.5px; }
   .community-ui .community-primary { padding: 0 11px; min-height: 32px; font-size: 12px; }

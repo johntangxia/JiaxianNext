@@ -9,8 +9,12 @@ import CommunityAvatar from './CommunityAvatar.vue';
 import ExpertTierBadge from './ExpertTierBadge.vue';
 import LiveThoughtStudio from './LiveThoughtStudio.vue';
 import AiRoundtablePanel, { type RoundtableReply } from './AiRoundtablePanel.vue';
+import { useXiaoJia } from '../../assistant/useXiaoJia';
+import { useAgentPermissions } from '../../agents/useAgentPermissions';
 
 const route = useRoute();
+const xiaoJia = useXiaoJia();
+const perms = useAgentPermissions();
 const id = computed(() => String(route.params.id));
 const post = ref<CommunityPost>();
 const state = ref<CommunityInteraction>();
@@ -190,6 +194,25 @@ const articleBlocks = computed(() => {
     }));
 });
 
+function openPersonalGuide() {
+  if (!post.value) return;
+  const excerpt = (post.value.body || '').replace(/\s+/g, ' ').slice(0, 180);
+  xiaoJia.openWorkbench({
+    tab: 'chat',
+    prompt: `请用 3 条核心要点为我导读《${post.value.title}》（频道：${post.value.channelLabel}），并提炼可落地的避坑建议。正文节选：${excerpt}`,
+  });
+}
+
+function savePostToScopedMemory() {
+  if (!post.value) return;
+  const note = `【读帖笔记 · ${post.value.channelLabel}】《${post.value.title}》（作者：${post.value.author}）`;
+  xiaoJia.addMemory(note);
+  const scopeText = perms.isPersonalContext.value
+    ? '个人私有记忆'
+    : perms.memoryScopeBadge.value.shortLabel;
+  feedback.value = `已沉淀至「${scopeText}」✓`;
+}
+
 watch(id, (value) => { if (value !== 'undefined') void load(); }, { immediate: true });
 </script>
 
@@ -225,6 +248,12 @@ watch(id, (value) => { if (value !== 'undefined') void load(); }, { immediate: t
         <button class="community-soft" type="button" :disabled="sending" :aria-pressed="state.saved" @click="react('FAVORITE')">{{ state.saved ? '已收藏' : '收藏' }}</button>
         <button v-if="viewer?.accountId !== post.accountId" class="community-soft" type="button" :disabled="sending" :aria-pressed="state.following" @click="follow">{{ state.following ? '已关注' : '关注' }} {{ post.author }}</button>
         <button class="community-soft" type="button" :disabled="sending" @click="share">分享</button>
+        <button class="community-soft" type="button" data-testid="post-ai-guide-btn" @click="openPersonalGuide">
+          ✨ {{ perms.isPersonalContext.value ? '个人分身导读' : '小稼智能导读' }}
+        </button>
+        <button class="community-soft" type="button" data-testid="post-save-note-btn" @click="savePostToScopedMemory">
+          📝 {{ perms.isPersonalContext.value ? '沉淀至个人笔记' : `沉淀至${perms.memoryScopeBadge.value.shortLabel}` }}
+        </button>
       </div>
       <label v-if="shareUrl" class="community-field">分享链接<input :value="shareUrl" readonly /></label>
       <p v-if="feedback" class="community-muted" aria-live="polite">{{ feedback }}</p>

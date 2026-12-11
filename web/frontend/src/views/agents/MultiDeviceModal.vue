@@ -10,6 +10,7 @@ import {
   type MultiDeviceRoomState,
 } from '../../agents/multiDeviceClient';
 import { useAgentPermissions } from '../../agents/useAgentPermissions';
+import { useSeminarA2A } from '../../agents/useSeminarA2A';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -27,6 +28,7 @@ const open = computed({
   set: v => emit('update:modelValue', v),
 });
 const perms = useAgentPermissions();
+const sem = useSeminarA2A();
 
 const room = ref<MultiDeviceRoomState | null>(null);
 const connected = ref(false);
@@ -340,12 +342,27 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
           </ul>
         </div>
 
+        <!-- L2+ 受邀专家 1+1 预研确认观点（来自 A2A 分层研讨闭环） -->
+        <div v-if="sem.submittedOrAdopted.value.length" class="md-summary-card" data-testid="md-seminar-insights">
+          <div class="md-summary-head">
+            <strong>🎓 特邀专家 1+1 确认观点（{{ sem.submittedOrAdopted.value.length }}）</strong>
+          </div>
+          <ul class="md-summary-actions">
+            <li v-for="inv in sem.submittedOrAdopted.value.slice(0, 3)" :key="inv.id">
+              <strong>[{{ inv.channelName }} · {{ inv.expertName }}]</strong> 《{{ inv.topic }}》：{{ inv.finalText }}
+            </li>
+          </ul>
+        </div>
+
         <!-- 三端实时消息流 -->
         <div class="md-feed">
           <div v-if="feed.length" class="md-feed-list">
-            <div v-for="m in feed" :key="m.id" class="md-msg" :class="{ human: m.senderMode === 'human' && m.fromDevice !== 'mac' }">
-              <b>{{ deviceBadge(m.fromDevice) }} · {{ agentName(m.fromAgent) }}</b>
-              <span v-if="m.fromDevice !== 'mac'" class="md-sender-pill" :class="m.senderMode ?? 'human'">
+            <div v-for="m in feed" :key="m.id" class="md-msg" :class="{ human: (m.senderMode === 'human' && m.fromDevice !== 'mac') || m.kind === 'seminar-expert' }">
+              <b>{{ m.kind === 'seminar-expert' ? '🎓 L2+ 专家回传' : deviceBadge(m.fromDevice) }} · {{ agentName(m.fromAgent) }}</b>
+              <span v-if="m.kind === 'seminar-expert'" class="md-sender-pill human">
+                🎓 专家本人确认 · {{ m.humanName || '' }}
+              </span>
+              <span v-else-if="m.fromDevice !== 'mac'" class="md-sender-pill" :class="m.senderMode ?? 'human'">
                 {{ m.senderMode === 'agent' ? '🤖 Agent 代理' : (m.partnerRole === 'expert' ? `🎓 专家亲发 · ${m.humanName || ''}` : `👤 运营亲发 · ${m.humanName || ''}`) }}
               </span>
               <em>{{ m.topic }}</em>

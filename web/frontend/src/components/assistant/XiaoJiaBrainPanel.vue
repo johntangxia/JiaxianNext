@@ -40,6 +40,8 @@ watch(
 function sourceTagLabel(src?: string): string {
   if (src === 'pdca_playbook') return 'PDCA 战果';
   if (src === 'handover') return '换岗交接';
+  if (src === 'seminar_adopted') return '研讨采纳';
+  if (src === 'seminar_note') return '研讨笔记';
   if (src === 'manual') return '手动';
   return '默认';
 }

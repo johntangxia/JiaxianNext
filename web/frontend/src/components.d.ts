@@ -63,6 +63,7 @@ declare module 'vue' {
     XiaoJiaHabitatStage: typeof import('./components/assistant/XiaoJiaHabitatStage.vue')['default']
     XiaoJiaPdcaPanel: typeof import('./components/assistant/XiaoJiaPdcaPanel.vue')['default']
     XiaoJiaPeekButton: typeof import('./components/assistant/XiaoJiaPeekButton.vue')['default']
+    XiaoJiaSeminarPanel: typeof import('./components/assistant/XiaoJiaSeminarPanel.vue')['default']
     XiaoJiaTradeoffStudio: typeof import('./components/assistant/XiaoJiaTradeoffStudio.vue')['default']
   }
   export interface GlobalDirectives {

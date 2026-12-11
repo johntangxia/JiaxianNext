@@ -7,7 +7,9 @@ import { ApiError } from '../../api/http';
 import { loadCommunityViewer, viewer } from '../../community/state';
 import CommunityAvatar from './CommunityAvatar.vue';
 import AccountDemoSwitcher from '../../components/AccountDemoSwitcher.vue';
+import XiaoJiaAvatar from '../../components/assistant/XiaoJiaAvatar.vue';
 import { useAgentPermissions } from '../../agents/useAgentPermissions';
+import { useSeminarA2A } from '../../agents/useSeminarA2A';
 import { communityCatalogKey } from '../../community/viewContext';
 import { track } from '../../community/telemetry';
 import { useXiaoJia } from '../../assistant/useXiaoJia';
@@ -19,6 +21,7 @@ const route = useRoute();
 const router = useRouter();
 const xiaoJia = useXiaoJia();
 const perms = useAgentPermissions();
+const sem = useSeminarA2A();
 const catalog = ref<CommunityChannel[]>([]);
 const status = ref<'loading' | 'ready' | 'login' | 'denied' | 'inactive' | 'error'>('loading');
 const query = ref('');
@@ -165,6 +168,19 @@ void start();
 
         <div class="lg-capsule community-actions-capsule">
           <AccountDemoSwitcher />
+          <button
+            type="button"
+            class="community-xiaojia-pill ios-pressable"
+            data-testid="community-open-agent"
+            :title="`打开 ${perms.manifest.value.uiProfile.agentName}（快捷键 ⌘J）`"
+            @click="xiaoJia.openWorkbench({ tab: 'feed' })"
+          >
+            <XiaoJiaAvatar :size="22" show-dot follow-context />
+            <span class="community-xiaojia-label">{{ perms.manifest.value.uiProfile.agentName }}</span>
+            <span v-if="sem.pendingInviteCount.value > 0" class="community-xiaojia-badge" data-testid="community-seminar-badge">
+              {{ sem.pendingInviteCount.value }}
+            </span>
+          </button>
           <RouterLink
             v-if="perms.canViewChannelOps.value"
             class="community-ops-pill ios-pressable"

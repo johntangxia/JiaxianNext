@@ -113,6 +113,55 @@ export interface HandoverResponse {
   channelMemoryCount?: number;
 }
 
+export interface CertifiedExpertItem {
+  accountId: string;
+  displayName: string;
+  title: string;
+  channelId: string;
+  channelName: string;
+}
+
+export interface SeminarInvitation {
+  id: string;
+  channelId: string;
+  channelName: string;
+  topic: string;
+  question: string;
+  inviterAccountId: string;
+  inviterName: string;
+  expertAccountId: string;
+  expertName: string;
+  status: 'invited' | 'draft_ready' | 'submitted' | 'adopted';
+  draftText: string;
+  referencedMemoryCount: number;
+  finalText: string;
+  createdAt: string;
+  updatedAt: string;
+  submittedAt: string | null;
+  adoptedAt: string | null;
+}
+
+export interface A2ARouteResult {
+  allowed?: boolean;
+  routeId?: string;
+  tierPath?: string;
+  targetId?: string;
+  channelId?: string;
+  error?: string;
+  reason?: string;
+  retryAfterSeconds?: number;
+}
+
+export interface A2AStats {
+  a2aVersion: number;
+  tier: AgentTier;
+  invitationsCount: number;
+  allowedRoutes: number;
+  blockedRoutes: number;
+  rateLimits: Record<string, number>;
+  routeLog: Array<Record<string, unknown>>;
+}
+
 export interface CapabilityMeta {
   id: CapabilityId;
   label: string;
@@ -387,5 +436,124 @@ export async function handoverChannelLeadApi(payload: {
       body: JSON.stringify(payload),
     },
     4000,
+  );
+}
+
+export async function fetchChannelExpertsApi(
+  channelId: string,
+  q = '',
+): Promise<{ ok: boolean; status: number; data: { channelId: string; channelName: string; experts: CertifiedExpertItem[]; total: number } | null }> {
+  const qs = new URLSearchParams();
+  if (channelId) qs.set('channel', channelId);
+  if (q.trim()) qs.set('q', q.trim());
+  return fetchJsonWithTimeout(
+    `/device-hub/api/a2a/experts?${qs.toString()}`,
+    { method: 'GET', headers: getAuthHeaders() },
+    3500,
+  );
+}
+
+export async function fetchSeminarInvitationsApi(): Promise<{
+  ok: boolean;
+  status: number;
+  data: { a2aVersion: number; tier: AgentTier; invitations: SeminarInvitation[]; pendingCount: number } | null;
+}> {
+  return fetchJsonWithTimeout(
+    '/device-hub/api/a2a/invitations',
+    { method: 'GET', headers: getAuthHeaders() },
+    3500,
+  );
+}
+
+export async function createSeminarInvitationApi(payload: {
+  channelId: string;
+  expertAccountId: string;
+  topic: string;
+  question?: string;
+}): Promise<{
+  ok: boolean;
+  status: number;
+  data: { invitation?: SeminarInvitation; a2aVersion?: number; error?: string; reason?: string; retryAfterSeconds?: number } | null;
+}> {
+  return fetchJsonWithTimeout(
+    '/device-hub/api/a2a/invitations',
+    {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+    4000,
+  );
+}
+
+export async function preResearchInvitationApi(
+  invitationId: string,
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: { invitation?: SeminarInvitation; a2aVersion?: number; error?: string; reason?: string } | null;
+}> {
+  return fetchJsonWithTimeout(
+    `/device-hub/api/a2a/invitations/${encodeURIComponent(invitationId)}/pre-research`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: '{}',
+    },
+    4000,
+  );
+}
+
+export async function submitSeminarResponseApi(
+  invitationId: string,
+  payload: { finalText: string; saveToPersonalMemory?: boolean },
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: { invitation?: SeminarInvitation; a2aVersion?: number; error?: string; reason?: string } | null;
+}> {
+  return fetchJsonWithTimeout(
+    `/device-hub/api/a2a/invitations/${encodeURIComponent(invitationId)}/submit`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+    4000,
+  );
+}
+
+export async function adoptSeminarResponseApi(
+  invitationId: string,
+): Promise<{
+  ok: boolean;
+  status: number;
+  data: { invitation?: SeminarInvitation; a2aVersion?: number; error?: string; reason?: string } | null;
+}> {
+  return fetchJsonWithTimeout(
+    `/device-hub/api/a2a/invitations/${encodeURIComponent(invitationId)}/adopt`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: '{}',
+    },
+    4000,
+  );
+}
+
+export async function sendA2ARouteApi(payload: {
+  targetTier: string;
+  targetId: string;
+  channelId?: string;
+  invitationId?: string;
+}): Promise<{ ok: boolean; status: number; data: A2ARouteResult | null }> {
+  return fetchJsonWithTimeout<A2ARouteResult>(
+    '/device-hub/api/a2a/route',
+    {
+      method: 'POST',
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    },
+    3500,
   );
 }
