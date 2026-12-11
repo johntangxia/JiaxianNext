@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'data/jiaxian_store.dart';
+import 'features/agent_terminal/agent_notifications.dart';
 import 'features/assistant/xiaojia_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AgentNotificationService.instance.init();
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,

@@ -7,6 +7,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'data/jiaxian_store.dart';
 import 'design/liquid_bottom_dock.dart';
 import 'design/liquid_glass_theme.dart';
+import 'features/agent_terminal/agent_hub_service.dart';
+import 'features/agent_terminal/agent_notifications.dart';
+import 'features/agent_terminal/agent_terminal_screen.dart';
+import 'features/assistant/hitl_approval_sheet.dart';
 import 'features/assistant/xiaojia_avatar.dart';
 import 'features/assistant/xiaojia_pet_room.dart';
 import 'features/assistant/xiaojia_store.dart';
@@ -39,11 +43,15 @@ class _JiaxianAppState extends State<JiaxianApp> {
   late final ThemeData _theme = JiaxianTheme.buildTheme();
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   final ValueNotifier<bool> _globalDockCollapsed = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _hideGlobalXiaoJia = ValueNotifier<bool>(false);
   XiaoJiaStore? _ownedXiaoJia;
 
   @override
   void initState() {
     super.initState();
+    AgentNotificationService.instance.onOpenTerminal = _openAgentTerminal;
+    AgentNotificationService.instance.onOpenHitlApproval = _openHitlApprovalSheet;
+    AgentHubController.instance.startSession();
     if (widget.xiaoJiaStore == null) {
       XiaoJiaStore.load(
         jiaxian: widget.store,
@@ -61,8 +69,29 @@ class _JiaxianAppState extends State<JiaxianApp> {
   @override
   void dispose() {
     _globalDockCollapsed.dispose();
+    _hideGlobalXiaoJia.dispose();
     _ownedXiaoJia?.dispose();
     super.dispose();
+  }
+
+  void _openAgentTerminal() {
+    final nav = _navKey.currentState;
+    if (nav == null) return;
+    _hideGlobalXiaoJia.value = true;
+    nav
+        .push(
+          CupertinoPageRoute<void>(
+            builder: (_) => const AgentTerminalScreen(),
+          ),
+        )
+        .whenComplete(() => _hideGlobalXiaoJia.value = false);
+  }
+
+  void _openHitlApprovalSheet() {
+    final ctx = _navKey.currentContext;
+    if (ctx == null) return;
+    if (!AgentHubController.instance.manifest.canViewAuditLog) return;
+    showHitlApprovalSheet(ctx);
   }
 
   void _openGlobalXiaoJia(XiaoJiaStore xj, {String? initialPrompt}) {
@@ -109,11 +138,84 @@ class _JiaxianAppState extends State<JiaxianApp> {
             children: [
               ?child,
               if (xj != null)
-                XiaoJiaPeekCompanion(
-                  store: xj,
-                  collapsedListenable: _globalDockCollapsed,
-                  onOpenWorkbench: ({String? initialPrompt}) =>
-                      _openGlobalXiaoJia(xj, initialPrompt: initialPrompt),
+                ListenableBuilder(
+                  listenable: Listenable.merge([
+                    AgentTerminalScreen.activeNotifier,
+                    AgentTerminalScreen.modalSheetCount,
+                    _hideGlobalXiaoJia,
+                  ]),
+                  builder: (_, _) {
+                    final hidden = AgentTerminalScreen.activeNotifier.value ||
+                        AgentTerminalScreen.modalSheetCount.value > 0 ||
+                        _hideGlobalXiaoJia.value;
+                    return hidden
+                        ? const SizedBox.shrink()
+                        : Stack(
+                            children: [
+                            XiaoJiaPeekCompanion(
+                              store: xj,
+                              collapsedListenable: _globalDockCollapsed,
+                              onOpenWorkbench: ({String? initialPrompt}) {
+                                if (initialPrompt == null && AgentHubController.instance.hasPendingCollab) {
+                                  _openAgentTerminal();
+                                  return;
+                                }
+                                _openGlobalXiaoJia(xj, initialPrompt: initialPrompt);
+                              },
+                            ),
+                            // 触点 3：收到 Mac 总控派单时，右下角悬浮小稼主动冒泡直达 1+1 工位
+                            ListenableBuilder(
+                              listenable: AgentHubController.instance,
+                              builder: (_, _) {
+                                final hub = AgentHubController.instance;
+                                if (!hub.hasPendingCollab) return const SizedBox.shrink();
+                                return Positioned(
+                                  right: 16,
+                                  bottom: 186,
+                                  child: GestureDetector(
+                                    onTap: _openAgentTerminal,
+                                    child: Container(
+                                      constraints: const BoxConstraints(maxWidth: 256),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          colors: [Color(0xFF0A6CFF), Color(0xFF4F46E5)],
+                                        ),
+                                        borderRadius: BorderRadius.circular(16),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: const Color(0xFF2563EB).withValues(alpha: 0.32),
+                                            blurRadius: 16,
+                                            offset: const Offset(0, 6),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Text('📡', style: TextStyle(fontSize: 15)),
+                                          const SizedBox(width: 7),
+                                          Flexible(
+                                            child: Text(
+                                              '${hub.accountDisplayName}，${hub.mySpec.name} Agent 收到总控协同单，点我直达 1+1 工位 ›',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w700,
+                                                height: 1.35,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        );
+                  },
                 ),
             ],
           );
@@ -282,6 +384,7 @@ class _JiaxianMainShellState extends State<_JiaxianMainShell> {
       ),
       VideoTab(
         store: widget.store,
+        xiaoJiaStore: widget.xiaoJiaStore,
         scrollController: _controllers[1],
         onScrollOffset: _handleScroll,
       ),
@@ -293,12 +396,14 @@ class _JiaxianMainShellState extends State<_JiaxianMainShell> {
       ),
       MessagesTab(
         store: widget.store,
+        xiaoJiaStore: widget.xiaoJiaStore,
         scrollController: _controllers[3],
         onScrollOffset: _handleScroll,
         onOpenOperations: _openOperations,
       ),
       ProfileTab(
         store: widget.store,
+        xiaoJiaStore: widget.xiaoJiaStore,
         scrollController: _controllers[4],
         onScrollOffset: _handleScroll,
         onOpenOperations: _openOperations,

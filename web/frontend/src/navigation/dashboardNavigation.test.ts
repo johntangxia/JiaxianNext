@@ -9,9 +9,9 @@ describe("顶部分组导航", () => {
     const links = dashboardGroups.flatMap(group => group.links.map(link => link.path));
     expect(new Set(links).size).toBe(links.length);
     expect([...links].sort()).toEqual([
-      "/", "/management", "/operations/settings/simulation", "/channels", "/visit-flow", "/contest", "/compare",
-      "/readers", "/creators", "/users", "/growth", "/leaderboard", "/kol",
-      "/admin/simulator", "/admin/points-config", "/admin/playbook",
+      "/", "/management", "/ops-radar", "/operations/settings/simulation", "/channels", "/visit-flow", "/contest", "/compare",
+      "/readers", "/creators", "/users", "/growth", "/leaderboard", "/kol", "/dikw", "/warroom", "/agent-sandbox",
+      "/admin/simulator", "/admin/points-config", "/admin/playbook", "/admin/security-center", "/admin/agent-permissions",
     ].sort());
     for (const group of dashboardGroups) {
       for (const { path } of group.links) {

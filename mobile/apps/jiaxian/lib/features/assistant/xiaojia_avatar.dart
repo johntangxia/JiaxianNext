@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import '../agent_terminal/agent_hub_service.dart';
+import '../agent_terminal/agent_sprite_widget.dart';
 import 'xiaojia_models.dart';
 import 'xiaojia_pet_room.dart';
 import 'xiaojia_store.dart';
@@ -56,8 +58,9 @@ class XiaoJiaAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduce = LiquidGlassScope.shouldReduceMotion(context);
+    final hub = AgentHubController.instance;
     return ListenableBuilder(
-      listenable: store,
+      listenable: Listenable.merge([store, hub]),
       builder: (context, _) {
         final preset = presetOverride ?? store.currentAvatar;
         final action = _resolveAction(store.mood);
@@ -74,6 +77,20 @@ class XiaoJiaAvatar extends StatelessWidget {
               height: size,
               fit: BoxFit.cover,
             ),
+          );
+        } else if (presetOverride == null && hub.manifest.isChannelTier) {
+          // 频道负责人 (L1_CHANNEL) 同步为多智能体沙盘同款 4 姿势透明萌宠
+          final spec = hub.mySpec;
+          final useStatic = reduce || _isFlutterWidgetTest;
+          final isExcited = hub.hasPendingCollab ||
+              hub.speaking ||
+              action == XiaoJiaAction.happy ||
+              action == XiaoJiaAction.run;
+          core = AgentSpriteAvatar(
+            assetPath: spec.spriteAsset,
+            size: size,
+            animated: !useStatic,
+            cycleMs: isExcited ? 1450 : 3200,
           );
         } else if (preset.assetPath != null) {
           final useStatic = reduce || _isFlutterWidgetTest;
@@ -269,10 +286,19 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
   static const double _habitatWidth = 138;
   static const double _habitatHeight = 66;
 
-  final XiaoJiaHabitatDeck _habitatDeck = XiaoJiaHabitatDeck();
   XiaoJiaHabitatSpec? _currentHabitat;
   String _lastAvatarId = '';
+  final DomainHabitatDeck _domainHabitatDeck = DomainHabitatDeck();
+  final XiaoJiaHabitatDeck _xiaoJiaHabitatDeck = XiaoJiaHabitatDeck();
   final Set<String> _guidedAnchorIds = <String>{};
+
+  XiaoJiaHabitatSpec _nextHabitatForCurrentRole() {
+    final hub = AgentHubController.instance;
+    if (hub.manifest.isChannelTier) {
+      return _domainHabitatDeck.nextFor(hub.mySpec);
+    }
+    return _xiaoJiaHabitatDeck.nextFor(widget.store.avatarPresetId);
+  }
   int _guidedCountInViewport = 0;
 
   XiaoJiaAction _action = XiaoJiaAction.idle;
@@ -558,7 +584,7 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
           _jumpLiftY = 0;
           _crouchScaleY = 0.88;
           if (spot.isCard && spot.anchorId != null) {
-            final nextHab = _habitatDeck.nextFor(widget.store.avatarPresetId);
+            final nextHab = _nextHabitatForCurrentRole();
             _isPerchedCard = true;
             _perchedAnchorId = spot.anchorId;
             _perchedLabel = spot.label;
@@ -754,7 +780,7 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 60;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.store, widget.collapsedListenable]),
+      listenable: Listenable.merge([widget.store, widget.collapsedListenable, AgentHubController.instance]),
       builder: (context, _) {
         if (widget.store.petMode == XiaoJiaPetMode.hidden ||
             widget.store.workbenchOpen ||
@@ -762,13 +788,15 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
           return const SizedBox.shrink();
         }
         _ensureInitialPosition(context);
-        final currentAvatarId = widget.store.avatarPresetId;
-        if (_lastAvatarId != currentAvatarId) {
-          _lastAvatarId = currentAvatarId;
-          if (_isPerchedCard &&
-              (_currentHabitat == null ||
-                  _currentHabitat!.petId != currentAvatarId)) {
-            _currentHabitat = _habitatDeck.nextFor(currentAvatarId);
+        final hub = AgentHubController.instance;
+        final currentDomainSpec = hub.mySpec;
+        final identityKey = hub.manifest.isChannelTier
+            ? 'ch:${currentDomainSpec.id}'
+            : 'xj:${hub.manifest.accountId}:${widget.store.avatarPresetId}';
+        if (_lastAvatarId != identityKey) {
+          _lastAvatarId = identityKey;
+          if (_isPerchedCard) {
+            _currentHabitat = _nextHabitatForCurrentRole();
           }
         }
         final persona = _persona;

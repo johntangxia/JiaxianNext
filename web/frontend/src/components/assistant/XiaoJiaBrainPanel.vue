@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useXiaoJia } from '../../assistant/useXiaoJia';
+import { useAgentPermissions } from '../../agents/useAgentPermissions';
+import { hitlStatusLabel, useSecurityCenter } from '../../agents/useSecurityCenter';
 import type { LlmProviderId, XiaoJiaAction, XiaoJiaBrainTab, XiaoJiaPetMode } from '../../assistant/types';
 import XiaoJiaAvatar from './XiaoJiaAvatar.vue';
 
 const xj = useXiaoJia();
+const perms = useAgentPermissions();
+const sec = useSecurityCenter();
 const { state, avatarPresets, providerPresets, currentAvatar, currentProvider, pendingApprovalCount } = xj;
 
 const fileInputRef = ref<HTMLInputElement | null>(null);
@@ -18,18 +22,39 @@ const expandedArtifactId = ref<string | null>(null);
 const copiedId = ref<string | null>(null);
 
 watch(
-  () => state.providerId,
-  (pid) => {
+  [
+    () => perms.manifest.value.accountId,
+    () => state.providerId,
+    () => xj.apiKeyFor(state.providerId),
+    () => state.selectedModel,
+  ],
+  ([newAcc, pid, storedKey, storedModel], [oldAcc]) => {
     const preset = providerPresets.find((p) => p.id === pid) ?? providerPresets[0];
-    selectedModel.value = preset.models.includes(state.selectedModel) ? state.selectedModel : preset.defaultModel;
-    apiKeyInput.value = xj.apiKeyFor(pid);
+    selectedModel.value = preset.models.includes(storedModel) ? storedModel : preset.defaultModel;
+    apiKeyInput.value = storedKey;
+    if (newAcc !== oldAcc) {
+      showKey.value = false;
+    }
     keySavedNotice.value = '';
   },
 );
 
+function sourceTagLabel(src?: string): string {
+  if (src === 'pdca_playbook') return 'PDCA 战果';
+  if (src === 'handover') return '换岗交接';
+  if (src === 'seminar_adopted') return '研讨采纳';
+  if (src === 'seminar_note') return '研讨笔记';
+  if (src === 'manual') return '手动';
+  return '默认';
+}
+
+const totalPendingApprovals = computed(
+  () => pendingApprovalCount.value + (sec.canAudit.value ? sec.pendingHitlCount.value : 0),
+);
+
 const brainTabs = computed<Array<{ id: XiaoJiaBrainTab; label: string; badge?: number }>>(() => [
   { id: 'soul', label: '形象与大脑' },
-  { id: 'approvals', label: '审批', badge: pendingApprovalCount.value || undefined },
+  { id: 'approvals', label: '审批', badge: totalPendingApprovals.value || undefined },
   { id: 'schedule', label: '定时' },
   { id: 'artifacts', label: '产物库', badge: state.artifacts.length || undefined },
   { id: 'trace', label: '轨迹' },
@@ -141,11 +166,11 @@ async function copyArtifact(id: string, text: string) {
             title="点击试看小稼动作"
             @click="previewAction = previewAction === 'happy' ? 'run' : previewAction === 'run' ? 'idle' : 'happy'"
           >
-            <XiaoJiaAvatar :size="84" :action="previewAction" show-ground-shadow />
+            <XiaoJiaAvatar :size="84" :action="previewAction" show-ground-shadow follow-context />
           </button>
           <div class="xj-stage-meta">
             <div class="xj-stage-title-row">
-              <strong>{{ state.soul.personaName }} · {{ state.customMediaUrl ? '自定义形象' : currentAvatar.name }}</strong>
+              <strong>{{ perms.manifest.value.uiProfile.agentName || state.soul.personaName }} · {{ perms.manifest.value.uiProfile.mascotType === 'channel' ? perms.manifest.value.roleTierLabel : (state.customMediaUrl ? '自定义形象' : currentAvatar.name) }}</strong>
               <span class="xj-pill-tag is-blue">透明动态</span>
             </div>
             <p class="xj-muted">{{ state.customMediaUrl ? '已启用你上传的专属形象' : currentAvatar.subtitle }}</p>
@@ -184,8 +209,8 @@ async function copyArtifact(id: string, text: string) {
           </div>
         </div>
 
-        <!-- 3x3 Frameless Transparent Animated Avatar Grid -->
-        <div class="xj-avatar-grid">
+        <!-- 3x3 Frameless Transparent Animated Avatar Grid (only for L0/L2 allowing skin picker) -->
+        <div v-if="perms.manifest.value.uiProfile.allowSkinPicker" class="xj-avatar-grid">
           <button
             v-for="preset in avatarPresets"
             :key="preset.id"
@@ -315,10 +340,29 @@ async function copyArtifact(id: string, text: string) {
         <section class="xj-card xj-memory-card">
           <div class="xj-section-head">
             <strong class="xj-memory-label">MEMORY · 长期记忆 ({{ state.memories.length }})</strong>
+            <span
+              class="xj-pill-tag"
+              :class="perms.memoryScopeBadge.value.tone === 'personal' ? 'is-green' : 'is-blue'"
+              data-testid="memory-scope-badge"
+            >
+              {{ perms.memoryScopeBadge.value.label }}
+            </span>
           </div>
-          <ul class="xj-memory-list">
-            <li v-for="(mem, idx) in state.memories" :key="idx">
-              <span>{{ mem }}</span>
+          <p class="xj-muted xj-memory-hint">
+            {{
+              perms.memoryScopeBadge.value.tone === 'personal'
+                ? '本空间为你的绝对私有记忆，换岗/离岗永不外泄；管理员亦无法查看。'
+                : perms.memoryScopeBadge.value.tone === 'channel'
+                  ? '本空间为频道组织公共资产，换岗交接时将完整移交给继任负责人。'
+                  : '本空间为全站组织公共记忆，自动沉淀跨频道 PDCA 战果与治理规范。'
+            }}
+          </p>
+          <ul class="xj-memory-list" data-testid="memory-list">
+            <li v-for="(mem, idx) in state.memories" :key="state.memoryItems[idx]?.id ?? idx">
+              <div class="xj-mem-row-text">
+                <span v-if="state.memoryItems[idx]?.source" class="xj-mem-src-tag">{{ sourceTagLabel(state.memoryItems[idx]?.source) }}</span>
+                <span>{{ mem }}</span>
+              </div>
               <button type="button" class="xj-icon-x" aria-label="删除记忆" @click="xj.removeMemory(idx)">×</button>
             </li>
           </ul>
@@ -326,9 +370,10 @@ async function copyArtifact(id: string, text: string) {
             <input
               v-model="newMemoryText"
               class="xj-input"
-              placeholder="新增偏好记忆（如：周五优先看无线频道）"
+              data-testid="memory-input"
+              placeholder="新增隔离记忆（如：周五优先看无线频道）"
             />
-            <button type="submit" class="xj-soft-btn">记住</button>
+            <button type="submit" class="xj-soft-btn" data-testid="memory-submit-btn">记住</button>
           </form>
         </section>
       </div>
@@ -336,7 +381,32 @@ async function copyArtifact(id: string, text: string) {
 
     <!-- Tab 2: Human-in-the-Loop Approvals -->
     <div v-else-if="state.brainTab === 'approvals'" class="xj-brain-scroll">
-      <div v-if="state.approvals.length === 0" class="xj-empty-card xj-card">
+      <template v-if="sec.canAudit.value && sec.approvals.value.length > 0">
+        <section
+          v-for="ap in sec.approvals.value"
+          :key="`hub-${ap.id}`"
+          class="xj-card xj-approval-item"
+          data-testid="brain-hub-hitl-item"
+        >
+          <div class="xj-section-head">
+            <strong>🛡 {{ ap.action }}</strong>
+            <span class="xj-status-pill" :class="`is-${ap.status}`">
+              {{ hitlStatusLabel(ap.status) }}
+            </span>
+          </div>
+          <p class="xj-muted">{{ ap.scope }} · 发起：{{ ap.requesterName }}（{{ ap.requesterActorType }}）</p>
+          <p v-if="ap.payloadSummary" class="xj-muted">{{ ap.payloadSummary }}</p>
+          <div v-if="ap.status === 'pending'" class="xj-approval-actions">
+            <button type="button" class="xj-primary-btn" :disabled="!sec.canOperate.value" @click="sec.decideApproval(ap.id, 'approved')">同意执行</button>
+            <button type="button" class="xj-soft-btn" :disabled="!sec.canOperate.value" @click="sec.decideApproval(ap.id, 'rejected')">暂不执行</button>
+          </div>
+        </section>
+      </template>
+
+      <div
+        v-if="state.approvals.length === 0 && !(sec.canAudit.value && sec.approvals.value.length > 0)"
+        class="xj-empty-card xj-card"
+      >
         <strong>暂无待审批操作</strong>
         <p class="xj-muted">当小稼需要帮你写入社区草稿箱、创建增长任务或确认告警时，都会在这里和对话中弹出审批卡片。</p>
       </div>
@@ -934,5 +1004,31 @@ async function copyArtifact(id: string, text: string) {
 .xj-empty-card {
   text-align: center;
   padding: 28px 16px;
+}
+.xj-pill-tag.is-green {
+  background: rgba(52, 199, 89, 0.14);
+  color: #16803c;
+}
+.xj-memory-hint {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.xj-mem-row-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.xj-mem-src-tag {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 122, 255, 0.1);
+  color: var(--apple-blue, #007aff);
+  margin-top: 2px;
 }
 </style>

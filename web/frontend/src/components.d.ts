@@ -11,6 +11,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AccountDemoSwitcher: typeof import('./components/AccountDemoSwitcher.vue')['default']
     AsyncBlock: typeof import('./components/AsyncBlock.vue')['default']
     BaseChart: typeof import('./components/BaseChart.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']
@@ -51,6 +52,7 @@ declare module 'vue' {
     GuidanceDrawer: typeof import('./components/GuidanceDrawer.vue')['default']
     HealthBadge: typeof import('./components/HealthBadge.vue')['default']
     LiquidGlassOptics: typeof import('./components/LiquidGlassOptics.vue')['default']
+    PdcaTriggerButton: typeof import('./components/pdca/PdcaTriggerButton.vue')['default']
     RemoteSelect: typeof import('./components/RemoteSelect.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
@@ -59,7 +61,9 @@ declare module 'vue' {
     XiaoJiaBrainPanel: typeof import('./components/assistant/XiaoJiaBrainPanel.vue')['default']
     XiaoJiaDrawer: typeof import('./components/assistant/XiaoJiaDrawer.vue')['default']
     XiaoJiaHabitatStage: typeof import('./components/assistant/XiaoJiaHabitatStage.vue')['default']
+    XiaoJiaPdcaPanel: typeof import('./components/assistant/XiaoJiaPdcaPanel.vue')['default']
     XiaoJiaPeekButton: typeof import('./components/assistant/XiaoJiaPeekButton.vue')['default']
+    XiaoJiaSeminarPanel: typeof import('./components/assistant/XiaoJiaSeminarPanel.vue')['default']
     XiaoJiaTradeoffStudio: typeof import('./components/assistant/XiaoJiaTradeoffStudio.vue')['default']
   }
   export interface GlobalDirectives {

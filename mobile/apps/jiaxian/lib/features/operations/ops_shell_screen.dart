@@ -8,6 +8,7 @@ import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
 import '../assistant/xiaojia_avatar.dart';
+import '../assistant/xiaojia_ops_insights.dart';
 import '../assistant/xiaojia_store.dart';
 import '../assistant/xiaojia_workbench_screen.dart';
 import 'ops_growth_views.dart';
@@ -48,8 +49,27 @@ class _OperationsCockpitScreenState extends State<OperationsCockpitScreen> {
   int _moduleDir = 1;
   final ScrollController _scrollController = ScrollController();
 
+  static String _titleOf(String id) => XiaoJiaOpsInsights.tabTitle(id);
+
+  @override
+  void initState() {
+    super.initState();
+    final xj = widget.xiaoJiaStore;
+    if (xj != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) xj.setOpsContext(_module, title: _titleOf(_module));
+      });
+    }
+  }
+
   @override
   void dispose() {
+    final xj = widget.xiaoJiaStore;
+    if (xj != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        xj.clearOpsContext();
+      });
+    }
     _scrollController.dispose();
     super.dispose();
   }
@@ -62,6 +82,7 @@ class _OperationsCockpitScreenState extends State<OperationsCockpitScreen> {
       _moduleDir = newIdx >= oldIdx ? 1 : -1;
       _module = next;
     });
+    widget.xiaoJiaStore?.setOpsContext(next, title: _titleOf(next));
     if (_scrollController.hasClients && _scrollController.offset > 24) {
       _scrollController.animateTo(
         0,
@@ -273,16 +294,22 @@ class _OperationsCockpitScreenState extends State<OperationsCockpitScreen> {
                                 Padding(
                                   padding: const EdgeInsets.only(right: 6),
                                   child: OpticalWaterRipple(
+                                    key: const Key('ops.open_xiaojia'),
                                     borderRadius: BorderRadius.circular(999),
                                     scrollSafe: false,
                                     onTap: () {
+                                      final xj = widget.xiaoJiaStore!;
+                                      xj.setOpsContext(
+                                        _module,
+                                        title: _titleOf(_module),
+                                      );
                                       Navigator.of(context).push(
                                         CupertinoPageRoute<void>(
                                           builder: (_) =>
                                               XiaoJiaWorkbenchScreen(
-                                                store: widget.xiaoJiaStore!,
+                                                store: xj,
                                                 initialTab: 'chat',
-                                                initialPrompt: '诊断当前运营大盘的核心异常频道，给出三选一处置方案并帮我起草增长任务',
+                                                initialPrompt: '解读当前看板',
                                               ),
                                         ),
                                       );
@@ -309,7 +336,7 @@ class _OperationsCockpitScreenState extends State<OperationsCockpitScreen> {
                                           ),
                                           const SizedBox(width: 4),
                                           const Text(
-                                            '诊断',
+                                            '解读',
                                             style: TextStyle(
                                               fontSize: 11.5,
                                               fontWeight: FontWeight.w700,

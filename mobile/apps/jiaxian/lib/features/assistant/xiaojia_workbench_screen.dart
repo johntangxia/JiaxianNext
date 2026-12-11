@@ -6,10 +6,14 @@ import '../../design/fluid_droplet_bar.dart';
 import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import '../agent_terminal/agent_hub_service.dart';
+import '../agent_terminal/agent_terminal_screen.dart';
 import '../community/five_year_hub_screens.dart';
+import 'seminar_collab_sheet.dart';
 import 'xiaojia_avatar.dart';
 import 'xiaojia_brain_views.dart';
 import 'xiaojia_models.dart';
+import 'xiaojia_ops_insights.dart';
 import 'xiaojia_store.dart';
 
 /// Fullscreen iOS 27 Liquid Glass「小稼」Personal Assistant Workbench.
@@ -91,8 +95,11 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.store,
+      listenable: Listenable.merge([widget.store, AgentHubController.instance]),
       builder: (context, _) {
+        final hub = AgentHubController.instance;
+        final showBackstageOps =
+            hub.manifest.canViewAnyOps || hub.manifest.canParticipateSeminar;
         final width = MediaQuery.sizeOf(context).width;
         final topPadding = MediaQuery.paddingOf(context).top;
         final bottomPadding = MediaQuery.paddingOf(context).bottom;
@@ -153,28 +160,41 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                               ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      widget.store.nickname,
-                                      style: const TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.2,
-                                      ),
-                                    ),
-                                    Text(
-                                      widget.store.currentProvider.displayName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        color: JiaxianColors.inkMuted,
-                                      ),
-                                    ),
-                                  ],
+                                child: ListenableBuilder(
+                                  listenable: AgentHubController.instance,
+                                  builder: (_, _) {
+                                    final hub = AgentHubController.instance;
+                                    final spec = hub.mySpec;
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          hub.manifest.isChannelTier
+                                              ? '${spec.name} Agent · ${spec.mascotTitle}'
+                                              : '${hub.manifest.agentName} · ${widget.store.currentAvatar.name}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -0.2,
+                                          ),
+                                        ),
+                                        Text(
+                                          hub.manifest.isChannelTier
+                                              ? '${hub.accountDisplayName} 的 1+1 搭档 · ${widget.store.currentProvider.displayName}'
+                                              : '${hub.manifest.memoryScopeLabel} · ${widget.store.currentProvider.displayName}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            color: JiaxianColors.inkMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ),
                               OpticalWaterRipple(
@@ -191,7 +211,7 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: const Text(
-                                    '换形象 / 模型',
+                                    '模型 / 治理',
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w700,
@@ -202,6 +222,76 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                               ),
                             ],
                           ),
+                        ),
+                        // Phase 2: 独立紧凑公私视角切换微条（避免 375px 窄屏顶栏 RenderFlex 溢出）
+                        ListenableBuilder(
+                          listenable: AgentHubController.instance,
+                          builder: (_, _) {
+                            final hub = AgentHubController.instance;
+                            final nextCtx = hub.nextSwitchableContext;
+                            if (!hub.hasMultipleContexts || nextCtx == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '当前空间：${hub.manifest.memoryScopeLabel}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: JiaxianColors.inkSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  GestureDetector(
+                                    key: const Key('xiaojia.context_switcher'),
+                                    onTap: () async {
+                                      HapticFeedback.selectionClick();
+                                      final ok = await hub.switchContext(nextCtx.contextId);
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            ok
+                                                ? '已切换至「${hub.manifest.agentName}」（${hub.manifest.memoryScopeLabel}）'
+                                                : '切换视角失败，请检查局域网中枢连接',
+                                          ),
+                                          behavior: SnackBarBehavior.floating,
+                                        ),
+                                      );
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: JiaxianColors.primarySoft,
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: JiaxianColors.primary.withValues(alpha: 0.25),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '⇄ ${hub.contextSwitchShortLabel}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: JiaxianColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 8),
                         FluidDropletBar(
@@ -258,8 +348,19 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
                                         children: [
-                                          const XiaoJiaTradeoffMobileCard(),
-                                          const SizedBox(height: 12),
+                                          if (widget.store.hasOpsContext) ...[
+                                            _OpsSkillsCard(
+                                              tabTitle:
+                                                  widget.store.opsTabTitle ??
+                                                  '',
+                                              onRunPrompt: _sendPrompt,
+                                            ),
+                                            const SizedBox(height: 12),
+                                          ],
+                                          if (showBackstageOps) ...[
+                                            const XiaoJiaTradeoffMobileCard(),
+                                            const SizedBox(height: 12),
+                                          ],
                                           XiaoJiaSkillsView(
                                             store: widget.store,
                                             onRunPrompt: _sendPrompt,
@@ -287,49 +388,105 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
   }
 
   Widget _buildFeedView() {
+    final hub = AgentHubController.instance;
+    final domainSpec = hub.mySpec;
+    final stat = hub.myStat;
+    final isPersonal = hub.manifest.isPersonalTier;
+    final showBackstageOps =
+        hub.manifest.canViewAnyOps || hub.manifest.canParticipateSeminar;
+    final briefLine = isPersonal
+        ? '${hub.accountDisplayName}，我是你的个人分身（${widget.store.currentAvatar.name}），专注帖子导读、个人知识沉淀与专栏润色，零后台运营打扰。'
+        : stat != null
+            ? '${hub.accountDisplayName}，我刚巡检完「${domainSpec.name}」本频道：近 4 天发文 ${stat.latePosts} 篇，窗口浏览 ${stat.lateViews}（环比 ${stat.viewChangePct >= 0 ? '+' : ''}${stat.viewChangePct.toStringAsFixed(1)}%）。'
+            : '${hub.accountDisplayName}，我是「${domainSpec.name}」专属子 Agent（${domainSpec.mascotTitle}），已与总控小稼保持 1+1 实时联机。';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Embodied Stage Header (tap XiaoJia to greet & switch)
+        // 个人分身 / 领域子 Agent 头卡（严格按 PermissionManifest 门控，普通用户零后台噪音）
         JiaxianCard(
           padding: const EdgeInsets.all(16),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              XiaoJiaAvatar(
-                store: widget.store,
-                size: 64,
-                showOnlineDot: true,
-                interactive: true,
+              Row(
+                children: [
+                  XiaoJiaAvatar(
+                    store: widget.store,
+                    size: 64,
+                    showOnlineDot: true,
+                    interactive: true,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isPersonal
+                              ? '${hub.manifest.agentName} · 个人简报'
+                              : '${domainSpec.name} Agent · 本频道简报',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          briefLine,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            height: 1.45,
+                            color: JiaxianColors.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${widget.store.nickname}的主动简报',
-                      style: const TextStyle(
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w800,
-                      ),
+              if (hub.manifest.canViewSandbox && !isPersonal) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: hub.hasPendingCollab
+                          ? const Color(0xFFFFF7ED)
+                          : domainSpec.color.withValues(alpha: 0.12),
+                      foregroundColor: hub.hasPendingCollab
+                          ? const Color(0xFFEA580C)
+                          : domainSpec.color,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      widget.store.currentAvatar.greeting,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        height: 1.45,
-                        color: JiaxianColors.inkSecondary,
-                      ),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        CupertinoPageRoute<void>(builder: (_) => const AgentTerminalScreen()),
+                      );
+                    },
+                    icon: Icon(
+                      hub.hasPendingCollab ? CupertinoIcons.bell_fill : CupertinoIcons.house_fill,
+                      size: 16,
                     ),
-                  ],
+                    label: Text(
+                      hub.hasPendingCollab
+                          ? '📡 收到总控协同指令 · 立即进入 1+1 室内工位'
+                          : '进入「${domainSpec.name}」2.5D 1+1 室内工位',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        const XiaoJiaBackstageMobileCard(),
+        if (hub.manifest.canInviteExpert || hub.manifest.canParticipateSeminar) ...[
+          const SizedBox(height: 12),
+          const SeminarCollabCard(),
+        ],
+        if (showBackstageOps) ...[
+          const SizedBox(height: 12),
+          const XiaoJiaBackstageMobileCard(),
+        ],
         const SizedBox(height: 12),
 
         for (final item in widget.store.feedItems)
@@ -473,15 +630,13 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
     required double bottomPadding,
     required EdgeInsets horizontalPadding,
   }) {
-    final presets = const [
-      ('读帖对比', '把我收藏夹和社区里关于万卡训练与 Agent 工作流的核心帖子做个横向对比表'),
-      (
-        '笔记成稿',
-        '帮我把这段零散笔记整理成一篇发到计算频道的专栏草稿：我们做了RoCE网络4MB梯度切片重叠优化，尾延迟P99从18ms降到6ms，吞吐提升24%',
-      ),
-      ('大盘诊断', '诊断当前运营大盘的核心异常频道，给出三选一处置方案并帮我起草增长任务'),
-      ('经营周报', '帮我生成一份本周稼先社区经营周报并归档到产物库'),
-      ('3分钟晨报', '帮我生成今天的 3 分钟稼先晨报，提炼最值得看的 3 条技术动态'),
+    final ch = AgentHubController.instance.mySpec.name;
+    final presets = [
+      ('本频道诊断', '诊断「$ch」频道近 4 天流量与互动变化，给出 3 个可执行的 1+1 改进建议'),
+      ('长文润色', '帮我把这段「$ch」实战笔记润色成结构清晰的技术专栏草稿，突出架构与实测数据'),
+      ('跨频道互推', '帮我起草一份向总控小稼提报的「$ch」跨频道详情页互推申请方案'),
+      ('本频道周报', '生成一份「$ch」频道本周运营与内容周报，总结头号热帖与下周重点'),
+      ('课题预研', '围绕「$ch」当前最热技术议题，帮我整理一份跨领域 1+1 研讨预研简报'),
     ];
 
     return Column(
@@ -505,6 +660,13 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      if (widget.store.hasOpsContext) ...[
+                        _OpsContextChips(
+                          tabTitle: widget.store.opsTabTitle ?? '',
+                          onRunPrompt: _sendPrompt,
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       // WorkBuddy-style quick scenario chips
                       SizedBox(
                         height: 34,
@@ -930,5 +1092,154 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
       spans.add(TextSpan(text: raw.substring(start)));
     }
     return Text.rich(TextSpan(style: baseStyle, children: spans));
+  }
+}
+
+/// Ops quick-skill chips shown in the chat while an ops cockpit tab is active.
+class _OpsContextChips extends StatelessWidget {
+  const _OpsContextChips({required this.tabTitle, required this.onRunPrompt});
+
+  final String tabTitle;
+  final ValueChanged<String> onRunPrompt;
+
+  @override
+  Widget build(BuildContext context) {
+    const skills = XiaoJiaOpsInsights.opsSkills;
+    return Column(
+      key: const Key('xiaojia.ops_context'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(
+              CupertinoIcons.chart_bar_alt_fill,
+              size: 13,
+              color: JiaxianColors.primary,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                '运营分析 · 当前看板「$tabTitle」',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: JiaxianColors.primary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 34,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: skills.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 7),
+            itemBuilder: (_, i) => GestureDetector(
+              key: Key('xiaojia.ops_skill.${skills[i].id}'),
+              onTap: () => onRunPrompt(skills[i].prompt),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: JiaxianColors.primarySoft,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  skills[i].label,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: JiaxianColors.primary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Ops skills card shown on the 技能 tab while an ops cockpit tab is active.
+class _OpsSkillsCard extends StatelessWidget {
+  const _OpsSkillsCard({required this.tabTitle, required this.onRunPrompt});
+
+  final String tabTitle;
+  final ValueChanged<String> onRunPrompt;
+
+  @override
+  Widget build(BuildContext context) {
+    return JiaxianCard(
+      key: const Key('xiaojia.ops_skills_card'),
+      padding: const EdgeInsets.all(14),
+      borderColor: JiaxianColors.primary.withValues(alpha: 0.25),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '运营分析技能 · 当前看板「$tabTitle」',
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            '基于离线真实快照（帖子浏览/点赞/评论、访问流向、KOL 榜）即时计算',
+            style: TextStyle(fontSize: 11.5, color: JiaxianColors.inkMuted),
+          ),
+          const SizedBox(height: 8),
+          for (final s in XiaoJiaOpsInsights.opsSkills)
+            OpticalWaterRipple(
+              borderRadius: BorderRadius.circular(12),
+              scrollSafe: false,
+              onTap: () => onRunPrompt(s.prompt),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(
+                        CupertinoIcons.sparkles,
+                        size: 14,
+                        color: JiaxianColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.label,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            s.description,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              height: 1.4,
+                              color: JiaxianColors.inkSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }

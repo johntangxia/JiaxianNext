@@ -30,7 +30,29 @@ build/
 **/ios/Flutter/ephemeral/
 **/android/.gradle/
 
+# HarmonyOS / OpenHarmony build artifacts & local signing credentials
+**/ohos/.hvigor/
+**/ohos/.sign/
+**/ohos/oh_modules/
+**/ohos/node_modules/
+**/ohos/har/
+**/ohos/build/
+**/ohos/entry/build/
+**/ohos/local.properties
+**/ohos/oh-package-lock.json5
+**/ohos/package.json
+**/ohos/package-lock.json
+*.p12
+*.p7b
+*.cer
+*.csr
+
 # Logs & temp
 *.log
 tmp/
 .env
+web/scripts/.tts-venv/
+web/scripts/.tts-cache/
+web/scripts/data/
+__pycache__/
+*.pyc

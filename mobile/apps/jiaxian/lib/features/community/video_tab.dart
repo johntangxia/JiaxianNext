@@ -7,6 +7,7 @@ import '../../design/fluid_droplet_bar.dart';
 import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import '../assistant/xiaojia_store.dart';
 import 'community_avatar.dart';
 import 'five_year_hub_screens.dart';
 import 'post_card.dart';
@@ -17,11 +18,13 @@ class VideoTab extends StatefulWidget {
   const VideoTab({
     super.key,
     required this.store,
+    this.xiaoJiaStore,
     required this.scrollController,
     required this.onScrollOffset,
   });
 
   final JiaxianStore store;
+  final XiaoJiaStore? xiaoJiaStore;
   final ScrollController scrollController;
   final ValueChanged<double> onScrollOffset;
 
@@ -53,7 +56,11 @@ class _VideoTabState extends State<VideoTab> {
   void _openPost(CommunityPost post) {
     Navigator.of(context).push(
       CupertinoPageRoute<void>(
-        builder: (_) => PostDetailScreen(post: post, store: widget.store),
+        builder: (_) => PostDetailScreen(
+          post: post,
+          store: widget.store,
+          xiaoJiaStore: widget.xiaoJiaStore,
+        ),
       ),
     );
   }

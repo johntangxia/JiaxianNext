@@ -9,6 +9,8 @@ import { useAsync } from "../../composables/useAsync";
 import { formatNumber } from "../../utils/format";
 import { segmentTagType } from "../../utils/segment";
 import SegmentCards from "./SegmentCards.vue";
+import PdcaTriggerButton from "../../components/pdca/PdcaTriggerButton.vue";
+import type { PdcaCreateInput } from "../../agents/pdcaClient";
 
 const router = useRouter();
 const route = useRoute();
@@ -69,6 +71,23 @@ function open(row: BloggerItem): void {
 function scoreClass(score: number): string {
   return score >= 4 ? "score-high" : score <= 2 ? "score-low" : "score-mid";
 }
+
+function kolRowDraft(row: BloggerItem): PdcaCreateInput {
+  const pts = Math.round(row.rollingPoints12m || 100);
+  return {
+    sourcePage: "/kol",
+    sourceLabel: "KOL 管理",
+    title: `挽留预警 KOL「${row.name}」专项 PDCA`,
+    signal: `KOL「${row.name}」（${row.segmentName}）触发流失预警，距今 ${row.recencyDays ?? "较久"} 天未活跃，近 12 月积分 ${pts}`,
+    primaryAgent: "delivery",
+    peerAgent: "trending",
+    planSummary: `小稼协调领域运营（1+1）与热点频道向「${row.name}」发送 1+1 专家课题邀约与定向约稿激励，推动回归发文`,
+    metricLabel: `${row.name} 12月积分`,
+    baselineValue: pts,
+    targetValue: Math.round(Math.max(pts * 1.2, pts + 30)),
+    targetHint: "+20.0%",
+  };
+}
 </script>
 
 <template>
@@ -122,8 +141,18 @@ function scoreClass(score: number): string {
                 <el-table-column label="距今（天）" align="right" min-width="90">
                   <template #default="{ row }">{{ row.recencyDays ?? "—" }}</template>
                 </el-table-column>
-                <el-table-column label="建议文案" min-width="260" show-overflow-tooltip>
+                <el-table-column label="建议文案" min-width="240" show-overflow-tooltip>
                   <template #default="{ row }">{{ row.recommendation ?? "—" }}</template>
+                </el-table-column>
+                <el-table-column label="小稼行动" width="132" align="center" fixed="right">
+                  <template #default="{ row }">
+                    <div @click.stop>
+                      <PdcaTriggerButton
+                        :draft="kolRowDraft(row as BloggerItem)"
+                        :label="row.churnAlert ? '✨ 挽留 PDCA' : '✨ 邀约 PDCA'"
+                      />
+                    </div>
+                  </template>
                 </el-table-column>
               </el-table>
 

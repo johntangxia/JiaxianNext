@@ -7,6 +7,7 @@ import '../../data/jiaxian_store.dart';
 import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
+import '../agent_terminal/agent_hub_service.dart';
 import '../assistant/xiaojia_store.dart';
 import '../assistant/xiaojia_workbench_screen.dart';
 import 'community_avatar.dart';
@@ -133,8 +134,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.store,
+      listenable: Listenable.merge([widget.store, AgentHubController.instance]),
       builder: (context, _) {
+        final hub = AgentHubController.instance;
         final post = widget.post;
         final liked = widget.store.isLiked(post.id);
         final saved = widget.store.isSaved(post.id);
@@ -168,7 +170,32 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       ),
                     ),
                     actions: [
-                      if (widget.xiaoJiaStore != null)
+                      if (widget.xiaoJiaStore != null) ...[
+                        IconButton(
+                          key: const Key('post_detail.save_note'),
+                          tooltip: hub.manifest.isPersonalTier ? '沉淀至个人笔记' : '沉淀至当前记忆',
+                          icon: const Icon(
+                            CupertinoIcons.bookmark_fill,
+                            size: 19,
+                            color: JiaxianColors.primary,
+                          ),
+                          onPressed: () async {
+                            HapticFeedback.lightImpact();
+                            final note =
+                                '【读帖笔记 · ${post.channelLabel}】《${post.title}》（作者：${post.author}）';
+                            await widget.xiaoJiaStore!.addMemory(note);
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  '已沉淀至「${hub.manifest.memoryScopeLabel}」✓',
+                                ),
+                                behavior: SnackBarBehavior.floating,
+                                margin: const EdgeInsets.fromLTRB(16, 0, 16, 86),
+                              ),
+                            );
+                          },
+                        ),
                         TextButton.icon(
                           onPressed: () {
                             Navigator.of(context).push(
@@ -183,11 +210,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                             );
                           },
                           icon: const Icon(CupertinoIcons.sparkles, size: 15),
-                          label: const Text(
-                            '问小稼',
-                            style: TextStyle(fontWeight: FontWeight.w700),
+                          label: Text(
+                            hub.manifest.isPersonalTier ? '个人分身' : '问小稼',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
+                      ],
                       IconButton(
                         icon: const Icon(CupertinoIcons.share),
                         onPressed: () {

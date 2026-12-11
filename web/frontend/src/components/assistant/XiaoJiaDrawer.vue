@@ -1,29 +1,60 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useXiaoJia } from '../../assistant/useXiaoJia';
-import type { XiaoJiaTab } from '../../assistant/types';
+import { resolvePageContext } from '../../assistant/opsSkills';
+import type { XiaoJiaLink, XiaoJiaTab } from '../../assistant/types';
 import XiaoJiaAvatar from './XiaoJiaAvatar.vue';
 import XiaoJiaBrainPanel from './XiaoJiaBrainPanel.vue';
 import XiaoJiaTradeoffStudio from './XiaoJiaTradeoffStudio.vue';
 import XiaoJiaBackstageBriefing from './XiaoJiaBackstageBriefing.vue';
+import XiaoJiaPdcaPanel from './XiaoJiaPdcaPanel.vue';
+import XiaoJiaSeminarPanel from './XiaoJiaSeminarPanel.vue';
+import { usePdcaHub } from '../../agents/usePdcaHub';
+import { useAgentPermissions } from '../../agents/useAgentPermissions';
+import { useSeminarA2A } from '../../agents/useSeminarA2A';
 
 const xj = useXiaoJia();
-const { state, currentAvatar, currentProvider, pendingApprovalCount, connectors } = xj;
+const pdca = usePdcaHub();
+const perms = useAgentPermissions();
+const sem = useSeminarA2A();
+const { state, currentAvatar, currentProvider, pendingApprovalCount, connectors, isOpsPage, opsQuickPrompts } = xj;
+const route = useRoute();
+const router = useRouter();
+
+// 页面感知：把当前路由同步给小稼（运营平台页面解读 / 快捷技能 / LLM 系统提示词）
+watch(
+  () => route.fullPath,
+  () => xj.setPageContext(resolvePageContext(route)),
+  { immediate: true },
+);
+
+function openLink(link: XiaoJiaLink) {
+  xj.closeWorkbench();
+  void router.push(link.to);
+}
 
 const draftInput = ref('');
 const chatScrollRef = ref<HTMLElement | null>(null);
 
-const presetPrompts = [
-  { label: '早间 3 分钟简报', prompt: '生成今日稼先社区 3 分钟早间简报，结合当前社区热门内容与我的关注频道' },
-  { label: '收藏多帖对比', prompt: '把我收藏夹和社区里关于万卡训练与 Agent 工作流的核心帖子做个横向对比表，并沉淀到产物库' },
-  { label: '笔记转专栏草稿', prompt: '帮我把这段零散笔记整理成一篇发到计算频道的专栏草稿：RoCE 网络 4MB 切片优化使 P99 尾延迟降低 38%' },
-  { label: '运营大盘异动诊断', prompt: '诊断当前运营大盘的核心异常频道，给出 3 个一键处置方案并起草增长任务' },
-];
+const communityPresetPrompts = computed(() => {
+  const base = [
+    { label: '早间 3 分钟简报', prompt: '生成今日稼先社区 3 分钟早间简报，结合当前社区热门内容与我的关注频道' },
+    { label: '收藏多帖对比', prompt: '把我收藏夹和社区里关于万卡训练与 Agent 工作流的核心帖子做个横向对比表，并沉淀到产物库' },
+    { label: '笔记转专栏草稿', prompt: '帮我把这段零散笔记整理成一篇发到计算频道的专栏草稿：RoCE 网络 4MB 切片优化使 P99 尾延迟降低 38%' },
+  ];
+  if (perms.canViewGlobalOps.value) {
+    base.push({ label: '运营大盘异动诊断', prompt: '诊断当前运营大盘的核心异常频道，给出 3 个一键处置方案并起草增长任务' });
+  }
+  return base;
+});
+const presetPrompts = computed(() => (isOpsPage.value && perms.canViewChannelOps.value ? opsQuickPrompts.value : communityPresetPrompts.value));
 
 const mainTabs = computed<Array<{ id: XiaoJiaTab; label: string; badge?: number }>>(() => {
   const base: Array<{ id: XiaoJiaTab; label: string; badge?: number }> = [
-    { id: 'feed', label: '动态' },
+    { id: 'feed', label: '动态', badge: sem.pendingInviteCount.value || undefined },
     { id: 'chat', label: '对话' },
+    ...(isOpsPage.value && perms.canExecutePdca.value ? [{ id: 'pdca' as XiaoJiaTab, label: '闭环', badge: pdca.totalAttention.value || undefined }] : []),
     { id: 'skills', label: '技能' },
   ];
   if (!state.expanded) {
@@ -31,6 +62,10 @@ const mainTabs = computed<Array<{ id: XiaoJiaTab; label: string; badge?: number 
   }
   return base;
 });
+
+const showBackstageOpsCards = computed(
+  () => perms.canViewChannelOps.value || perms.hasCapability('seminar.participate'),
+);
 
 watch(
   () => state.expanded,
@@ -40,6 +75,37 @@ watch(
     }
   },
 );
+
+// Phase 2: 切换至个人分身或失去 PDCA 权限时，自动复位闭环 Tab 避免停留在空白面板
+watch(
+  () => perms.canExecutePdca.value,
+  (canPdca) => {
+    if (!canPdca && state.activeTab === 'pdca') {
+      xj.setActiveTab('feed');
+    }
+  },
+);
+
+const nextSwitchableContext = computed(() => {
+  const list = perms.availableContexts.value;
+  if (list.length <= 1) return null;
+  const idx = list.findIndex((c) => c.contextId === perms.activeContextId.value);
+  return list[(idx + 1) % list.length] ?? list[0];
+});
+
+const contextSwitchLabel = computed(() => {
+  const next = nextSwitchableContext.value;
+  if (!next) return '';
+  if (next.tier === 'L2_PERSONAL') return '切至个人分身';
+  if (next.tier === 'L0_GLOBAL') return '切回全站总控';
+  return `切至${next.label}`;
+});
+
+async function handleQuickContextSwitch() {
+  const next = nextSwitchableContext.value;
+  if (!next) return;
+  await perms.switchContext(next.contextId, router);
+}
 
 watch(
   () => state.messages.length,
@@ -145,17 +211,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
           <!-- Pure Apple iOS 27 Liquid Glass Header -->
           <header class="xj-header">
             <div class="xj-brand">
-              <XiaoJiaAvatar :size="38" show-dot />
+              <XiaoJiaAvatar :size="38" show-dot follow-context />
               <div class="xj-brand-text">
                 <div class="xj-brand-row">
-                  <strong>{{ state.soul.personaName }}</strong>
-                  <span class="xj-avatar-name">{{ state.customMediaUrl ? '自定义形象' : currentAvatar.name }}</span>
+                  <strong>{{ perms.manifest.value.uiProfile.agentName || state.soul.personaName }}</strong>
+                  <span class="xj-avatar-name">{{ perms.manifest.value.uiProfile.mascotType === 'channel' ? perms.manifest.value.roleTierLabel : (state.customMediaUrl ? '自定义形象' : currentAvatar.name) }}</span>
                 </div>
-                <span class="xj-engine-sub">{{ currentProvider.name }}</span>
+                <span class="xj-engine-sub">{{ perms.memoryScopeBadge.value.label }} · {{ currentProvider.name }}</span>
               </div>
             </div>
 
             <div class="xj-header-actions">
+              <button
+                v-if="perms.hasMultipleContexts.value && nextSwitchableContext"
+                type="button"
+                class="xj-hdr-btn xj-ctx-switch-btn"
+                data-testid="context-switcher-btn"
+                :disabled="perms.state.switching"
+                @click="handleQuickContextSwitch"
+              >
+                ⇄ {{ contextSwitchLabel }}
+              </button>
               <button
                 type="button"
                 class="xj-hdr-btn"
@@ -205,12 +281,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
 
               <!-- 1. FEED TAB (Muse-style proactive actionable briefing) -->
               <div v-if="state.activeTab === 'feed'" class="xj-pane-scroll">
-                <XiaoJiaBackstageBriefing />
+                <XiaoJiaSeminarPanel v-if="sem.showSeminarPanel.value" />
+                <XiaoJiaBackstageBriefing v-if="showBackstageOpsCards" />
                 <section class="xj-hero-card">
-                  <XiaoJiaAvatar :size="68" action="happy" show-ground-shadow />
+                  <XiaoJiaAvatar :size="68" action="happy" show-ground-shadow follow-context />
                   <div>
-                    <strong>小稼的主动简报</strong>
-                    <p>汪！我已经帮你把 {{ state.snapshot.channelsCount }} 个社区频道和运营分析大盘巡检完毕，挑出 3 件最值得现在处理的事：</p>
+                    <strong>{{ perms.manifest.value.uiProfile.agentName || '小稼' }}的主动简报</strong>
+                    <p>{{ perms.isPersonalContext.value ? `已为你按个人偏好巡检 ${state.snapshot.channelsCount} 个社区频道，挑出最值得关注的干货：` : `汪！我已经帮你把 ${state.snapshot.channelsCount} 个社区频道和运营分析大盘巡检完毕，挑出最值得现在处理的事：` }}</p>
+                  </div>
+                </section>
+
+                <section v-if="isOpsPage && state.pageContext" class="xj-section-box xj-ops-context" data-testid="xiaojia-ops-context">
+                  <div class="xj-box-title">
+                    当前看板 · {{ state.pageContext.title }}<template v-if="state.pageContext.groupLabel"> · {{ state.pageContext.groupLabel }}</template>
+                  </div>
+                  <div class="xj-ops-chips">
+                    <button
+                      v-for="p in opsQuickPrompts"
+                      :key="p.label"
+                      type="button"
+                      class="xj-preset-pill"
+                      @click="xj.openWorkbench({ tab: 'chat', prompt: p.prompt })"
+                    >
+                      {{ p.label }}
+                    </button>
                   </div>
                 </section>
 
@@ -247,6 +341,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                     </button>
                   </div>
                 </article>
+              </div>
+
+              <!-- 1.5 PDCA 闭环与定时巡检（运营平台专属：小稼全托管 P→D→C→A + 记忆沉淀） -->
+              <div v-else-if="state.activeTab === 'pdca'" class="xj-pane-scroll">
+                <XiaoJiaPdcaPanel />
               </div>
 
               <!-- 2. CHAT TAB (WorkBuddy pills + Muse 3-option decisions + Approval Card) -->
@@ -294,6 +393,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                         </button>
                       </div>
 
+                      <!-- 站内跳转（如多智能体协同沙盘） -->
+                      <div v-if="msg.links?.length" class="xj-links">
+                        <button
+                          v-for="link in msg.links"
+                          :key="link.to"
+                          type="button"
+                          class="xj-link-btn"
+                          @click="openLink(link)"
+                        >
+                          <span>{{ link.label }}</span>
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      </div>
+
                       <!-- Human-in-the-Loop Approval Card -->
                       <div v-if="msg.approvalId && xj.getApproval(msg.approvalId)" class="xj-approval-box">
                         <template v-for="apr in [xj.getApproval(msg.approvalId)!]" :key="apr.id">
@@ -324,15 +437,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
                     </div>
                   </div>
 
-                  <div v-if="state.busy" class="xj-typing">小稼正在结合社区与运营数据思考…</div>
+                  <div v-if="state.busy" class="xj-typing">
+                    {{ perms.isPersonalContext.value ? `${perms.manifest.value.uiProfile.agentName}正在结合社区内容与你的私有记忆思考…` : '小稼正在结合社区与运营数据思考…' }}
+                  </div>
                 </div>
 
                 <form class="xj-composer" @submit.prevent="submitChat">
-                  <XiaoJiaAvatar :size="34" />
+                  <XiaoJiaAvatar :size="34" follow-context />
                   <input
                     v-model="draftInput"
                     type="text"
-                    placeholder="问小稼：早报、多帖对比、整理草稿、诊断运营异动…"
+                    :placeholder="
+                      isOpsPage && perms.canViewChannelOps.value
+                        ? '问小稼：解读看板、诊断频道异常、全频道晨报、运营周报…'
+                        : perms.isPersonalContext.value
+                          ? '问个人分身：社区早报、帖子导读、多帖对比、笔记润色成稿…'
+                          : '问小稼：早报、多帖对比、整理草稿、诊断运营异动…'
+                    "
                     :disabled="state.busy"
                   />
                   <button type="submit" class="xj-send-btn" :disabled="!draftInput.trim() || state.busy" aria-label="发送">
@@ -343,9 +464,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
 
               <!-- 3. SKILLS & CONNECTORS TAB (WorkBuddy capabilities + Muse Goals) -->
               <div v-else-if="state.activeTab === 'skills'" class="xj-pane-scroll">
-                <XiaoJiaTradeoffStudio />
+                <XiaoJiaTradeoffStudio v-if="showBackstageOpsCards" />
                 <section class="xj-section-box">
-                  <div class="xj-box-title">已挂载稼先双端连接器 (4)</div>
+                  <div class="xj-box-title">已挂载稼先双端连接器 ({{ connectors.length }})</div>
                   <div class="xj-conn-grid">
                     <div v-for="c in connectors" :key="c.id" class="xj-conn-card">
                       <div class="xj-conn-head">
@@ -741,8 +862,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
 }
 .xj-preset-strip {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
   padding-bottom: 2px;
   flex-shrink: 0;
 }
@@ -898,6 +1019,34 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
   background: rgba(0, 122, 255, 0.1);
   border-color: var(--apple-blue, #007aff);
   color: var(--apple-blue, #007aff);
+}
+
+.xj-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.xj-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: none;
+  background: var(--apple-blue, #007aff);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.xj-link-btn:hover {
+  filter: brightness(1.08);
+}
+.xj-ops-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .xj-approval-box {
@@ -1141,6 +1290,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
 .xj-backdrop-leave-to .xj-shell {
   transform: translateX(24px) scale(0.98);
   opacity: 0;
+}
+
+.xj-ctx-switch-btn {
+  background: rgba(0, 122, 255, 0.12) !important;
+  color: var(--apple-blue, #007aff) !important;
+  border-color: rgba(0, 122, 255, 0.28) !important;
+  font-weight: 600 !important;
+}
+.xj-ctx-switch-btn:hover:not(:disabled) {
+  background: rgba(0, 122, 255, 0.2) !important;
 }
 
 @media (max-width: 960px) {

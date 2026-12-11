@@ -5,9 +5,13 @@ import { communityGet, communitySend, type CommunityDraft, type CommunityDraftIn
 import { ApiError } from '../../api/http';
 import { interactionVisit } from '../../community/telemetry';
 import { communityCatalogKey } from '../../community/viewContext';
+import { useXiaoJia } from '../../assistant/useXiaoJia';
+import { useAgentPermissions } from '../../agents/useAgentPermissions';
 
 const route = useRoute();
 const router = useRouter();
+const xiaoJia = useXiaoJia();
+const perms = useAgentPermissions();
 const catalog = inject(communityCatalogKey)!;
 const draftId = ref(typeof route.query.draft === 'string' ? route.query.draft : undefined);
 const status = ref('');
@@ -68,6 +72,15 @@ function insertEvidence(card: EvidenceCard) {
   fields.body = (fields.body || '').trimEnd() + card.citation;
   insertedIds.value.push(card.id);
   status.value = `已插入「${card.channel}」带出处实测引用卡 ✓`;
+}
+
+function polishDraftWithAgent() {
+  const titleText = fields.title.trim() || '未命名技术分享';
+  const bodyText = fields.body.trim().slice(0, 260) || '请帮我梳理一篇结构化一线技术复盘草稿框架';
+  xiaoJia.openWorkbench({
+    tab: 'chat',
+    prompt: `帮我润色这篇发到「${fields.channelKey}」频道的技术专栏草稿：标题《${titleText}》，正文摘录：${bodyText}`,
+  });
 }
 
 onMounted(async () => {
@@ -141,6 +154,14 @@ async function save(publish: boolean) {
         <label v-if="fields.type === 'VIDEO'" class="community-field">视频时长（秒，选填）<input v-model.number="fields.durationSeconds" type="number" min="1" max="86400" /></label>
         <label class="community-field">标签（选填）<input v-model="fields.tags" placeholder="多个标签用逗号分隔" /></label>
         <div class="community-reader-actions">
+          <button
+            class="community-soft"
+            type="button"
+            data-testid="compose-ai-polish-btn"
+            @click="polishDraftWithAgent"
+          >
+            ✨ {{ perms.isPersonalContext.value ? '个人分身润色' : '智能润色草稿' }}
+          </button>
           <button class="community-soft" type="button" :disabled="saving" @click="save(false)">保存草稿</button>
           <button class="community-primary" type="submit" :disabled="saving">发布</button>
         </div>

@@ -24,6 +24,7 @@ export const dashboardGroups = [
     { path: "/kol", label: "KOL 管理" },
     { path: "/dikw", label: "DIKW 知识图谱" },
     { path: "/warroom", label: "跨频道作战沙盘" },
+    { path: "/agent-sandbox", label: "多智能体协同沙盘" },
     { path: "/operations/settings/simulation", label: "运营设置" },
   ] },
   { id: "system", label: "系统管理", links: [
@@ -31,6 +32,7 @@ export const dashboardGroups = [
     { path: "/admin/points-config", label: "积分权重" },
     { path: "/admin/playbook", label: "建议文案库" },
     { path: "/admin/security-center", label: "L5 分身与安全审计" },
+    { path: "/admin/agent-permissions", label: "账号与 Agent 权限" },
   ] },
 ] as const satisfies readonly DashboardGroup[];
 

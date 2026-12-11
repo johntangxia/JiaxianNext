@@ -13,6 +13,8 @@ import { viewer } from '../community/state';
 import { activeSimulation, simulationDates, simulationRunQuery } from '../simulation/runScope';
 import { demoVisits, labels, type Visit } from '../visitFlow/flow';
 import { pipeColor } from '../visitFlow/pipeColor';
+import PdcaTriggerButton from '../components/pdca/PdcaTriggerButton.vue';
+import type { PdcaCreateInput } from '../agents/pdcaClient';
 
 const navigation = ref(initialFlowNavigation());
 const motionPaused = ref(false);
@@ -65,6 +67,24 @@ const sourceCount = computed(() => new Set(ranking.value.paths.map(path => path.
 const count = new Intl.NumberFormat('zh-CN');
 const pathText = (path: readonly string[]) => path.map(id => labels[id] ?? id).join(' → ');
 const percent = (value: number) => ranking.value.total ? (100 * value / ranking.value.total).toFixed(1) + '%' : '—';
+const flowPdcaDraft = computed<PdcaCreateInput>(() => {
+  const row = selected.value;
+  const pText = row ? pathText(row.path) : '外部入口 → 领域频道';
+  const baseCnt = row?.count ?? Math.max(ranking.value.total, 60);
+  return {
+    sourcePage: '/visit-flow',
+    sourceLabel: '访问流向',
+    title: `路径承接转化优化（${row ? (labels[row.path[0]!] ?? row.path[0]) : '主入口'}）`,
+    signal: `访问路径「${pText}」当前 ${baseCnt} 次访问（占比 ${row ? percent(row.count) : '—'}），可在落点页强化关联内容承接`,
+    primaryAgent: 'trending',
+    peerAgent: 'compute',
+    planSummary: `小稼协调「热点」（1+1）与「计算」（1+1）在该入口落点页上线「高相关硬核内容推荐卡」，提升第 1→2 步留存转化`,
+    metricLabel: '该路径有效承接次数',
+    baselineValue: baseCnt,
+    targetValue: Math.round(baseCnt * 1.2),
+    targetHint: '+20.0%',
+  };
+});
 
 interface Destination { step: number; channelId: number; channel: string; contentId: number | null; title: string | null; visits: number }
 const destinations = ref<Destination[]>([]);
@@ -202,6 +222,7 @@ function reset() {
         </label>
         <button v-if="canDrill" class="drill-button" type="button" @click="drill">下钻 →</button>
         <span v-else class="end-note">无后续步骤</span>
+        <PdcaTriggerButton :draft="flowPdcaDraft" label="✨ 小稼优化此路径 PDCA" />
       </div>
     </section>
 

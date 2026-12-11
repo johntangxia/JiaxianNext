@@ -2,140 +2,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../design/liquid_glass_surface.dart';
-import '../../design/liquid_glass_theme.dart';
+import '../agent_terminal/agent_hub_service.dart';
+import '../assistant/hitl_approval_sheet.dart';
 
 const Color _kBlue = Color(0xFF007AFF);
 const Color _kGreen = Color(0xFF059669);
 const Color _kAmber = Color(0xFFB45309);
-
-/// Compact Liquid Glass strip in HomeTab for F05/F06/F07/F08/F09/F12.
-class FiveYearHomeExtensions extends StatefulWidget {
-  const FiveYearHomeExtensions({
-    super.key,
-    required this.channelKey,
-    required this.channelLabel,
-    required this.isDomainChannel,
-  });
-
-  final String channelKey;
-  final String channelLabel;
-  final bool isDomainChannel;
-
-  @override
-  State<FiveYearHomeExtensions> createState() => _FiveYearHomeExtensionsState();
-}
-
-class _FiveYearHomeExtensionsState extends State<FiveYearHomeExtensions> {
-  bool _agentExpanded = false;
-  bool _agentSynced = false;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!widget.isDomainChannel) {
-      return const SizedBox.shrink();
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.isDomainChannel)
-          LiquidGlassSurface(
-            radius: 18,
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _kBlue.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: Text(
-                        'F08 · ${widget.channelLabel}代言 Agent',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: _kBlue,
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    GestureDetector(
-                      onTap: () =>
-                          setState(() => _agentExpanded = !_agentExpanded),
-                      child: Text(
-                        _agentExpanded ? '收起对照' : '同屏对照 ↗',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: _kBlue,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '检测到「${widget.channelLabel}」与兄弟产业频道存在 200kW 液冷热流 × 0.35mm 流道良率共振。',
-                  style: const TextStyle(fontSize: 12.5, height: 1.45),
-                ),
-                if (_agentExpanded) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _MiniMetricBox(
-                          tag: '本频道实测',
-                          title: '200kW PUE 1.07',
-                          sub: '进液 42℃ · 冗余 14%',
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _MiniMetricBox(
-                          tag: '跨频道共振',
-                          title: '0.35mm 良率 98.6%',
-                          sub: '热点 112W/cm² 对齐',
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: CupertinoButton(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 5,
-                      ),
-                      minimumSize: const Size(0, 28),
-                      color: _agentSynced ? _kGreen : _kBlue,
-                      borderRadius: BorderRadius.circular(99),
-                      onPressed: () => setState(() => _agentSynced = true),
-                      child: Text(
-                        _agentSynced ? '已同步作战沙盘 ✓' : '同步至作战沙盘',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        const SizedBox(height: 10),
-      ],
-    );
-  }
-}
 
 /// B-side Operations & Governance tools strip (mounted strictly inside ProfileTab's Operations section, never on C-side HomeTab).
 class OperationsHubStrip extends StatelessWidget {
@@ -147,31 +19,38 @@ class OperationsHubStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _HubChip(
-          label: '敏捷运营雷达',
-          dotColor: _kGreen,
-          onTap: () => _push(context, const OpsRadarScreen()),
-        ),
-        _HubChip(
-          label: 'DIKW 知识图谱',
-          dotColor: const Color(0xFF0EA5E9),
-          onTap: () => _push(context, const DikwGraphScreen()),
-        ),
-        _HubChip(
-          label: '跨频道作战沙盘',
-          dotColor: _kBlue,
-          onTap: () => _push(context, const WarroomScreen()),
-        ),
-        _HubChip(
-          label: 'L5 分身安全审计',
-          dotColor: const Color(0xFF6366F1),
-          onTap: () => _push(context, const SecurityCenterScreen()),
-        ),
-      ],
+    return ListenableBuilder(
+      listenable: AgentHubController.instance,
+      builder: (context, _) {
+        final canAudit = AgentHubController.instance.manifest.canViewAuditLog;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _HubChip(
+              label: '敏捷运营雷达',
+              dotColor: _kGreen,
+              onTap: () => _push(context, const OpsRadarScreen()),
+            ),
+            _HubChip(
+              label: 'DIKW 知识图谱',
+              dotColor: const Color(0xFF0EA5E9),
+              onTap: () => _push(context, const DikwGraphScreen()),
+            ),
+            _HubChip(
+              label: '跨频道作战沙盘',
+              dotColor: _kBlue,
+              onTap: () => _push(context, const WarroomScreen()),
+            ),
+            if (canAudit)
+              _HubChip(
+                label: 'L5 分身安全审计',
+                dotColor: const Color(0xFF6366F1),
+                onTap: () => _push(context, const SecurityCenterScreen()),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -208,51 +87,6 @@ class _HubChip extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _MiniMetricBox extends StatelessWidget {
-  const _MiniMetricBox({
-    required this.tag,
-    required this.title,
-    required this.sub,
-  });
-  final String tag;
-  final String title;
-  final String sub;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: _kBlue.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _kBlue.withValues(alpha: 0.16)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            tag,
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: _kBlue,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-          ),
-          Text(
-            sub,
-            style: const TextStyle(fontSize: 11, color: JiaxianColors.inkMuted),
-          ),
-        ],
       ),
     );
   }
@@ -963,7 +797,7 @@ class CollisionBoardScreen extends StatelessWidget {
   }
 }
 
-/// F12: L5 专家数字分身 × 权限边界与安全审批中心 Screen
+/// F12: L5 专家数字分身 × 权限边界与真实安全审批中心 Screen（直连 Hub Phase 4 审批队列）
 class SecurityCenterScreen extends StatefulWidget {
   const SecurityCenterScreen({super.key});
 
@@ -972,38 +806,61 @@ class SecurityCenterScreen extends StatefulWidget {
 }
 
 class _SecurityCenterScreenState extends State<SecurityCenterScreen> {
-  bool _l2 = true;
-  bool _l4Blocked = true;
-  bool _approved = false;
+  @override
+  void initState() {
+    super.initState();
+    AgentHubController.instance.fetchPendingApprovals(notifyNew: false);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('F12 · L5 分身与安全审批中心')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          SwitchListTile(
-            title: const Text('L2 内部公开语料自动答疑'),
-            value: _l2,
-            onChanged: (v) => setState(() => _l2 = v),
+    return ListenableBuilder(
+      listenable: AgentHubController.instance,
+      builder: (context, _) {
+        final hub = AgentHubController.instance;
+        final canAudit = hub.manifest.canViewAuditLog;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('F12 · L5 分身与真实安全审批中心'),
+            actions: [
+              if (canAudit)
+                IconButton(
+                  tooltip: '刷新安全审批队列',
+                  icon: const Icon(CupertinoIcons.refresh),
+                  onPressed: () => hub.fetchPendingApprovals(notifyNew: false),
+                ),
+            ],
           ),
-          SwitchListTile(
-            title: const Text('L4 绝密参数严格隔离（禁止分身读取）'),
-            value: _l4Blocked,
-            onChanged: (v) => setState(() => _l4Blocked = v),
-          ),
-          const Divider(),
-          ListTile(
-            title: const Text('待审批：向制造部沈知微发送 AI DC 联调邀约函'),
-            subtitle: Text(_approved ? '已人工确认并写入审计日志 ✓' : '高风险跨部门写操作 · 需二次确认'),
-            trailing: FilledButton(
-              onPressed: () => setState(() => _approved = true),
-              child: Text(_approved ? '已执行 ✓' : '同意执行'),
-            ),
-          ),
-        ],
-      ),
+          body: !canAudit
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      '仅社区管理员（L0）可访问安全审计与 L3 审批中心（Fail-Closed）。',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    const SwitchListTile(
+                      title: Text('L4 绝密区硬隔离（服务端强制锁定，不可解除）'),
+                      subtitle: Text('严禁任何 Agent 令牌修改账号权限、执行换岗交接或审批 HITL'),
+                      value: true,
+                      onChanged: null,
+                    ),
+                    const Divider(),
+                    const SizedBox(height: 8),
+                    HitlApprovalCard(
+                      approvals: hub.pendingApprovals,
+                      canOperate: hub.canMutate('admin.permissions.manage'),
+                    ),
+                  ],
+                ),
+        );
+      },
     );
   }
 }

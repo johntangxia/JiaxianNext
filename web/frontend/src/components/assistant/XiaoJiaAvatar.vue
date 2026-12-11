@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useXiaoJia } from '../../assistant/useXiaoJia';
+import { useAgentPermissions } from '../../agents/useAgentPermissions';
 import type { XiaoJiaAction, XiaoJiaAvatarPreset } from '../../assistant/types';
 
 const props = withDefaults(
@@ -12,6 +13,7 @@ const props = withDefaults(
     showDot?: boolean;
     animated?: boolean;
     showGroundShadow?: boolean;
+    followContext?: boolean;
   }>(),
   {
     size: 56,
@@ -19,13 +21,24 @@ const props = withDefaults(
     showDot: false,
     animated: true,
     showGroundShadow: false,
+    followContext: false,
   },
 );
 
 const { state, currentAvatar, pendingApprovalCount } = useXiaoJia();
+const perms = useAgentPermissions();
+
+const channelMascotSrc = computed(() => {
+  if (!props.followContext || props.preset) return null;
+  const ui = perms.manifest.value.uiProfile;
+  if (ui.mascotType === 'channel' && ui.mascotId) {
+    return `/agent-sandbox/mascots/${ui.mascotId}.webp`;
+  }
+  return null;
+});
 
 const resolvedPreset = computed(() => props.preset ?? currentAvatar.value);
-const useCustom = computed(() => !props.preset && !!state.customMediaUrl);
+const useCustom = computed(() => !props.preset && !channelMascotSrc.value && !!state.customMediaUrl);
 
 const resolvedAction = computed<XiaoJiaAction>(() => {
   if (props.action) return props.action;
@@ -37,6 +50,7 @@ const resolvedAction = computed<XiaoJiaAction>(() => {
 });
 
 const spriteSrc = computed(() => {
+  if (channelMascotSrc.value) return channelMascotSrc.value;
   if (useCustom.value) return state.customMediaUrl ?? '';
   const p = resolvedPreset.value;
   if (!props.animated) {

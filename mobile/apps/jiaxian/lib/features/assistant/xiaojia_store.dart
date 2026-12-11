@@ -5,8 +5,11 @@ import 'package:flutter/foundation.dart';
 
 import '../../data/jiaxian_models.dart';
 import '../../data/jiaxian_store.dart';
+import '../agent_terminal/agent_hub_service.dart';
+import '../agent_terminal/agent_permission_models.dart';
 import 'xiaojia_llm_client.dart';
 import 'xiaojia_models.dart';
+import 'xiaojia_ops_insights.dart';
 
 /// Unified controller for「小稼」Personal Assistant across all 5 killer scenarios.
 ///
@@ -32,17 +35,36 @@ class XiaoJiaStore extends ChangeNotifier {
   bool workbenchOpen = false;
   bool _disposed = false;
   XiaoJiaMood mood = XiaoJiaMood.idle;
-  String peekBubbleText = '汪！早安，28 频道早报已备好～';
+  String peekBubbleText = '汪！早安，26 领域频道早报已备好～';
 
   // Transparent Brain: SOUL & Memory
-  String soulPrompt =
+  String _activeAccountId = AgentHubController.instance.manifest.accountId;
+  String _activeContextId = AgentHubController.instance.manifest.contextId;
+  String _activeNamespace = AgentHubController.instance.manifest.memoryNamespace;
+  int _scopeLoadSeq = 0;
+
+  static const String _defaultGlobalSoul =
       '我是「小稼」，稼先社区的个人搭档。说话直接、克制、重数据证据；绝不瞎猜，区分事实与推断；涉及发帖、建任务、改目标等写操作时，一定先呈上清晰审核卡由你拍板。';
-  List<String> memories = [
+
+  static const List<String> _defaultGlobalMemories = [
     '常逛频道：AI学习、计算、终端、无线',
     '当前角色：稼先社区产品与运营负责人（拥有运营分析大盘权限）',
     '偏好：喜欢结构化对比表格，讨厌冗长英文思考废话',
     '近期关注：无线自主分发拉升、万卡集群通信与三折叠动效适配',
   ];
+
+  String soulPrompt = _defaultGlobalSoul;
+  List<String> memories = List<String>.from(_defaultGlobalMemories);
+  List<ScopedMemoryItem> memoryEntries = const [];
+
+  String get activeAccountId => _activeAccountId;
+  String get activeContextId => _activeContextId;
+  String get activeNamespace => _activeNamespace;
+
+  String _sanitizedCtx(String ctxId) => ctxId.replaceAll(':', '_');
+  String _ctxKey(String field) =>
+      'xj_ctx_${_activeAccountId}__${_sanitizedCtx(_activeContextId)}_$field';
+  String _secKey(String field) => 'xj_sec_${_activeAccountId}_$field';
 
   // LLM Engine Configuration (Default: Offline Engine; User selects provider + pastes API key)
   LlmProviderId providerId = LlmProviderId.offline;
@@ -52,6 +74,12 @@ class XiaoJiaStore extends ChangeNotifier {
   bool thinking = false;
   String thinkingStep = '';
 
+  // Operations page context (in-memory only, never persisted): which ops
+  // cockpit tab the user is looking at when talking to 小稼.
+  String? opsTabId;
+  String? opsTabTitle;
+  bool get hasOpsContext => opsTabId != null;
+
   // Core 5-Scenario State
   late List<XiaoJiaFeedItem> _feedItems = _buildInitialFeed();
   late List<XiaoJiaMessage> _messages = _buildInitialMessages();
@@ -60,13 +88,13 @@ class XiaoJiaStore extends ChangeNotifier {
   final List<XiaoJiaActivityLog> _activityLogs = [
     const XiaoJiaActivityLog(
       id: 'log-1',
-      title: '完成 23 领域频道晨间巡检',
+      title: '完成 26 领域频道晨间巡检',
       detail: '识别无线频道自主分发 56.0%（-4.8pt）及服务软件 PV 落后 14%，已生成三选一决策卡',
       timeLabel: '刚刚',
     ),
     const XiaoJiaActivityLog(
       id: 'log-2',
-      title: '同步 28 频道热榜与收藏夹索引',
+      title: '同步 26 领域频道热榜与收藏夹索引',
       detail: '已索引 12 篇精选帖子、4 场直播与个人收藏夹',
       timeLabel: '10 分钟前',
     ),
@@ -210,24 +238,149 @@ class XiaoJiaStore extends ChangeNotifier {
       ),
       jiaxian,
     );
-    await store._restore();
+    await store._migrateLegacyV1IfNeeded();
+    await store._loadScope(AgentHubController.instance.manifest);
+    AgentHubController.instance.addListener(store._onHubChanged);
     return store;
   }
 
-  Future<void> _restore() async {
-    final savedAvatar = await _store.read('xj_avatar');
-    if (savedAvatar != null && savedAvatar.isNotEmpty) {
-      avatarPresetId = savedAvatar;
+  void _onHubChanged() {
+    if (_disposed) return;
+    final hub = AgentHubController.instance;
+    final m = hub.manifest;
+    if (m.accountId != _activeAccountId || m.contextId != _activeContextId) {
+      _loadScope(m);
+      return;
     }
-    final savedNick = await _store.read('xj_nickname');
-    if (savedNick != null && savedNick.trim().isNotEmpty) {
-      nickname = savedNick.trim();
+    if (hub.scopedMemories.isNotEmpty &&
+        hub.scopedMemories.first.namespace == _activeNamespace) {
+      memoryEntries = List<ScopedMemoryItem>.from(hub.scopedMemories);
+      memories = memoryEntries.map((e) => e.text).toList();
+      _persistMemoriesOnly();
+      notifyListeners();
     }
-    final savedPeek = await _store.read('xj_peek_enabled');
-    if (savedPeek != null) {
-      peekEnabled = savedPeek == '1';
+  }
+
+  Future<void> syncScopeNow() => _loadScope(AgentHubController.instance.manifest);
+
+  List<String> _defaultMemoriesFor(PermissionManifest m) {
+    if (m.tier == 'L0_GLOBAL') return List<String>.from(_defaultGlobalMemories);
+    if (m.isChannelTier) {
+      final ch = m.agentName.replaceAll(RegExp(r'\s*Agent$'), '');
+      return [
+        '【$ch频道 SOP】每日 09:00 巡检本频道访问与头部实战帖，优先联动相邻领域互推',
+        '【$ch 1+1 规范】跨领域研讨优先邀请本领域认证专家入席并准备简报',
+      ];
     }
-    final savedPetMode = await _store.read('xj_pet_mode');
+    return [
+      '个人阅读偏好：偏好结构化对比表格与一线架构实测数据，结论先行',
+      '个人创作习惯：零散技术笔记优先整理为「背景问题 → 落地架构 → 实测收益」三段式草稿',
+    ];
+  }
+
+  List<ScopedMemoryItem> _makeLocalEntries(List<String> list, String ns, String accId) {
+    return [
+      for (var i = 0; i < list.length; i++)
+        ScopedMemoryItem(
+          id: 'local_${ns}_$i',
+          namespace: ns,
+          text: list[i],
+          source: 'seed',
+          createdBy: accId,
+          createdByName: '本地记忆',
+          createdAt: '',
+        ),
+    ];
+  }
+
+  Future<void> _migrateLegacyV1IfNeeded() async {
+    final migrated = await _store.read('xj_v2_migrated');
+    if (migrated == '1') return;
+
+    final legacyAvatar = await _store.read('xj_avatar');
+    final legacyNick = await _store.read('xj_nickname');
+    final legacyPeek = await _store.read('xj_peek_enabled');
+    final legacyPetMode = await _store.read('xj_pet_mode');
+    final legacyImg = await _store.read('xj_custom_image');
+    final legacyVid = await _store.read('xj_custom_video');
+    final legacySoul = await _store.read('xj_soul');
+    final legacyMems = await _store.read('xj_memories_json');
+    final legacyAutos = await _store.read('xj_autos_json');
+    final legacyArts = await _store.read('xj_artifacts_json');
+    final legacyProv = await _store.read('xj_llm_provider');
+    final legacyModel = await _store.read('xj_llm_model');
+
+    final hasLegacy = legacyAvatar != null ||
+        legacyMems != null ||
+        legacySoul != null ||
+        legacyProv != null;
+    if (hasLegacy) {
+      if (legacyAvatar != null) await _store.write(_ctxKey('avatar'), legacyAvatar);
+      if (legacyNick != null) await _store.write(_ctxKey('nickname'), legacyNick);
+      if (legacyPeek != null) await _store.write(_ctxKey('peek_enabled'), legacyPeek);
+      if (legacyPetMode != null) await _store.write(_ctxKey('pet_mode'), legacyPetMode);
+      if (legacyImg != null) await _store.write(_ctxKey('custom_image'), legacyImg);
+      if (legacyVid != null) await _store.write(_ctxKey('custom_video'), legacyVid);
+      if (legacySoul != null) await _store.write(_ctxKey('soul'), legacySoul);
+      if (legacyMems != null) await _store.write(_ctxKey('memories_json'), legacyMems);
+      if (legacyAutos != null) await _store.write(_ctxKey('autos_json'), legacyAutos);
+      if (legacyArts != null) await _store.write(_ctxKey('artifacts_json'), legacyArts);
+      if (legacyProv != null) await _store.write(_secKey('llm_provider'), legacyProv);
+      if (legacyModel != null) await _store.write(_secKey('llm_model'), legacyModel);
+      for (final p in LlmProviderSpec.all) {
+        if (p.id == LlmProviderId.offline) continue;
+        final k = await _store.read('xj_key_${p.id.name}');
+        if (k != null && k.isNotEmpty) {
+          await _store.write(_secKey('key_${p.id.name}'), k);
+        }
+      }
+    }
+    await _store.write('xj_v2_migrated', '1');
+  }
+
+  Future<void> _loadScope(PermissionManifest manifest) async {
+    final seq = ++_scopeLoadSeq;
+    final nextAcc = manifest.accountId;
+    final nextCtx = manifest.contextId;
+    final nextNs = manifest.memoryNamespace;
+    final ctxPrefix = 'xj_ctx_${nextAcc}__${_sanitizedCtx(nextCtx)}_';
+    final secPrefix = 'xj_sec_${nextAcc}_';
+
+    final savedAvatar = await _store.read('${ctxPrefix}avatar');
+    final savedNick = await _store.read('${ctxPrefix}nickname');
+    final savedPeek = await _store.read('${ctxPrefix}peek_enabled');
+    final savedPetMode = await _store.read('${ctxPrefix}pet_mode');
+    final savedGuidePos = await _store.read('${ctxPrefix}guide_pos');
+    final savedImg = await _store.read('${ctxPrefix}custom_image');
+    final savedVid = await _store.read('${ctxPrefix}custom_video');
+    final savedSoul = await _store.read('${ctxPrefix}soul');
+    final rawEntries = await _store.read('${ctxPrefix}memory_entries_json');
+    final rawMemories = await _store.read('${ctxPrefix}memories_json');
+    final savedProvider = await _store.read('${secPrefix}llm_provider');
+    final savedModel = await _store.read('${secPrefix}llm_model');
+    final loadedKeys = <LlmProviderId, String>{};
+    for (final p in LlmProviderSpec.all) {
+      if (p.id == LlmProviderId.offline) continue;
+      final k = await _store.read('${secPrefix}key_${p.id.name}');
+      if (k != null && k.isNotEmpty) {
+        loadedKeys[p.id] = k;
+      }
+    }
+    final rawAutos = await _store.read('${ctxPrefix}autos_json');
+    final rawArtifacts = await _store.read('${ctxPrefix}artifacts_json');
+
+    // 单调序列号 + dispose 守卫：丢弃乱序旧作用域的异步回写
+    if (_disposed || seq != _scopeLoadSeq) return;
+
+    _activeAccountId = nextAcc;
+    _activeContextId = nextCtx;
+    _activeNamespace = nextNs;
+
+    avatarPresetId = (savedAvatar != null && savedAvatar.isNotEmpty) ? savedAvatar : 'corgi';
+    nickname = (savedNick != null && savedNick.trim().isNotEmpty)
+        ? savedNick.trim()
+        : manifest.agentName;
+    peekEnabled = savedPeek != null ? savedPeek == '1' : true;
     if (savedPetMode != null) {
       petMode = XiaoJiaPetMode.values.firstWhere(
         (m) => m.name == savedPetMode,
@@ -237,46 +390,74 @@ class XiaoJiaStore extends ChangeNotifier {
     } else {
       petMode = peekEnabled ? XiaoJiaPetMode.roam : XiaoJiaPetMode.hidden;
     }
-    customImagePath = await _store.read('xj_custom_image');
-    customVideoPath = await _store.read('xj_custom_video');
-
-    final savedSoul = await _store.read('xj_soul');
-    if (savedSoul != null && savedSoul.trim().isNotEmpty) {
-      soulPrompt = savedSoul.trim();
+    if (savedGuidePos != null) {
+      guidePosition = XiaoJiaGuidePosition.values.firstWhere(
+        (g) => g.name == savedGuidePos,
+        orElse: () => XiaoJiaGuidePosition.follow,
+      );
+    } else {
+      guidePosition = XiaoJiaGuidePosition.follow;
     }
-    final rawMemories = await _store.read('xj_memories_json');
-    if (rawMemories != null && rawMemories.isNotEmpty) {
+    customImagePath = (savedImg != null && savedImg.isNotEmpty) ? savedImg : null;
+    customVideoPath = (savedVid != null && savedVid.isNotEmpty) ? savedVid : null;
+
+    soulPrompt = (savedSoul != null && savedSoul.trim().isNotEmpty)
+        ? savedSoul.trim()
+        : (manifest.tier == 'L0_GLOBAL'
+            ? _defaultGlobalSoul
+            : '我是「${manifest.agentName}」（${manifest.roleTitle}），严守数据域边界与人机审批护栏，结论先行。');
+
+    List<ScopedMemoryItem>? parsedEntries;
+    if (rawEntries != null && rawEntries.isNotEmpty) {
+      try {
+        final list = (jsonDecode(rawEntries) as List<dynamic>)
+            .whereType<Map<String, dynamic>>()
+            .map(ScopedMemoryItem.fromJson)
+            .toList();
+        if (list.isNotEmpty) parsedEntries = list;
+      } catch (_) {}
+    }
+    if (parsedEntries != null) {
+      memoryEntries = parsedEntries;
+      memories = parsedEntries.map((e) => e.text).toList();
+    } else if (rawMemories != null && rawMemories.isNotEmpty) {
       try {
         final decoded = (jsonDecode(rawMemories) as List<dynamic>)
             .whereType<String>()
             .toList();
-        if (decoded.isNotEmpty) memories = decoded;
-      } catch (_) {}
+        memories = decoded;
+        memoryEntries = _makeLocalEntries(decoded, nextNs, nextAcc);
+      } catch (_) {
+        memories = _defaultMemoriesFor(manifest);
+        memoryEntries = _makeLocalEntries(memories, nextNs, nextAcc);
+      }
+    } else {
+      final hubItems = AgentHubController.instance.scopedMemories;
+      if (hubItems.isNotEmpty && hubItems.first.namespace == nextNs) {
+        memoryEntries = List<ScopedMemoryItem>.from(hubItems);
+        memories = memoryEntries.map((e) => e.text).toList();
+      } else {
+        memories = _defaultMemoriesFor(manifest);
+        memoryEntries = _makeLocalEntries(memories, nextNs, nextAcc);
+      }
     }
 
-    final savedProvider = await _store.read('xj_llm_provider');
     if (savedProvider != null) {
       providerId = LlmProviderId.values.firstWhere(
         (e) => e.name == savedProvider,
         orElse: () => LlmProviderId.offline,
       );
-    }
-    final savedModel = await _store.read('xj_llm_model');
-    if (savedModel != null && savedModel.isNotEmpty) {
-      selectedModel = savedModel;
     } else {
-      selectedModel = LlmProviderSpec.byId(providerId).models.first;
+      providerId = LlmProviderId.offline;
     }
-    for (final p in LlmProviderSpec.all) {
-      if (p.id == LlmProviderId.offline) continue;
-      final k = await _store.read('xj_key_${p.id.name}');
-      if (k != null && k.isNotEmpty) {
-        _apiKeys[p.id] = k;
-      }
-    }
+    selectedModel = (savedModel != null && savedModel.isNotEmpty)
+        ? savedModel
+        : LlmProviderSpec.byId(providerId).models.first;
+    _apiKeys
+      ..clear()
+      ..addAll(loadedKeys);
     _refreshEngineStatus();
 
-    final rawAutos = await _store.read('xj_autos_json');
     if (rawAutos != null && rawAutos.isNotEmpty) {
       try {
         final map = jsonDecode(rawAutos) as Map<String, dynamic>;
@@ -290,16 +471,29 @@ class XiaoJiaStore extends ChangeNotifier {
       } catch (_) {}
     }
 
-    final rawArtifacts = await _store.read('xj_artifacts_json');
     if (rawArtifacts != null && rawArtifacts.isNotEmpty) {
       try {
         final list = (jsonDecode(rawArtifacts) as List<dynamic>)
             .whereType<Map<String, dynamic>>()
             .map(XiaoJiaArtifact.fromJson)
             .toList();
-        if (list.isNotEmpty) _artifacts = list;
-      } catch (_) {}
+        _artifacts = list.isNotEmpty ? list : _buildInitialArtifacts();
+      } catch (_) {
+        _artifacts = _buildInitialArtifacts();
+      }
+    } else {
+      _artifacts = _buildInitialArtifacts();
     }
+
+    notifyListeners();
+  }
+
+  Future<void> _persistMemoriesOnly() async {
+    await _store.write(_ctxKey('memories_json'), jsonEncode(memories));
+    await _store.write(
+      _ctxKey('memory_entries_json'),
+      jsonEncode(memoryEntries.map((e) => e.toJson()).toList()),
+    );
   }
 
   // Getters
@@ -307,14 +501,39 @@ class XiaoJiaStore extends ChangeNotifier {
       XiaoJiaAvatarPreset.byId(avatarPresetId);
   LlmProviderSpec get currentProvider => LlmProviderSpec.byId(providerId);
   String apiKeyFor(LlmProviderId id) => _apiKeys[id] ?? '';
-  List<XiaoJiaFeedItem> get feedItems => List.unmodifiable(_feedItems);
+  List<XiaoJiaFeedItem> get feedItems {
+    final canGlobal = AgentHubController.instance.manifest.canViewGlobalMetrics;
+    if (canGlobal) return List.unmodifiable(_feedItems);
+    return List.unmodifiable(
+      _feedItems.where((f) => !f.title.contains('自主分发') && !f.title.contains('运营')),
+    );
+  }
   List<XiaoJiaMessage> get messages => List.unmodifiable(_messages);
   List<XiaoJiaApprovalAction> get approvals => List.unmodifiable(_approvals);
   int get pendingApprovalCount =>
       _approvals.where((a) => a.status == XiaoJiaApprovalStatus.pending).length;
   List<XiaoJiaArtifact> get artifacts => List.unmodifiable(_artifacts);
-  List<XiaoJiaActivityLog> get activityLogs => List.unmodifiable(_activityLogs);
-  List<XiaoJiaAutomation> get automations => List.unmodifiable(_automations);
+  List<XiaoJiaActivityLog> get activityLogs {
+    final canGlobal = AgentHubController.instance.manifest.canViewGlobalMetrics;
+    if (canGlobal) return List.unmodifiable(_activityLogs);
+    return List.unmodifiable(
+      _activityLogs.where((l) => !l.detail.contains('无线频道自主分发')),
+    );
+  }
+  List<XiaoJiaAutomation> get automations {
+    final canGlobal = AgentHubController.instance.manifest.canViewGlobalMetrics;
+    if (canGlobal) return List.unmodifiable(_automations);
+    return List.unmodifiable(
+      _automations.where((a) => !a.title.contains('运营') && !a.title.contains('沉默读者')),
+    );
+  }
+  List<String> get scopedMemories {
+    final canGlobal = AgentHubController.instance.manifest.canViewGlobalMetrics;
+    if (canGlobal) return List.unmodifiable(memories);
+    return List.unmodifiable(
+      memories.where((m) => !m.contains('运营分析大盘') && !m.contains('无线自主分发')),
+    );
+  }
 
   XiaoJiaApprovalAction? approvalById(String? id) {
     if (id == null) return null;
@@ -424,10 +643,11 @@ class XiaoJiaStore extends ChangeNotifier {
     customVideoPath = null;
     mood = XiaoJiaMood.celebrate;
     notifyListeners();
-    await _store.write('xj_avatar', id);
-    await _store.write('xj_custom_image', '');
-    await _store.write('xj_custom_video', '');
+    await _store.write(_ctxKey('avatar'), id);
+    await _store.write(_ctxKey('custom_image'), '');
+    await _store.write(_ctxKey('custom_video'), '');
     Future.delayed(const Duration(milliseconds: 900), () {
+      if (_disposed) return;
       mood = XiaoJiaMood.idle;
       notifyListeners();
     });
@@ -441,15 +661,15 @@ class XiaoJiaStore extends ChangeNotifier {
     customVideoPath = videoPath;
     mood = XiaoJiaMood.celebrate;
     notifyListeners();
-    await _store.write('xj_custom_image', imagePath ?? '');
-    await _store.write('xj_custom_video', videoPath ?? '');
+    await _store.write(_ctxKey('custom_image'), imagePath ?? '');
+    await _store.write(_ctxKey('custom_video'), videoPath ?? '');
   }
 
   Future<void> setNickname(String next) async {
     if (next.trim().isEmpty) return;
     nickname = next.trim();
     notifyListeners();
-    await _store.write('xj_nickname', nickname);
+    await _store.write(_ctxKey('nickname'), nickname);
   }
 
   Future<void> setPeekEnabled(bool enabled) async {
@@ -458,22 +678,22 @@ class XiaoJiaStore extends ChangeNotifier {
         ? (petMode == XiaoJiaPetMode.hidden ? XiaoJiaPetMode.roam : petMode)
         : XiaoJiaPetMode.hidden;
     notifyListeners();
-    await _store.write('xj_peek_enabled', enabled ? '1' : '0');
-    await _store.write('xj_pet_mode', petMode.name);
+    await _store.write(_ctxKey('peek_enabled'), enabled ? '1' : '0');
+    await _store.write(_ctxKey('pet_mode'), petMode.name);
   }
 
   Future<void> setPetMode(XiaoJiaPetMode mode) async {
     petMode = mode;
     peekEnabled = mode != XiaoJiaPetMode.hidden;
     notifyListeners();
-    await _store.write('xj_pet_mode', mode.name);
-    await _store.write('xj_peek_enabled', peekEnabled ? '1' : '0');
+    await _store.write(_ctxKey('pet_mode'), mode.name);
+    await _store.write(_ctxKey('peek_enabled'), peekEnabled ? '1' : '0');
   }
 
   Future<void> setGuidePosition(XiaoJiaGuidePosition position) async {
     guidePosition = position;
     notifyListeners();
-    await _store.write('xj_guide_pos', position.name);
+    await _store.write(_ctxKey('guide_pos'), position.name);
   }
 
   void setWorkbenchOpen(bool open) {
@@ -482,9 +702,52 @@ class XiaoJiaStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Called by the operations cockpit so 小稼 knows the current ops tab.
+  void setOpsContext(String tabId, {String? title}) {
+    if (_disposed) return;
+    final nextTitle = title ?? XiaoJiaOpsInsights.tabTitle(tabId);
+    if (opsTabId == tabId && opsTabTitle == nextTitle) return;
+    opsTabId = tabId;
+    opsTabTitle = nextTitle;
+    notifyListeners();
+  }
+
+  void clearOpsContext() {
+    if (_disposed || opsTabId == null) return;
+    opsTabId = null;
+    opsTabTitle = null;
+    notifyListeners();
+  }
+
+  /// Real two-window channel comparison from the bundled snapshot.
+  OpsChannelWindowReport? get opsChannelWindows =>
+      XiaoJiaOpsInsights.computeChannelWindows(jiaxian.opsPostStats);
+
+  /// Facts for「解读当前看板」.
+  OpsBoardFacts get opsBoardFacts {
+    final open = jiaxian.alerts.where((a) => a.status == 'OPEN').toList();
+    final visits = jiaxian.opsVisitFlowSnapshot?['visits'];
+    return OpsBoardFacts(
+      totals: jiaxian.opsTotals,
+      visits: visits is List
+          ? visits.whereType<Map<String, dynamic>>().toList()
+          : const [],
+      kolTop: jiaxian.opsKolTop,
+      usersTop: jiaxian.opsUsersTop,
+      openAlertCount: open.length,
+      openAlertChannels: open.map((a) => a.channelName).toList(),
+      doingTaskCount: jiaxian.growthTasks
+          .where((t) => t.status == 'DOING')
+          .length,
+      totalTaskCount: jiaxian.growthTasks.length,
+      batchName: jiaxian.activeBatch.name,
+    );
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    AgentHubController.instance.removeListener(_onHubChanged);
     super.dispose();
   }
 
@@ -492,22 +755,58 @@ class XiaoJiaStore extends ChangeNotifier {
     if (next.trim().isEmpty) return;
     soulPrompt = next.trim();
     notifyListeners();
-    await _store.write('xj_soul', soulPrompt);
+    await _store.write(_ctxKey('soul'), soulPrompt);
   }
 
   Future<void> addMemory(String bullet) async {
     final clean = bullet.trim();
     if (clean.isEmpty) return;
+    final entry = ScopedMemoryItem(
+      id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+      namespace: _activeNamespace,
+      text: clean,
+      source: 'manual',
+      createdBy: _activeAccountId,
+      createdByName: AgentHubController.instance.accountDisplayName,
+      createdAt: '',
+    );
     memories = [clean, ...memories];
+    memoryEntries = [entry, ...memoryEntries];
     notifyListeners();
-    await _store.write('xj_memories_json', jsonEncode(memories));
+    await _persistMemoriesOnly();
+
+    final seq = _scopeLoadSeq;
+    final expectedNs = _activeNamespace;
+    final synced = await AgentHubController.instance.addScopedMemory(clean);
+    if (!_disposed && seq == _scopeLoadSeq && expectedNs == _activeNamespace && synced != null) {
+      memoryEntries = List<ScopedMemoryItem>.from(synced);
+      memories = memoryEntries.map((e) => e.text).toList();
+      await _persistMemoriesOnly();
+      notifyListeners();
+    }
   }
 
   Future<void> removeMemoryAt(int index) async {
     if (index < 0 || index >= memories.length) return;
+    final removedEntry = index < memoryEntries.length ? memoryEntries[index] : null;
     memories = [...memories]..removeAt(index);
+    if (index < memoryEntries.length) {
+      memoryEntries = [...memoryEntries]..removeAt(index);
+    }
     notifyListeners();
-    await _store.write('xj_memories_json', jsonEncode(memories));
+    await _persistMemoriesOnly();
+
+    if (removedEntry != null && !removedEntry.id.startsWith('local_')) {
+      final seq = _scopeLoadSeq;
+      final expectedNs = _activeNamespace;
+      final synced = await AgentHubController.instance.deleteScopedMemory(removedEntry.id);
+      if (!_disposed && seq == _scopeLoadSeq && expectedNs == _activeNamespace && synced != null) {
+        memoryEntries = List<ScopedMemoryItem>.from(synced);
+        memories = memoryEntries.map((e) => e.text).toList();
+        await _persistMemoriesOnly();
+        notifyListeners();
+      }
+    }
   }
 
   void toggleFeedLike(String id) {
@@ -523,7 +822,7 @@ class XiaoJiaStore extends ChangeNotifier {
         .toList();
     notifyListeners();
     final map = {for (final a in _automations) a.id: a.enabled};
-    await _store.write('xj_autos_json', jsonEncode(map));
+    await _store.write(_ctxKey('autos_json'), jsonEncode(map));
   }
 
   Future<void> configureLlm({
@@ -535,10 +834,10 @@ class XiaoJiaStore extends ChangeNotifier {
     selectedModel = model;
     if (apiKey != null && provider != LlmProviderId.offline) {
       _apiKeys[provider] = apiKey.trim();
-      await _store.write('xj_key_${provider.name}', apiKey.trim());
+      await _store.write(_secKey('key_${provider.name}'), apiKey.trim());
     }
-    await _store.write('xj_llm_provider', provider.name);
-    await _store.write('xj_llm_model', model);
+    await _store.write(_secKey('llm_provider'), provider.name);
+    await _store.write(_secKey('llm_model'), model);
     _refreshEngineStatus();
     notifyListeners();
   }
@@ -589,24 +888,7 @@ class XiaoJiaStore extends ChangeNotifier {
     // Brief realistic optical transition for single-line thinking capsule
     await Future<void>.delayed(const Duration(milliseconds: 360));
 
-    final lower = trimmed.toLowerCase();
-    final isDraftReq =
-        trimmed.contains('成稿') ||
-        trimmed.contains('草稿') ||
-        trimmed.contains('笔记') ||
-        trimmed.contains('写一篇');
-    final isTaskOrOpsAlert =
-        trimmed.contains('增长任务') ||
-        trimmed.contains('起草') ||
-        trimmed.contains('诊断') ||
-        trimmed.contains('预警') ||
-        trimmed.contains('无线');
-    final isWeeklyReport = trimmed.contains('周报') || trimmed.contains('经营');
-    final isCompare =
-        trimmed.contains('对比') ||
-        trimmed.contains('收藏') ||
-        lower.contains('agent');
-    final isBrief = trimmed.contains('晨报') || trimmed.contains('简报');
+    final intent = classifyXiaoJiaIntent(trimmed);
 
     // If user configured a real external LLM provider + API Key, call it with real Jiaxian live context!
     String? llmAnswer;
@@ -631,20 +913,47 @@ class XiaoJiaStore extends ChangeNotifier {
       }
     }
 
-    late final XiaoJiaMessage reply;
-    if (isDraftReq) {
-      reply = await _handleDraftScenario(trimmed, llmAnswer, engineUsed);
-    } else if (isWeeklyReport) {
-      reply = await _handleWeeklyReportScenario(llmAnswer, engineUsed);
-    } else if (isTaskOrOpsAlert) {
-      reply = _handleOpsDiagnosisScenario(trimmed, llmAnswer, engineUsed);
-    } else if (isCompare) {
-      reply = await _handleCompareScenario(llmAnswer, engineUsed);
-    } else if (isBrief) {
-      reply = _handleMorningBriefScenario(llmAnswer, engineUsed);
-    } else {
-      reply = _handleGeneralCommunityAnswer(trimmed, llmAnswer, engineUsed);
-    }
+    final XiaoJiaMessage reply = switch (intent) {
+      XiaoJiaIntent.draft => await _handleDraftScenario(
+        trimmed,
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.opsBoardExplain => _handleOpsBoardExplainScenario(
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.channelAnomaly => _handleChannelAnomalyScenario(
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.allChannelBrief => _handleAllChannelBriefScenario(
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.weeklyReport => await _handleWeeklyReportScenario(
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.opsDiagnosis => _handleOpsDiagnosisScenario(
+        trimmed,
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.compare => await _handleCompareScenario(
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.morningBrief => _handleMorningBriefScenario(
+        llmAnswer,
+        engineUsed,
+      ),
+      XiaoJiaIntent.general => _handleGeneralCommunityAnswer(
+        trimmed,
+        llmAnswer,
+        engineUsed,
+      ),
+    };
 
     _messages = [..._messages, reply];
     thinking = false;
@@ -670,7 +979,14 @@ class XiaoJiaStore extends ChangeNotifier {
         .take(4)
         .map((k) => '${k.label}=${k.valueText}')
         .join('，');
-    return '【社区热帖】$topPosts\n【运营KPI】$kpis\n【待处理告警】$openAlerts';
+    final windows = opsChannelWindows;
+    final opsLine = windows == null || windows.channels.isEmpty
+        ? ''
+        : '\n【频道浏览双窗口】${windows.earlyLabel} vs ${windows.lateLabel}：'
+              '跌幅最大 ${windows.largestDrop.label} ${XiaoJiaOpsInsights.fmtPct(windows.largestDrop.changePct)}，'
+              '涨幅最大 ${windows.biggestRiser.label} ${XiaoJiaOpsInsights.fmtPct(windows.biggestRiser.changePct)}';
+    final ctxLine = hasOpsContext ? '\n【当前运营页签】$opsTabTitle' : '';
+    return '【社区热帖】$topPosts\n【运营KPI】$kpis\n【待处理告警】$openAlerts$opsLine$ctxLine';
   }
 
   Future<XiaoJiaMessage> _handleDraftScenario(
@@ -716,6 +1032,132 @@ class XiaoJiaStore extends ChangeNotifier {
       artifactId: artifact.id,
       text:
           '我已把你的零散笔记加工为可直接发布的专栏草稿，并通过了**发布前脱敏自检**：\n\n**推荐标题**：《$draftTitle》\n**推荐投递频道**：计算 · 标签：`#实战复盘` `#性能优化`\n\n$draftBody\n\n请审阅下方审核卡，点击「批准执行」即可一键写入你的「发布 → 草稿箱」：',
+    );
+  }
+
+  XiaoJiaMessage _handleOpsBoardExplainScenario(
+    String? llmAnswer,
+    String engineUsed,
+  ) {
+    final tabId = opsTabId ?? 'management';
+    final title = opsTabTitle ?? XiaoJiaOpsInsights.tabTitle(tabId);
+    final text = XiaoJiaOpsInsights.explainBoard(
+      tabId,
+      opsBoardFacts,
+      windows: opsChannelWindows,
+    );
+    _addLog('解读运营看板', '页签：$title');
+    return XiaoJiaMessage(
+      id: 'a-${DateTime.now().millisecondsSinceEpoch}',
+      isUser: false,
+      timeLabel: '刚刚',
+      traceSummary: hasOpsContext
+          ? '已读取「$title」页签上下文 + 离线真实运营快照'
+          : '未检测到运营页签，默认解读「$title」',
+      engineBadge: engineUsed,
+      text: llmAnswer ?? text,
+      decisions: const [
+        XiaoJiaDecisionOption(
+          label: '诊断频道异常并起草任务',
+          prompt: '诊断频道异常：对比全部频道前后两个等长窗口的浏览量',
+        ),
+        XiaoJiaDecisionOption(
+          label: '看全频道涨跌晨报',
+          prompt: '生成全频道晨报：各频道浏览涨跌 Top 3',
+        ),
+      ],
+    );
+  }
+
+  XiaoJiaMessage _handleChannelAnomalyScenario(
+    String? llmAnswer,
+    String engineUsed,
+  ) {
+    final windows = opsChannelWindows;
+    final text = XiaoJiaOpsInsights.channelAnomalyText(windows);
+    String? approvalId;
+    if (windows != null && windows.channels.isNotEmpty) {
+      final drop = windows.largestDrop;
+      final peer = windows.peerDrop;
+      int? alertId;
+      for (final a in jiaxian.alerts) {
+        if (a.status == 'OPEN' && a.channelName == drop.label) {
+          alertId = a.id;
+          break;
+        }
+      }
+      approvalId = 'apr-task-${DateTime.now().millisecondsSinceEpoch}';
+      final target = drop.earlyViews.toDouble();
+      _approvals.insert(
+        0,
+        XiaoJiaApprovalAction(
+          id: approvalId,
+          type: XiaoJiaApprovalType.createGrowthTask,
+          title: '创建运营增长任务：${drop.label}频道浏览回升',
+          summary:
+              '任务：《${drop.label}频道浏览回升约稿专项》· 目标浏览 ${XiaoJiaOpsInsights.fmtInt(drop.earlyViews)}'
+              '（后窗口 ${XiaoJiaOpsInsights.fmtInt(drop.lateViews)}，${XiaoJiaOpsInsights.fmtPct(drop.changePct)}）'
+              '${alertId != null ? ' · 同步确认${drop.label}告警' : ''}',
+          payload: {
+            'title': '${drop.label}频道浏览回升约稿专项',
+            'channelName': drop.label,
+            'taskType': 'ENCOURAGE_POSTING',
+            'targetValue': target,
+            'alertId': alertId,
+          },
+        ),
+      );
+      _addLog(
+        '完成频道异动双窗口诊断',
+        '${drop.label} ${XiaoJiaOpsInsights.fmtPct(drop.changePct)}'
+            '${peer != null ? '、${peer.label} ${XiaoJiaOpsInsights.fmtPct(peer.changePct)}' : ''}，'
+            '已起草增长任务待人工批准',
+      );
+    }
+    return XiaoJiaMessage(
+      id: 'a-${DateTime.now().millisecondsSinceEpoch}',
+      isUser: false,
+      timeLabel: '刚刚',
+      traceSummary: windows == null
+          ? '离线快照未就绪'
+          : '已对比 ${windows.channels.length} 个频道 ${windows.earlyLabel} vs ${windows.lateLabel} 真实浏览量',
+      engineBadge: engineUsed,
+      approvalId: approvalId,
+      text: llmAnswer ?? text,
+      decisions: const [
+        XiaoJiaDecisionOption(
+          label: '生成本周运营周报',
+          prompt: '生成运营周报并归档到产物库',
+        ),
+        XiaoJiaDecisionOption(
+          label: '看全频道涨跌晨报',
+          prompt: '生成全频道晨报：各频道浏览涨跌 Top 3',
+        ),
+      ],
+    );
+  }
+
+  XiaoJiaMessage _handleAllChannelBriefScenario(
+    String? llmAnswer,
+    String engineUsed,
+  ) {
+    final windows = opsChannelWindows;
+    _addLog('生成全频道晨报', '覆盖全部领域频道浏览涨跌 Top 3');
+    return XiaoJiaMessage(
+      id: 'a-${DateTime.now().millisecondsSinceEpoch}',
+      isUser: false,
+      timeLabel: '刚刚',
+      traceSummary: windows == null
+          ? '离线快照未就绪'
+          : '已扫描 ${windows.channels.length} 个领域频道双窗口真实浏览量',
+      engineBadge: engineUsed,
+      text: llmAnswer ?? XiaoJiaOpsInsights.allChannelBriefText(windows),
+      decisions: const [
+        XiaoJiaDecisionOption(
+          label: '诊断频道异常并起草任务',
+          prompt: '诊断频道异常：对比全部频道前后两个等长窗口的浏览量',
+        ),
+      ],
     );
   }
 
@@ -791,7 +1233,8 @@ class XiaoJiaStore extends ChangeNotifier {
             '3) ${top3[2].name}（${top3[2].healthScore.toStringAsFixed(1)} 分）\n\n'
             '**3. 下周重点抓手**\n'
             '• 重点扶持「无线」「服务软件」补齐深度实战稿件；\n'
-            '• 复盘已完成的计算频道沉默读者召回任务（达成率 109.2%），推广至供应链频道。';
+            '• 复盘已完成的计算频道沉默读者召回任务（达成率 109.2%），推广至供应链频道。'
+            '${XiaoJiaOpsInsights.weeklyOpsSection(opsChannelWindows, tabTitle: opsTabTitle)}';
     final artifact = await _saveArtifact(
       category: '经营周报',
       title: '稼先社区本周经营周报（${jiaxian.activeBatch.id}）',
@@ -802,7 +1245,9 @@ class XiaoJiaStore extends ChangeNotifier {
       id: 'a-${DateTime.now().millisecondsSinceEpoch}',
       isUser: false,
       timeLabel: '刚刚',
-      traceSummary: '已聚合 6 项核心 KPI、23 频道健康榜与增长任务进展',
+      traceSummary: hasOpsContext
+          ? '已聚合核心 KPI、23 频道健康榜与真实浏览涨跌（来自「$opsTabTitle」）'
+          : '已聚合 6 项核心 KPI、23 频道健康榜与增长任务进展',
       engineBadge: engineUsed,
       artifactId: artifact.id,
       text: '$report\n\n✅ 已自动归档到「大脑 → 交付产物库」，随时可复制或导出。',
@@ -964,7 +1409,11 @@ class XiaoJiaStore extends ChangeNotifier {
         if (alertId != null) {
           await jiaxian.updateAlertStatus(alertId, 'ACK');
         }
-        resultMsg = '✅ 已批准！新增长任务已写入「运营分析平台 → 增长与KOL」，无线高优告警已同步置为「已确认」。';
+        final taskChannel =
+            (action.payload['channelName'] as String?) ?? '无线';
+        resultMsg = alertId != null
+            ? '✅ 已批准！新增长任务已写入「运营分析平台 → 增长与KOL」，$taskChannel高优告警已同步置为「已确认」。'
+            : '✅ 已批准！「$taskChannel」增长任务已写入「运营分析平台 → 增长与KOL」。';
       case XiaoJiaApprovalType.ackAlert:
         final alertId = action.payload['alertId'] as int?;
         if (alertId != null) {
@@ -1008,7 +1457,7 @@ class XiaoJiaStore extends ChangeNotifier {
     );
     _artifacts = [item, ..._artifacts];
     await _store.write(
-      'xj_artifacts_json',
+      _ctxKey('artifacts_json'),
       jsonEncode(_artifacts.map((a) => a.toJson()).toList()),
     );
     return item;
