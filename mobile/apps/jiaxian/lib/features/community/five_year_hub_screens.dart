@@ -19,33 +19,38 @@ class OperationsHubStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final canAudit = AgentHubController.instance.manifest.canViewAuditLog;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        _HubChip(
-          label: '敏捷运营雷达',
-          dotColor: _kGreen,
-          onTap: () => _push(context, const OpsRadarScreen()),
-        ),
-        _HubChip(
-          label: 'DIKW 知识图谱',
-          dotColor: const Color(0xFF0EA5E9),
-          onTap: () => _push(context, const DikwGraphScreen()),
-        ),
-        _HubChip(
-          label: '跨频道作战沙盘',
-          dotColor: _kBlue,
-          onTap: () => _push(context, const WarroomScreen()),
-        ),
-        if (canAudit)
-          _HubChip(
-            label: 'L5 分身安全审计',
-            dotColor: const Color(0xFF6366F1),
-            onTap: () => _push(context, const SecurityCenterScreen()),
-          ),
-      ],
+    return ListenableBuilder(
+      listenable: AgentHubController.instance,
+      builder: (context, _) {
+        final canAudit = AgentHubController.instance.manifest.canViewAuditLog;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _HubChip(
+              label: '敏捷运营雷达',
+              dotColor: _kGreen,
+              onTap: () => _push(context, const OpsRadarScreen()),
+            ),
+            _HubChip(
+              label: 'DIKW 知识图谱',
+              dotColor: const Color(0xFF0EA5E9),
+              onTap: () => _push(context, const DikwGraphScreen()),
+            ),
+            _HubChip(
+              label: '跨频道作战沙盘',
+              dotColor: _kBlue,
+              onTap: () => _push(context, const WarroomScreen()),
+            ),
+            if (canAudit)
+              _HubChip(
+                label: 'L5 分身安全审计',
+                dotColor: const Color(0xFF6366F1),
+                onTap: () => _push(context, const SecurityCenterScreen()),
+              ),
+          ],
+        );
+      },
     );
   }
 }

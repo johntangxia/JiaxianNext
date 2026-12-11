@@ -774,7 +774,7 @@ class _ProfileTabState extends State<ProfileTab> {
                                                   Flexible(
                                                     child: Text(
                                                       hub.manifest.tier == 'L0_GLOBAL'
-                                                          ? '小稼总控 × 演练席位：${spec.name}'
+                                                          ? '小稼总控 · ${spec.name}席'
                                                           : '${spec.name}频道 Agent · ${spec.mascotTitle}',
                                                       maxLines: 1,
                                                       overflow: TextOverflow.ellipsis,
