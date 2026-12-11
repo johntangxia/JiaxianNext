@@ -24,6 +24,25 @@ class XiaoJiaSkillsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hub = AgentHubController.instance;
+    final canViewGlobalOps = hub.manifest.canViewGlobalMetrics;
+    final canViewAnyOps = hub.manifest.canViewAnyOps;
+    final visibleSkills = canViewGlobalOps
+        ? XiaoJiaStore.builtinSkills
+        : XiaoJiaStore.builtinSkills
+            .where((s) => s.id != 'skill-ops-diag' && s.id != 'skill-weekly')
+            .toList();
+    final visibleAutomations = canViewGlobalOps
+        ? store.automations
+        : store.automations
+            .where((a) => !a.title.contains('运营') && !a.title.contains('沉默读者'))
+            .toList();
+    final connectors = <String>[
+      '26 领域频道内容库',
+      '稼先热榜与直播',
+      if (canViewAnyOps) '运营分析大盘 8081',
+      '个人收藏与草稿箱',
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -33,17 +52,17 @@ class XiaoJiaSkillsView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(
+                  const Icon(
                     CupertinoIcons.link,
                     size: 15,
                     color: JiaxianColors.primary,
                   ),
-                  SizedBox(width: 6),
+                  const SizedBox(width: 6),
                   Text(
-                    '已挂载稼先数据连接器 (4)',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    '已挂载稼先数据连接器 (${connectors.length})',
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                   ),
                 ],
               ),
@@ -51,11 +70,8 @@ class XiaoJiaSkillsView extends StatelessWidget {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: const [
-                  _ConnectorPill(label: '28 频道内容库'),
-                  _ConnectorPill(label: '稼先热榜与直播'),
-                  _ConnectorPill(label: '运营分析大盘 8081'),
-                  _ConnectorPill(label: '个人收藏与草稿箱'),
+                children: [
+                  for (final c in connectors) _ConnectorPill(label: c),
                 ],
               ),
             ],
@@ -68,7 +84,7 @@ class XiaoJiaSkillsView extends StatelessWidget {
           style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 8),
-        for (final skill in XiaoJiaStore.builtinSkills)
+        for (final skill in visibleSkills)
           OpticalWaterRipple(
             borderRadius: BorderRadius.circular(18),
             onTap: () => onRunPrompt(skill.presetPrompt),
@@ -137,7 +153,7 @@ class XiaoJiaSkillsView extends StatelessWidget {
           style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 8),
-        for (final auto in store.automations)
+        for (final auto in visibleAutomations)
           JiaxianCard(
             margin: const EdgeInsets.only(bottom: 9),
             padding: const EdgeInsets.all(14),
@@ -555,7 +571,9 @@ class _XiaoJiaBrainViewState extends State<XiaoJiaBrainView> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${domainSpec.name} Agent · ${domainSpec.mascotTitle}',
+                              hub.manifest.isChannelTier
+                                  ? '${domainSpec.name} Agent · ${domainSpec.mascotTitle}'
+                                  : '${hub.manifest.agentName} · ${widget.store.currentAvatar.name}',
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
@@ -563,7 +581,9 @@ class _XiaoJiaBrainViewState extends State<XiaoJiaBrainView> {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              '直属总控：小稼 · 1+1 搭档：${hub.accountDisplayName}',
+                              hub.manifest.isChannelTier
+                                  ? '直属总控：小稼 · 1+1 搭档：${hub.accountDisplayName}'
+                                  : '${hub.manifest.roleTierLabel} · ${hub.accountDisplayName}',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: JiaxianColors.inkSecondary,
@@ -581,7 +601,11 @@ class _XiaoJiaBrainViewState extends State<XiaoJiaBrainView> {
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
-                                    '🔒 只读「${domainSpec.name}」本频道',
+                                    hub.manifest.isChannelTier
+                                        ? '🔒 只读「${domainSpec.name}」本频道'
+                                        : (hub.manifest.canViewGlobalMetrics
+                                            ? '🌐 全站总控权限 (L0)'
+                                            : '🛡️ 个人私有数据域 (${hub.manifest.roleTierLabel})'),
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
@@ -619,6 +643,72 @@ class _XiaoJiaBrainViewState extends State<XiaoJiaBrainView> {
                     ],
                   ),
                   const SizedBox(height: 12),
+                  if (hub.manifest.allowSkinPicker) ...[
+                    const Text(
+                      '萌宠形象皮肤（总控 / 个人分身专享）',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: JiaxianColors.inkSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    GridView.count(
+                      crossAxisCount: 3,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 1.05,
+                      children: [
+                        for (final p in XiaoJiaAvatarPreset.presets)
+                          GestureDetector(
+                            key: Key('xiaojia.avatar.${p.id}'),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              widget.store.setAvatarPreset(p.id);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: widget.store.avatarPresetId == p.id
+                                    ? JiaxianColors.primarySoft
+                                    : JiaxianColors.surfaceGrouped,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: widget.store.avatarPresetId == p.id
+                                      ? JiaxianColors.primary
+                                      : Colors.transparent,
+                                  width: 1.4,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  XiaoJiaAvatar(
+                                    store: widget.store,
+                                    presetOverride: p,
+                                    size: 40,
+                                    showGroundShadow: false,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    p.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),

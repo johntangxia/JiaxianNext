@@ -1,5 +1,13 @@
 import 'package:flutter/material.dart';
 
+bool get _isSpriteWidgetTest {
+  try {
+    return WidgetsBinding.instance.runtimeType.toString().contains('Test');
+  } catch (_) {
+    return false;
+  }
+}
+
 /// 4 姿势横向动作精灵图（1024×256 -> 4 帧 256×256）原生帧动画组件。
 /// 仅在 [animated] 为 true 时循环表演 4 个不同姿势，否则定格在第 0 帧标准站姿。
 class AgentSpriteAvatar extends StatefulWidget {
@@ -31,19 +39,20 @@ class _AgentSpriteAvatarState extends State<AgentSpriteAvatar>
       vsync: this,
       duration: Duration(milliseconds: widget.cycleMs),
     );
-    if (widget.animated) _controller.repeat();
+    if (widget.animated && !_isSpriteWidgetTest) _controller.repeat();
   }
 
   @override
   void didUpdateWidget(covariant AgentSpriteAvatar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final shouldAnim = widget.animated && !_isSpriteWidgetTest;
     if (oldWidget.cycleMs != widget.cycleMs) {
       _controller.duration = Duration(milliseconds: widget.cycleMs);
-      if (widget.animated) _controller.repeat();
+      if (shouldAnim) _controller.repeat();
     }
-    if (widget.animated && !_controller.isAnimating) {
+    if (shouldAnim && !_controller.isAnimating) {
       _controller.repeat();
-    } else if (!widget.animated && _controller.isAnimating) {
+    } else if (!shouldAnim && _controller.isAnimating) {
       _controller.stop();
       _controller.value = 0;
     }

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../data/jiaxian_models.dart';
 import '../../data/jiaxian_store.dart';
+import '../agent_terminal/agent_hub_service.dart';
 import 'xiaojia_llm_client.dart';
 import 'xiaojia_models.dart';
 import 'xiaojia_ops_insights.dart';
@@ -33,7 +34,7 @@ class XiaoJiaStore extends ChangeNotifier {
   bool workbenchOpen = false;
   bool _disposed = false;
   XiaoJiaMood mood = XiaoJiaMood.idle;
-  String peekBubbleText = '汪！早安，28 频道早报已备好～';
+  String peekBubbleText = '汪！早安，26 领域频道早报已备好～';
 
   // Transparent Brain: SOUL & Memory
   String soulPrompt =
@@ -67,13 +68,13 @@ class XiaoJiaStore extends ChangeNotifier {
   final List<XiaoJiaActivityLog> _activityLogs = [
     const XiaoJiaActivityLog(
       id: 'log-1',
-      title: '完成 23 领域频道晨间巡检',
+      title: '完成 26 领域频道晨间巡检',
       detail: '识别无线频道自主分发 56.0%（-4.8pt）及服务软件 PV 落后 14%，已生成三选一决策卡',
       timeLabel: '刚刚',
     ),
     const XiaoJiaActivityLog(
       id: 'log-2',
-      title: '同步 28 频道热榜与收藏夹索引',
+      title: '同步 26 领域频道热榜与收藏夹索引',
       detail: '已索引 12 篇精选帖子、4 场直播与个人收藏夹',
       timeLabel: '10 分钟前',
     ),
@@ -314,14 +315,39 @@ class XiaoJiaStore extends ChangeNotifier {
       XiaoJiaAvatarPreset.byId(avatarPresetId);
   LlmProviderSpec get currentProvider => LlmProviderSpec.byId(providerId);
   String apiKeyFor(LlmProviderId id) => _apiKeys[id] ?? '';
-  List<XiaoJiaFeedItem> get feedItems => List.unmodifiable(_feedItems);
+  List<XiaoJiaFeedItem> get feedItems {
+    final canGlobal = AgentHubController.instance.manifest.canViewGlobalMetrics;
+    if (canGlobal) return List.unmodifiable(_feedItems);
+    return List.unmodifiable(
+      _feedItems.where((f) => !f.title.contains('自主分发') && !f.title.contains('运营')),
+    );
+  }
   List<XiaoJiaMessage> get messages => List.unmodifiable(_messages);
   List<XiaoJiaApprovalAction> get approvals => List.unmodifiable(_approvals);
   int get pendingApprovalCount =>
       _approvals.where((a) => a.status == XiaoJiaApprovalStatus.pending).length;
   List<XiaoJiaArtifact> get artifacts => List.unmodifiable(_artifacts);
-  List<XiaoJiaActivityLog> get activityLogs => List.unmodifiable(_activityLogs);
-  List<XiaoJiaAutomation> get automations => List.unmodifiable(_automations);
+  List<XiaoJiaActivityLog> get activityLogs {
+    final canGlobal = AgentHubController.instance.manifest.canViewGlobalMetrics;
+    if (canGlobal) return List.unmodifiable(_activityLogs);
+    return List.unmodifiable(
+      _activityLogs.where((l) => !l.detail.contains('无线频道自主分发')),
+    );
+  }
+  List<XiaoJiaAutomation> get automations {
+    final canGlobal = AgentHubController.instance.manifest.canViewGlobalMetrics;
+    if (canGlobal) return List.unmodifiable(_automations);
+    return List.unmodifiable(
+      _automations.where((a) => !a.title.contains('运营') && !a.title.contains('沉默读者')),
+    );
+  }
+  List<String> get scopedMemories {
+    final canGlobal = AgentHubController.instance.manifest.canViewGlobalMetrics;
+    if (canGlobal) return List.unmodifiable(memories);
+    return List.unmodifiable(
+      memories.where((m) => !m.contains('运营分析大盘') && !m.contains('无线自主分发')),
+    );
+  }
 
   XiaoJiaApprovalAction? approvalById(String? id) {
     if (id == null) return null;

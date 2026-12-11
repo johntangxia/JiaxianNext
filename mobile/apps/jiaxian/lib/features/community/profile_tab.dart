@@ -8,6 +8,7 @@ import '../../design/liquid_glass_surface.dart';
 import '../../design/liquid_glass_theme.dart';
 import '../../design/optical_water_ripple.dart';
 import '../agent_terminal/agent_hub_service.dart';
+import '../agent_terminal/agent_permission_models.dart';
 import '../agent_terminal/agent_sprite_widget.dart';
 import '../agent_terminal/agent_terminal_screen.dart';
 import 'community_avatar.dart';
@@ -57,6 +58,189 @@ class _ProfileTabState extends State<ProfileTab> {
     if (widget.scrollController.hasClients) {
       widget.onScrollOffset(widget.scrollController.offset);
     }
+  }
+
+  void _showAccountSwitcherSheet() {
+    final hub = AgentHubController.instance;
+    final searchCtrl = TextEditingController();
+    String roleFilter = 'all';
+    DemoDirectoryPage? dirPage;
+    bool loading = true;
+    bool initialized = false;
+
+    const fallbackFeatured = [
+      DemoAccountItem(accountId: 'acc_admin_01', displayName: '林致远', title: '社区总负责人 · 社区管理员', roleBucket: 'admin', tierLabel: '管理员 (L0)', primaryChannel: 'xiaojia', primaryChannelName: '全站'),
+      DemoAccountItem(accountId: 'acc_lead_semiconductor', displayName: '陈明轩', title: '半导体频道负责人', roleBucket: 'lead', tierLabel: '频道负责人 (L1)', primaryChannel: 'semiconductor', primaryChannelName: '半导体'),
+      DemoAccountItem(accountId: 'acc_lead_compute', displayName: '周毅', title: '计算频道负责人', roleBucket: 'lead', tierLabel: '频道负责人 (L1)', primaryChannel: 'compute', primaryChannelName: '计算'),
+      DemoAccountItem(accountId: 'acc_lead_ai-rd', displayName: '陆知行', title: 'AI研发频道负责人', roleBucket: 'lead', tierLabel: '频道负责人 (L1)', primaryChannel: 'ai-rd', primaryChannelName: 'AI研发'),
+      DemoAccountItem(accountId: 'acc_expert_ai-rd_01', displayName: '何叙白', title: 'AI研发钻石认证专家', roleBucket: 'expert', tierLabel: '认证专家 (L2+)', primaryChannel: 'ai-rd', primaryChannelName: 'AI研发'),
+      DemoAccountItem(accountId: 'acc_member_ai-rd_01', displayName: '苏晴', title: 'AI研发社区全栈开发者', roleBucket: 'member', tierLabel: '普通用户 (L2)', primaryChannel: 'ai-rd', primaryChannelName: 'AI研发'),
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Future<void> reload() async {
+            setSheetState(() => loading = true);
+            final res = await hub.fetchDemoDirectory(
+              roleFilter: roleFilter,
+              query: searchCtrl.text,
+              page: 1,
+              pageSize: 20,
+            );
+            if (!ctx.mounted) return;
+            setSheetState(() {
+              dirPage = res;
+              loading = false;
+            });
+          }
+
+          if (!initialized) {
+            initialized = true;
+            Future.microtask(reload);
+          }
+
+          final featured = dirPage?.featured.isNotEmpty == true ? dirPage!.featured : fallbackFeatured;
+          final listItems = dirPage?.items ?? fallbackFeatured;
+          final counts = dirPage?.counts ?? const {'all': 417, 'admin': 1, 'lead': 26, 'expert': 130, 'member': 260};
+
+          Future<void> pick(String targetId) async {
+            final ok = await hub.switchDemoAccount(targetId);
+            if (ctx.mounted) {
+              Navigator.of(ctx).pop();
+            }
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  ok
+                      ? '已切换至 ${hub.accountDisplayName}（${hub.manifest.roleTierLabel}）'
+                      : '策略中枢离线，请确认 Mac 局域网连接后重试',
+                ),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+
+          return DraggableScrollableSheet(
+            initialChildSize: 0.78,
+            maxChildSize: 0.92,
+            minChildSize: 0.5,
+            builder: (_, sc) => Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: LiquidGlassSurface(
+                radius: 26,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            '切换账号与 Agent 权限（417 人目录）',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(CupertinoIcons.xmark_circle_fill, size: 22),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      '当前：${hub.accountDisplayName} · ${hub.manifest.roleTierLabel} · ${hub.manifest.capabilities.length} 项能力',
+                      style: const TextStyle(fontSize: 12, color: JiaxianColors.inkSecondary),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final item in featured.take(6))
+                          ActionChip(
+                            label: Text('${item.displayName} · ${item.tierLabel.split(" ").first}'),
+                            backgroundColor: item.accountId == hub.accountId
+                                ? JiaxianColors.primarySoft
+                                : Colors.white,
+                            onPressed: () => pick(item.accountId),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final tab in [
+                            ('all', '全部 ${counts['all'] ?? 417}'),
+                            ('admin', '管理员 ${counts['admin'] ?? 1}'),
+                            ('lead', '负责人 ${counts['lead'] ?? 26}'),
+                            ('expert', '专家 ${counts['expert'] ?? 130}'),
+                            ('member', '普通 ${counts['member'] ?? 260}'),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text(tab.$2),
+                                selected: roleFilter == tab.$1,
+                                onSelected: (_) {
+                                  roleFilter = tab.$1;
+                                  reload();
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    CupertinoSearchTextField(
+                      controller: searchCtrl,
+                      placeholder: '搜索 417 位账号姓名或频道…',
+                      onSubmitted: (_) => reload(),
+                      onChanged: (_) => reload(),
+                    ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: loading
+                          ? const Center(child: CupertinoActivityIndicator())
+                          : ListView.builder(
+                              controller: sc,
+                              itemCount: listItems.length,
+                              itemBuilder: (_, idx) {
+                                final acc = listItems[idx];
+                                final isCur = acc.accountId == hub.accountId;
+                                return ListTile(
+                                  dense: true,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                                  title: Text(
+                                    '${acc.displayName}  (${acc.tierLabel})',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: isCur ? FontWeight.w800 : FontWeight.w600,
+                                      color: isCur ? JiaxianColors.primary : JiaxianColors.ink,
+                                    ),
+                                  ),
+                                  subtitle: Text('${acc.title} · ${acc.accountId}', style: const TextStyle(fontSize: 11.5)),
+                                  trailing: isCur
+                                      ? const Icon(CupertinoIcons.checkmark_alt_circle_fill, color: JiaxianColors.primary, size: 18)
+                                      : const Icon(CupertinoIcons.chevron_right, size: 14),
+                                  onTap: () => pick(acc.accountId),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _showCollectionSheet(String title, List<CommunityPost> posts) {
@@ -263,7 +447,8 @@ class _ProfileTabState extends State<ProfileTab> {
                           final spec = hub.mySpec;
                           final stat = hub.myStat;
                           final userName = hub.accountDisplayName;
-                          final info = ExpertTierEngine.resolve('林致远')!;
+                          final info = ExpertTierEngine.resolve(userName) ?? ExpertTierEngine.resolve('林致远')!;
+                          final hasExpertBadge = ExpertTierEngine.resolve(userName) != null;
                           final (cardBg, borderClr, accentClr) = switch (activeTier) {
                             ExpertTier.diamond => (
                                 const [Color(0xFFF6FAFF), Color(0xFFEAF3FF)],
@@ -316,29 +501,77 @@ class _ProfileTabState extends State<ProfileTab> {
                                         children: [
                                           Row(
                                             children: [
-                                              Text(
-                                                userName,
-                                                style: const TextStyle(
-                                                  fontSize: 19,
-                                                  fontWeight: FontWeight.w800,
-                                                  letterSpacing: -0.3,
+                                              Flexible(
+                                                child: Text(
+                                                  userName,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 19,
+                                                    fontWeight: FontWeight.w800,
+                                                    letterSpacing: -0.3,
+                                                  ),
                                                 ),
                                               ),
                                               const SizedBox(width: 8),
-                                              const ExpertTierBadge(
-                                                name: '林致远',
-                                                full: true,
-                                              ),
+                                              if (hasExpertBadge)
+                                                ExpertTierBadge(
+                                                  name: userName,
+                                                  full: true,
+                                                )
+                                              else
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                  decoration: BoxDecoration(
+                                                    color: accentClr.withValues(alpha: 0.12),
+                                                    borderRadius: BorderRadius.circular(999),
+                                                  ),
+                                                  child: Text(
+                                                    hub.manifest.roleTierLabel,
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: accentClr,
+                                                    ),
+                                                  ),
+                                                ),
                                             ],
                                           ),
                                           const SizedBox(height: 3),
-                                          Text(
-                                            '${hub.accountRoleTitle} · ${info.points} 积分 (${info.percentile})',
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: accentClr,
-                                            ),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  '${hub.accountRoleTitle} · ${hub.manifest.capabilities.length} 项权限',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: accentClr,
+                                                  ),
+                                                ),
+                                              ),
+                                              GestureDetector(
+                                                key: const Key('profile.switch_account'),
+                                                onTap: _showAccountSwitcherSheet,
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.white.withValues(alpha: 0.92),
+                                                    borderRadius: BorderRadius.circular(999),
+                                                    border: Border.all(color: accentClr.withValues(alpha: 0.3)),
+                                                  ),
+                                                  child: Text(
+                                                    '切换账号 ▾',
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: accentClr,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                           const SizedBox(height: 8),
                                           Wrap(
@@ -435,9 +668,10 @@ class _ProfileTabState extends State<ProfileTab> {
                                       ),
                                   ],
                                 ),
-                                const SizedBox(height: 12),
-                                // 触点 1：账号原生绑定的「我的 1+1 频道搭档」联席栏
-                                GestureDetector(
+                                if (hub.manifest.canViewSandbox) ...[
+                                  const SizedBox(height: 12),
+                                  // 触点 1：账号原生绑定的「我的 1+1 频道搭档」联席栏（受 PermissionManifest 门控）
+                                  GestureDetector(
                                   onTap: () {
                                     Navigator.of(context).push(
                                       CupertinoPageRoute<void>(
@@ -542,8 +776,9 @@ class _ProfileTabState extends State<ProfileTab> {
                                         Icon(CupertinoIcons.chevron_right, size: 15, color: spec.color),
                                       ],
                                     ),
+                                    ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           );
@@ -553,98 +788,111 @@ class _ProfileTabState extends State<ProfileTab> {
                       ),
                       const SizedBox(height: 12),
 
-                      // B-side Operations & Governance tools (scoped to Operations portal)
-                      const OperationsHubStrip(),
-                      const SizedBox(height: 10),
-
-                      // Prominent Apple Blue Operations Analytics Portal Card (matching Web UX!)
-                      OpticalWaterRipple(
-                        borderRadius: BorderRadius.circular(22),
-                        rippleTint: Colors.white,
-                        onTap: () {
-                          HapticFeedback.lightImpact();
-                          widget.onOpenOperations(null);
-                        },
-                        child: Container(
-                          key: const Key('profile.open_operations'),
-                          padding: const EdgeInsets.all(18),
-                          decoration: ShapeDecoration(
-                            gradient: const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [Color(0xFF007AFF), Color(0xFF0A62D0)],
-                            ),
-                            shape: JiaxianTheme.squircle(22),
-                            shadows: [
-                              BoxShadow(
-                                color: JiaxianColors.primary.withValues(
-                                  alpha: 0.28,
-                                ),
-                                blurRadius: 20,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
-                          ),
-                          child: Row(
+                      // B-side Operations & Governance tools + Ops Portal (strictly gated by PermissionManifest)
+                      ListenableBuilder(
+                        listenable: AgentHubController.instance,
+                        builder: (context, _) {
+                          final hub = AgentHubController.instance;
+                          if (!hub.manifest.canViewAnyOps) {
+                            return const SizedBox.shrink();
+                          }
+                          return Column(
                             children: [
-                              Container(
-                                width: 46,
-                                height: 46,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.18),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.35),
+                              const OperationsHubStrip(),
+                              const SizedBox(height: 10),
+                              OpticalWaterRipple(
+                                borderRadius: BorderRadius.circular(22),
+                                rippleTint: Colors.white,
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  widget.onOpenOperations(null);
+                                },
+                                child: Container(
+                                  key: const Key('profile.open_operations'),
+                                  padding: const EdgeInsets.all(18),
+                                  decoration: ShapeDecoration(
+                                    gradient: const LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [Color(0xFF007AFF), Color(0xFF0A62D0)],
+                                    ),
+                                    shape: JiaxianTheme.squircle(22),
+                                    shadows: [
+                                      BoxShadow(
+                                        color: JiaxianColors.primary.withValues(
+                                          alpha: 0.28,
+                                        ),
+                                        blurRadius: 20,
+                                        offset: const Offset(0, 8),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                child: const Icon(
-                                  CupertinoIcons.chart_bar_square_fill,
-                                  color: Colors.white,
-                                  size: 24,
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Row(
-                                      children: [
-                                        Text(
-                                          '运营分析平台 ↗',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 17,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: -0.2,
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 46,
+                                        height: 46,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(alpha: 0.18),
+                                          borderRadius: BorderRadius.circular(14),
+                                          border: Border.all(
+                                            color: Colors.white.withValues(alpha: 0.35),
                                           ),
                                         ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '管理者看板 · 访问流向 · 频道竞赛 · 人群360 · ${widget.store.openAlertCount} 条待处理告警',
-                                      style: TextStyle(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.88,
+                                        child: const Icon(
+                                          CupertinoIcons.chart_bar_square_fill,
+                                          color: Colors.white,
+                                          size: 24,
                                         ),
-                                        fontSize: 12,
-                                        height: 1.35,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            const Row(
+                                              children: [
+                                                Text(
+                                                  '运营分析平台 ↗',
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 17,
+                                                    fontWeight: FontWeight.w800,
+                                                    letterSpacing: -0.2,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              hub.manifest.canViewGlobalMetrics
+                                                  ? '管理者看板 · 访问流向 · 频道竞赛 · 人群360 · ${widget.store.openAlertCount} 条待处理告警'
+                                                  : '${hub.mySpec.name}频道数据驾驶舱 · 频道趋势与热帖监控',
+                                              style: TextStyle(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.88,
+                                                ),
+                                                fontSize: 12,
+                                                height: 1.35,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const Icon(
+                                        CupertinoIcons.chevron_right,
+                                        color: Colors.white,
+                                        size: 18,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                              const Icon(
-                                CupertinoIcons.chevron_right,
-                                color: Colors.white,
-                                size: 18,
-                              ),
+                              const SizedBox(height: 14),
                             ],
-                          ),
-                        ),
+                          );
+                        },
                       ),
-                      const SizedBox(height: 14),
 
                       // Personal Collections (Apple Settings grouped style)
                       JiaxianCard(

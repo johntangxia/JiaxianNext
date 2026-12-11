@@ -9,6 +9,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 const String kPrefMacHost = 'agent_terminal_mac_host';
 const String kPrefDeviceRole = 'agent_terminal_role';
 const String kPrefAgentId = 'agent_terminal_agent_id';
+const String kPrefAuthToken = 'agent_terminal_auth_token';
+const String kPrefAccountId = 'agent_terminal_account_id';
+const String kPrefManifestJson = 'agent_terminal_manifest_json';
+const String kPrefDemoSeatFollow = 'agent_terminal_demo_seat_follow';
 
 /// 后台静默处理系统通知栏按钮点击（不强制拉起 App，直接回传 Mac 协同中枢）。
 @pragma('vm:entry-point')
@@ -265,12 +269,26 @@ class AgentNotificationService {
     }
   }
 
-  /// 通知栏按钮点击 → 直接后台 HTTP POST 到 Mac 协同中枢（数据驱动 L1-L5 全场景通用）。
+  /// 读取后台 Isolate 最新令牌（避免切账号后读到过期缓存）。
+  static Future<String?> readLatestAuthToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final tok = prefs.getString(kPrefAuthToken);
+    return (tok != null && tok.trim().isNotEmpty) ? tok.trim() : null;
+  }
+
+  /// 通知栏按钮点击 → 直接后台 HTTP POST 到 Mac 协同中枢（携带 Bearer 会话令牌）。
   static Future<void> handleActionResponse(NotificationResponse response) async {
     final actionId = response.actionId;
     if (actionId == null || actionId.isEmpty) return;
 
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final token = prefs.getString(kPrefAuthToken)?.trim() ?? '';
+    if (token.isEmpty) {
+      // 无有效令牌时 Fail-Closed 安全中止，不发送未认证请求
+      return;
+    }
     final macHost = prefs.getString(kPrefMacHost) ?? '192.168.100.104';
     final role = prefs.getString(kPrefDeviceRole) ?? (Platform.isIOS ? 'iphone' : 'android');
 
@@ -296,7 +314,10 @@ class AgentNotificationService {
       await http
           .post(
             Uri.parse('http://$macHost:5192/action'),
-            headers: {'Content-Type': 'application/json'},
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
             body: jsonEncode(body),
           )
           .timeout(const Duration(seconds: 5));

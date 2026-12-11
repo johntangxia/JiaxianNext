@@ -78,8 +78,8 @@ class XiaoJiaAvatar extends StatelessWidget {
               fit: BoxFit.cover,
             ),
           );
-        } else if (presetOverride == null) {
-          // 手机端统一同步为当前登录账号绑定频道的「多智能体沙盘同款 4 姿势透明萌宠」
+        } else if (presetOverride == null && hub.manifest.isChannelTier) {
+          // 频道负责人 (L1_CHANNEL) 同步为多智能体沙盘同款 4 姿势透明萌宠
           final spec = hub.mySpec;
           final useStatic = reduce || _isFlutterWidgetTest;
           final isExcited = hub.hasPendingCollab ||
@@ -289,7 +289,16 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
   XiaoJiaHabitatSpec? _currentHabitat;
   String _lastAvatarId = '';
   final DomainHabitatDeck _domainHabitatDeck = DomainHabitatDeck();
+  final XiaoJiaHabitatDeck _xiaoJiaHabitatDeck = XiaoJiaHabitatDeck();
   final Set<String> _guidedAnchorIds = <String>{};
+
+  XiaoJiaHabitatSpec _nextHabitatForCurrentRole() {
+    final hub = AgentHubController.instance;
+    if (hub.manifest.isChannelTier) {
+      return _domainHabitatDeck.nextFor(hub.mySpec);
+    }
+    return _xiaoJiaHabitatDeck.nextFor(widget.store.avatarPresetId);
+  }
   int _guidedCountInViewport = 0;
 
   XiaoJiaAction _action = XiaoJiaAction.idle;
@@ -575,7 +584,7 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
           _jumpLiftY = 0;
           _crouchScaleY = 0.88;
           if (spot.isCard && spot.anchorId != null) {
-            final nextHab = _domainHabitatDeck.nextFor(AgentHubController.instance.mySpec);
+            final nextHab = _nextHabitatForCurrentRole();
             _isPerchedCard = true;
             _perchedAnchorId = spot.anchorId;
             _perchedLabel = spot.label;
@@ -779,13 +788,15 @@ class _XiaoJiaPeekCompanionState extends State<XiaoJiaPeekCompanion> {
           return const SizedBox.shrink();
         }
         _ensureInitialPosition(context);
-        final currentDomainSpec = AgentHubController.instance.mySpec;
-        if (_lastAvatarId != currentDomainSpec.id) {
-          _lastAvatarId = currentDomainSpec.id;
-          if (_isPerchedCard &&
-              (_currentHabitat == null ||
-                  _currentHabitat!.petId != currentDomainSpec.id)) {
-            _currentHabitat = _domainHabitatDeck.nextFor(currentDomainSpec);
+        final hub = AgentHubController.instance;
+        final currentDomainSpec = hub.mySpec;
+        final identityKey = hub.manifest.isChannelTier
+            ? 'ch:${currentDomainSpec.id}'
+            : 'xj:${hub.manifest.accountId}:${widget.store.avatarPresetId}';
+        if (_lastAvatarId != identityKey) {
+          _lastAvatarId = identityKey;
+          if (_isPerchedCard) {
+            _currentHabitat = _nextHabitatForCurrentRole();
           }
         }
         final persona = _persona;

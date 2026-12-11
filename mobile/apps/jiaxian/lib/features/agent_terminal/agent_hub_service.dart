@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +13,15 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'agent_catalog.dart';
 import 'agent_notifications.dart';
+import 'agent_permission_models.dart';
+
+bool get _isHubWidgetTest {
+  try {
+    return WidgetsBinding.instance.runtimeType.toString().contains('Test');
+  } catch (_) {
+    return false;
+  }
+}
 
 class DeviceHubMessage {
   const DeviceHubMessage({
@@ -119,6 +129,7 @@ class DeviceScenarioMeta {
 
 class DeviceHubState {
   const DeviceHubState({
+    required this.permissionsVersion,
     required this.scenarioId,
     required this.partnerRole,
     required this.scenarios,
@@ -141,6 +152,7 @@ class DeviceHubState {
     required this.messages,
   });
 
+  final int permissionsVersion;
   final String scenarioId;
   final String partnerRole;
   final List<DeviceScenarioMeta> scenarios;
@@ -181,6 +193,7 @@ class DeviceHubState {
       }
     }
     return DeviceHubState(
+      permissionsVersion: (j['permissionsVersion'] as num?)?.toInt() ?? 1,
       scenarioId: j['scenarioId'] as String? ?? 'l1',
       partnerRole: j['partnerRole'] as String? ?? 'ops',
       scenarios: scs,
@@ -211,9 +224,67 @@ class AgentHubController extends ChangeNotifier {
 
   static final AgentHubController instance = AgentHubController._();
 
-  String macHost = '192.168.3.44';
+  String macHost = '192.168.100.104';
   String role = !kIsWeb && Platform.isIOS ? 'iphone' : 'android';
   String agentId = !kIsWeb && Platform.isIOS ? 'semiconductor' : 'compute';
+  String accountId = !kIsWeb && Platform.isIOS
+      ? 'acc_lead_semiconductor'
+      : 'acc_lead_compute';
+  String authToken = '';
+  int permissionsVersion = 1;
+  bool demoSeatFollow = true;
+  PermissionManifest _manifest = _initialDefaultManifest();
+
+  static PermissionManifest _initialDefaultManifest() {
+    if (_isHubWidgetTest) return PermissionManifest.adminDefault();
+    if (!kIsWeb && Platform.isIOS) {
+      return PermissionManifest.channelLeadDefault(
+        channelId: 'semiconductor',
+        channelName: '半导体',
+        mascotTitle: '晶圆小白熊',
+        displayName: '陈明轩',
+      );
+    }
+    return PermissionManifest.channelLeadDefault(
+      channelId: 'compute',
+      channelName: '计算',
+      mascotTitle: '昇腾小机器人',
+      displayName: '周毅',
+    );
+  }
+
+  PermissionManifest get manifest => _manifest;
+
+  /// 仅当账号具备 sandbox.demo_seat 能力且用户开启跟随开关时生效。
+  bool get effectiveDemoSeatFollow =>
+      demoSeatFollow && _manifest.hasCapability('sandbox.demo_seat');
+
+  bool hasCapability(String id) => _manifest.hasCapability(id);
+  bool canMutate(String id) => _manifest.canMutate(id, online: connected);
+
+  /// 仅供单测/Widget 测试注入指定角色 Manifest 与在线状态。
+  void debugSetManifestForTest(
+    PermissionManifest next, {
+    bool isConnected = true,
+    bool? seatFollow,
+  }) {
+    _manifest = next;
+    accountId = next.accountId;
+    permissionsVersion = next.manifestVersion;
+    connected = isConnected;
+    if (seatFollow != null) demoSeatFollow = seatFollow;
+    if (next.isChannelTier && next.channelIds.isNotEmpty) {
+      agentId = next.channelIds.first;
+    }
+    notifyListeners();
+  }
+
+  void debugResetForTest() {
+    debugSetManifestForTest(PermissionManifest.adminDefault(), isConnected: true, seatFollow: true);
+  }
+
+  void debugHandleRoomUpdateForTest(DeviceHubState next) => _handleRoomUpdate(next);
+
   bool connected = false;
   String? lastError;
   bool _probingLan = false;
@@ -230,8 +301,11 @@ class AgentHubController extends ChangeNotifier {
   StreamSubscription<String>? _sseSub;
   Timer? _reconnectTimer;
   Timer? _subtitleTimer;
-  final AudioPlayer _voicePlayer = AudioPlayer();
-  final AudioPlayer _keepAlivePlayer = AudioPlayer();
+  AudioPlayer? _voicePlayer;
+  AudioPlayer? _keepAlivePlayer;
+
+  AudioPlayer get _voice => _voicePlayer ??= AudioPlayer();
+  AudioPlayer get _keepAlive => _keepAlivePlayer ??= AudioPlayer();
 
   bool _loaded = false;
   bool _active = false;
@@ -256,19 +330,21 @@ class AgentHubController extends ChangeNotifier {
     return role == 'iphone' ? '林致远' : '许嘉禾';
   }
 
-  /// 去掉括号头衔后的纯姓名（用于个人名片与小稼称呼）。
+  /// 去掉括号头衔后的纯姓名（优先读取已鉴权账号姓名，不再硬编码）。
   String get accountDisplayName {
+    if (_manifest.displayName.isNotEmpty) return _manifest.displayName;
     final full = myPartnerName;
     final idx = full.indexOf('（');
     return idx > 0 ? full.substring(0, idx) : full;
   }
 
   String get accountRoleTitle {
+    if (_manifest.title.isNotEmpty) return _manifest.title;
     final isExpert = (room?.partnerRole ?? 'ops') == 'expert';
     return isExpert ? '${mySpec.name}领域受邀专家' : '${mySpec.name}频道负责人';
   }
 
-  bool get hasPendingCollab => myPrompt.buttons.isNotEmpty;
+  bool get hasPendingCollab => _manifest.canCollabInbox && myPrompt.buttons.isNotEmpty;
 
   String get myPartnerMode => role == 'iphone' ? (room?.iphonePartnerMode ?? 'human') : (room?.androidPartnerMode ?? 'human');
   String get partnerRoleLabel => (room?.partnerRole ?? 'ops') == 'expert' ? '🎓 专家' : '👤 运营';
@@ -289,31 +365,163 @@ class AgentHubController extends ChangeNotifier {
   Future<void> ensureInitialized() async {
     if (_loaded) return;
     _loaded = true;
+    if (_isHubWidgetTest) {
+      _manifest = PermissionManifest.adminDefault();
+      notifyListeners();
+      return;
+    }
     await AgentNotificationService.instance.init();
     stats = await loadAgentChannelStats();
     final prefs = await SharedPreferences.getInstance();
     macHost = prefs.getString(kPrefMacHost) ?? macHost;
     role = prefs.getString(kPrefDeviceRole) ?? role;
     agentId = prefs.getString(kPrefAgentId) ?? agentId;
+    accountId = prefs.getString(kPrefAccountId) ?? accountId;
+    authToken = prefs.getString(kPrefAuthToken) ?? '';
+    demoSeatFollow = prefs.getBool(kPrefDemoSeatFollow) ?? true;
+    final cachedManifest = PermissionManifest.tryParseJsonString(
+      prefs.getString(kPrefManifestJson),
+    );
+    if (cachedManifest != null) {
+      _manifest = cachedManifest;
+      permissionsVersion = cachedManifest.manifestVersion;
+    }
     await _persistPrefs();
 
-    _voicePlayer.onPlayerComplete.listen((_) {
+    _voice.onPlayerComplete.listen((_) {
       _scheduleHideSubtitle(1200);
     });
     notifyListeners();
   }
 
   Future<void> _persistPrefs() async {
+    if (_isHubWidgetTest) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(kPrefMacHost, macHost);
     await prefs.setString(kPrefDeviceRole, role);
     await prefs.setString(kPrefAgentId, agentId);
+    await prefs.setString(kPrefAccountId, accountId);
+    await prefs.setString(kPrefAuthToken, authToken);
+    await prefs.setString(kPrefManifestJson, _manifest.toJsonString());
+    await prefs.setBool(kPrefDemoSeatFollow, demoSeatFollow);
+  }
+
+  Future<void> setDemoSeatFollow(bool enabled) async {
+    demoSeatFollow = enabled;
+    await _persistPrefs();
+    notifyListeners();
+  }
+
+  Future<bool> ensureAuthSession() async {
+    if (_isHubWidgetTest) return true;
+    if (authToken.isNotEmpty) {
+      final ok = await refreshPermissions();
+      if (ok) return true;
+    }
+    return switchDemoAccount(accountId);
+  }
+
+  Future<bool> switchDemoAccount(String targetAccountId) async {
+    if (_isHubWidgetTest) return true;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('http://$macHost:5192/auth/switch-demo'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'accountId': targetAccountId}),
+          )
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+        final tok = decoded['token'] as String? ?? '';
+        final mJson = decoded['manifest'] as Map<String, dynamic>?;
+        if (tok.isNotEmpty && mJson != null) {
+          authToken = tok;
+          _manifest = PermissionManifest.fromJson(mJson);
+          accountId = _manifest.accountId;
+          permissionsVersion =
+              (decoded['permissionsVersion'] as num?)?.toInt() ??
+                  _manifest.manifestVersion;
+          if (_manifest.isChannelTier && _manifest.channelIds.isNotEmpty) {
+            agentId = _manifest.channelIds.first;
+          }
+          await _persistPrefs();
+          notifyListeners();
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<bool> refreshPermissions() async {
+    if (_isHubWidgetTest) return true;
+    if (authToken.isEmpty) return false;
+    try {
+      final res = await http
+          .get(
+            Uri.parse('http://$macHost:5192/api/permissions/me'),
+            headers: {'Authorization': 'Bearer $authToken'},
+          )
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+        final mJson = decoded['manifest'] as Map<String, dynamic>?;
+        if (mJson != null) {
+          _manifest = PermissionManifest.fromJson(mJson);
+          accountId = _manifest.accountId;
+          permissionsVersion =
+              (decoded['permissionsVersion'] as num?)?.toInt() ??
+                  _manifest.manifestVersion;
+          if (_manifest.isChannelTier &&
+              _manifest.channelIds.isNotEmpty &&
+              !effectiveDemoSeatFollow) {
+            agentId = _manifest.channelIds.first;
+          }
+          await _persistPrefs();
+          notifyListeners();
+          return true;
+        }
+      } else if (res.statusCode == 401) {
+        authToken = '';
+        await _persistPrefs();
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<DemoDirectoryPage?> fetchDemoDirectory({
+    String roleFilter = 'all',
+    String channelFilter = 'all',
+    String query = '',
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    if (_isHubWidgetTest) return null;
+    try {
+      final uri = Uri.http('$macHost:5192', '/auth/demo-directory', {
+        if (roleFilter != 'all') 'role': roleFilter,
+        if (channelFilter != 'all') 'channel': channelFilter,
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+        'page': '$page',
+        'pageSize': '$pageSize',
+      });
+      final res = await http.get(uri).timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        return DemoDirectoryPage.fromJson(
+          jsonDecode(res.body) as Map<String, dynamic>,
+        );
+      }
+    } catch (_) {}
+    return null;
   }
 
   Future<void> startSession() async {
     await ensureInitialized();
+    if (_isHubWidgetTest) return;
     _active = true;
     await _applyKeepAlive(keepAliveEnabled);
+    unawaited(ensureAuthSession());
     _connectSse();
   }
 
@@ -334,12 +542,12 @@ class AgentHubController extends ChangeNotifier {
     try {
       if (enabled) {
         await WakelockPlus.enable();
-        await _keepAlivePlayer.setReleaseMode(ReleaseMode.loop);
-        await _keepAlivePlayer.setVolume(0.01);
-        await _keepAlivePlayer.play(AssetSource('agent_sandbox/silence.wav'));
+        await _keepAlive.setReleaseMode(ReleaseMode.loop);
+        await _keepAlive.setVolume(0.01);
+        await _keepAlive.play(AssetSource('agent_sandbox/silence.wav'));
       } else {
         await WakelockPlus.disable();
-        await _keepAlivePlayer.stop();
+        await _keepAlivePlayer?.stop();
       }
     } catch (_) {
       // 忽略模拟器/权限差异
@@ -365,7 +573,7 @@ class AgentHubController extends ChangeNotifier {
   void toggleVoice() {
     voiceEnabled = !voiceEnabled;
     if (!voiceEnabled) {
-      _voicePlayer.stop();
+      _voicePlayer?.stop();
       _scheduleHideSubtitle(1000);
     }
     notifyListeners();
@@ -373,7 +581,7 @@ class AgentHubController extends ChangeNotifier {
 
   void dismissSubtitle() {
     _subtitleTimer?.cancel();
-    _voicePlayer.stop();
+    _voicePlayer?.stop();
     subtitleVisible = false;
     speaking = false;
     notifyListeners();
@@ -575,16 +783,41 @@ class AgentHubController extends ChangeNotifier {
   }
 
   Future<DeviceHubState?> postAction(Map<String, dynamic> body) async {
+    final act = body['action']?.toString() ?? '';
+    final isHighRisk = act.startsWith('pdca_') ||
+        act.startsWith('patrol_') ||
+        act == 'switch_scenario' ||
+        act == 'reset' ||
+        act.startsWith('mac_');
+    // 离线态 Fail-Closed：拒绝 L3/L4 高危写操作
+    if (!connected && isHighRisk) {
+      lastError = '策略中枢离线（Fail-Closed）：禁止执行高危操作';
+      notifyListeners();
+      return null;
+    }
+    if (authToken.isEmpty) {
+      await ensureAuthSession();
+      if (authToken.isEmpty) return null;
+    }
     try {
       final res = await http
           .post(
             Uri.parse('http://$macHost:5192/action'),
-            headers: {'Content-Type': 'application/json'},
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $authToken',
+            },
             body: jsonEncode(body),
           )
           .timeout(const Duration(seconds: 5));
       if (res.statusCode == 200) {
         return DeviceHubState.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+      } else if (res.statusCode == 403) {
+        lastError = '当前账号无权执行该协同操作 (403)';
+        notifyListeners();
+      } else if (res.statusCode == 401) {
+        authToken = '';
+        await ensureAuthSession();
       }
     } catch (_) {}
     return null;
@@ -592,12 +825,25 @@ class AgentHubController extends ChangeNotifier {
 
   void _handleRoomUpdate(DeviceHubState next) {
     room = next;
+    // 权限版本热更新：SSE 仅传递单调版本号，各机凭各自 Bearer Token 拉取私有 Manifest
+    if (next.permissionsVersion > permissionsVersion) {
+      unawaited(refreshPermissions());
+    }
+    // 账号会话与演练席位解耦：仅当具备 sandbox.demo_seat 且开启跟随开关时，才同步席位 agentId
     final syncedAgent = role == 'iphone' ? next.iphoneAgentId : next.androidAgentId;
-    if (syncedAgent.isNotEmpty && syncedAgent != agentId) {
+    if (effectiveDemoSeatFollow && syncedAgent.isNotEmpty && syncedAgent != agentId) {
       agentId = syncedAgent;
       unawaited(_persistPrefs());
     }
     notifyListeners();
+
+    // 非协同/无权限账号绝不触发越权语音与锁屏通知
+    if (!_manifest.canCollabInbox) return;
+    if (!effectiveDemoSeatFollow &&
+        !_manifest.canViewGlobalMetrics &&
+        !_manifest.channelIds.contains(syncedAgent)) {
+      return;
+    }
 
     // 1. 新消息到达 → 震动 + 神经语音播报 + 电影字幕
     if (next.messages.isNotEmpty) {
@@ -672,9 +918,9 @@ class AgentHubController extends ChangeNotifier {
 
     () async {
       try {
-        await _voicePlayer.stop();
-        await _voicePlayer.setVolume(1.0);
-        await _voicePlayer.play(UrlSource(uri.toString()));
+        await _voice.stop();
+        await _voice.setVolume(1.0);
+        await _voice.play(UrlSource(uri.toString()));
         // 兜底防超时：最长 14 秒后若无完成回调也自动收起
         _scheduleHideSubtitle(14000);
       } catch (_) {

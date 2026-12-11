@@ -156,7 +156,7 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
                   child: GestureDetector(
                     onTap: _hub.connected ? null : _hub.reconnectNow,
                     child: Text(
-                      _hub.connected ? '1+1 在线' : '重连总控…',
+                      '${_hub.manifest.roleTierLabel} · ${_hub.connected ? "1+1 在线" : "重连总控…"}',
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w600),
                     ),
@@ -181,6 +181,8 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
                     await _openHostEditor();
                   } else if (value == 'rename') {
                     await _openPartnerEditor();
+                  } else if (value == 'seat_follow') {
+                    await _hub.setDemoSeatFollow(!_hub.demoSeatFollow);
                   } else if (value.startsWith('demo:')) {
                     final parts = value.substring(5).split('|');
                     if (parts.length == 2) {
@@ -189,17 +191,27 @@ class _AgentTerminalScreenState extends State<AgentTerminalScreen> with WidgetsB
                     }
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'demo:semiconductor|林致远', child: Text('👤 切换为 林致远 · 半导体')),
-                  PopupMenuItem(value: 'demo:compute|许嘉禾', child: Text('👤 切换为 许嘉禾 · 计算')),
-                  PopupMenuItem(value: 'demo:optical|陈清川（全光架构首席）', child: Text('🎓 切换为 陈清川 · 光')),
-                  PopupMenuItem(value: 'demo:energy|周明朗（液冷首席专家）', child: Text('🎓 切换为 周明朗 · 能源')),
-                  PopupMenuItem(value: 'demo:terminal|沈知行（端侧AI架构师）', child: Text('🎓 切换为 沈知行 · 终端')),
-                  PopupMenuItem(value: 'demo:automotive|赵启航（智驾首席）', child: Text('🎓 切换为 赵启航 · 智能汽车')),
-                  PopupMenuDivider(),
-                  PopupMenuItem(value: 'rename', child: Text('✎ 自定义当前姓名/头衔')),
-                  PopupMenuItem(value: 'scan', child: Text('📷 扫码联机 Mac 总控')),
-                  PopupMenuItem(value: 'host', child: Text('🌐 手动配置 Mac IP')),
+                itemBuilder: (_) => [
+                  if (_hub.hasCapability('sandbox.demo_seat'))
+                    PopupMenuItem(
+                      value: 'seat_follow',
+                      child: Text(
+                        _hub.demoSeatFollow
+                            ? '✅ 演练席位跟随已开启（点此关闭）'
+                            : '⬜ 开启 13 场景演练席位跟随',
+                      ),
+                    ),
+                  if (_hub.hasCapability('sandbox.demo_seat')) const PopupMenuDivider(),
+                  const PopupMenuItem(value: 'demo:semiconductor|陈明轩', child: Text('👤 切换为 陈明轩 · 半导体')),
+                  const PopupMenuItem(value: 'demo:compute|周毅', child: Text('👤 切换为 周毅 · 计算')),
+                  const PopupMenuItem(value: 'demo:optical|陈清川（全光架构首席）', child: Text('🎓 切换为 陈清川 · 光')),
+                  const PopupMenuItem(value: 'demo:energy|周明朗（液冷首席专家）', child: Text('🎓 切换为 周明朗 · 能源')),
+                  const PopupMenuItem(value: 'demo:terminal|叶明瑶', child: Text('🎓 切换为 叶明瑶 · 终端')),
+                  const PopupMenuItem(value: 'demo:automotive|顾承安', child: Text('🎓 切换为 顾承安 · 智能汽车')),
+                  const PopupMenuDivider(),
+                  const PopupMenuItem(value: 'rename', child: Text('✎ 自定义当前姓名/头衔')),
+                  const PopupMenuItem(value: 'scan', child: Text('📷 扫码联机 Mac 总控')),
+                  const PopupMenuItem(value: 'host', child: Text('🌐 手动配置 Mac IP')),
                 ],
               ),
             ],

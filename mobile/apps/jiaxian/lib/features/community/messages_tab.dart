@@ -57,7 +57,9 @@ class _MessagesTabState extends State<MessagesTab> {
     await widget.store.markMessageRead(item.id);
     if (!mounted) return;
     if (item.targetOpsTab != null) {
-      widget.onOpenOperations(item.targetOpsTab);
+      if (AgentHubController.instance.manifest.canViewAnyOps) {
+        widget.onOpenOperations(item.targetOpsTab);
+      }
       return;
     }
     if (item.targetPostId != null) {
@@ -84,7 +86,9 @@ class _MessagesTabState extends State<MessagesTab> {
         final hub = AgentHubController.instance;
         final spec = hub.mySpec;
         final latestHubMsg = (hub.room?.messages.isNotEmpty ?? false) ? hub.room!.messages.last : null;
-        final all = widget.store.messages;
+        final all = hub.manifest.canViewAnyOps
+            ? widget.store.messages
+            : widget.store.messages.where((m) => m.targetOpsTab == null).toList();
         final filtered = _category == MessageCategory.all
             ? all
             : all.where((m) => m.category == _category).toList();
@@ -99,8 +103,8 @@ class _MessagesTabState extends State<MessagesTab> {
               ),
               slivers: [
                 SliverToBoxAdapter(child: SizedBox(height: topPadding + 104)),
-                // 触点 2：底部「消息」Tab 置顶 1+1 频道协同指令卡
-                if (hub.hasPendingCollab || latestHubMsg != null)
+                // 触点 2：底部「消息」Tab 置顶 1+1 频道协同指令卡（受 PermissionManifest 门控）
+                if (hub.manifest.canCollabInbox && (hub.hasPendingCollab || latestHubMsg != null))
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(horizontalPadding.left, 0, horizontalPadding.right, 10),
