@@ -166,7 +166,9 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          '${spec.name} Agent · ${spec.mascotTitle}',
+                                          hub.manifest.isChannelTier
+                                              ? '${spec.name} Agent · ${spec.mascotTitle}'
+                                              : '${hub.manifest.agentName} · ${widget.store.currentAvatar.name}',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
@@ -176,7 +178,9 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                                           ),
                                         ),
                                         Text(
-                                          '${hub.accountDisplayName} 的 1+1 搭档 · ${widget.store.currentProvider.displayName}',
+                                          hub.manifest.isChannelTier
+                                              ? '${hub.accountDisplayName} 的 1+1 搭档 · ${widget.store.currentProvider.displayName}'
+                                              : '${hub.manifest.memoryScopeLabel} · ${widget.store.currentProvider.displayName}',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
@@ -214,6 +218,76 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                               ),
                             ],
                           ),
+                        ),
+                        // Phase 2: 独立紧凑公私视角切换微条（避免 375px 窄屏顶栏 RenderFlex 溢出）
+                        ListenableBuilder(
+                          listenable: AgentHubController.instance,
+                          builder: (_, _) {
+                            final hub = AgentHubController.instance;
+                            final nextCtx = hub.nextSwitchableContext;
+                            if (!hub.hasMultipleContexts || nextCtx == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '当前空间：${hub.manifest.memoryScopeLabel}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: JiaxianColors.inkSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  GestureDetector(
+                                    key: const Key('xiaojia.context_switcher'),
+                                    onTap: () async {
+                                      HapticFeedback.selectionClick();
+                                      final ok = await hub.switchContext(nextCtx.contextId);
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            ok
+                                                ? '已切换至「${hub.manifest.agentName}」（${hub.manifest.memoryScopeLabel}）'
+                                                : '切换视角失败，请检查局域网中枢连接',
+                                          ),
+                                          behavior: SnackBarBehavior.floating,
+                                        ),
+                                      );
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: JiaxianColors.primarySoft,
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: JiaxianColors.primary.withValues(alpha: 0.25),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '⇄ ${hub.contextSwitchShortLabel}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: JiaxianColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 8),
                         FluidDropletBar(

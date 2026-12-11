@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../data/jiaxian_models.dart';
 import '../../data/jiaxian_store.dart';
 import '../agent_terminal/agent_hub_service.dart';
+import '../agent_terminal/agent_permission_models.dart';
 import 'xiaojia_llm_client.dart';
 import 'xiaojia_models.dart';
 import 'xiaojia_ops_insights.dart';
@@ -37,14 +38,33 @@ class XiaoJiaStore extends ChangeNotifier {
   String peekBubbleText = '汪！早安，26 领域频道早报已备好～';
 
   // Transparent Brain: SOUL & Memory
-  String soulPrompt =
+  String _activeAccountId = AgentHubController.instance.manifest.accountId;
+  String _activeContextId = AgentHubController.instance.manifest.contextId;
+  String _activeNamespace = AgentHubController.instance.manifest.memoryNamespace;
+  int _scopeLoadSeq = 0;
+
+  static const String _defaultGlobalSoul =
       '我是「小稼」，稼先社区的个人搭档。说话直接、克制、重数据证据；绝不瞎猜，区分事实与推断；涉及发帖、建任务、改目标等写操作时，一定先呈上清晰审核卡由你拍板。';
-  List<String> memories = [
+
+  static const List<String> _defaultGlobalMemories = [
     '常逛频道：AI学习、计算、终端、无线',
     '当前角色：稼先社区产品与运营负责人（拥有运营分析大盘权限）',
     '偏好：喜欢结构化对比表格，讨厌冗长英文思考废话',
     '近期关注：无线自主分发拉升、万卡集群通信与三折叠动效适配',
   ];
+
+  String soulPrompt = _defaultGlobalSoul;
+  List<String> memories = List<String>.from(_defaultGlobalMemories);
+  List<ScopedMemoryItem> memoryEntries = const [];
+
+  String get activeAccountId => _activeAccountId;
+  String get activeContextId => _activeContextId;
+  String get activeNamespace => _activeNamespace;
+
+  String _sanitizedCtx(String ctxId) => ctxId.replaceAll(':', '_');
+  String _ctxKey(String field) =>
+      'xj_ctx_${_activeAccountId}__${_sanitizedCtx(_activeContextId)}_$field';
+  String _secKey(String field) => 'xj_sec_${_activeAccountId}_$field';
 
   // LLM Engine Configuration (Default: Offline Engine; User selects provider + pastes API key)
   LlmProviderId providerId = LlmProviderId.offline;
@@ -218,24 +238,149 @@ class XiaoJiaStore extends ChangeNotifier {
       ),
       jiaxian,
     );
-    await store._restore();
+    await store._migrateLegacyV1IfNeeded();
+    await store._loadScope(AgentHubController.instance.manifest);
+    AgentHubController.instance.addListener(store._onHubChanged);
     return store;
   }
 
-  Future<void> _restore() async {
-    final savedAvatar = await _store.read('xj_avatar');
-    if (savedAvatar != null && savedAvatar.isNotEmpty) {
-      avatarPresetId = savedAvatar;
+  void _onHubChanged() {
+    if (_disposed) return;
+    final hub = AgentHubController.instance;
+    final m = hub.manifest;
+    if (m.accountId != _activeAccountId || m.contextId != _activeContextId) {
+      _loadScope(m);
+      return;
     }
-    final savedNick = await _store.read('xj_nickname');
-    if (savedNick != null && savedNick.trim().isNotEmpty) {
-      nickname = savedNick.trim();
+    if (hub.scopedMemories.isNotEmpty &&
+        hub.scopedMemories.first.namespace == _activeNamespace) {
+      memoryEntries = List<ScopedMemoryItem>.from(hub.scopedMemories);
+      memories = memoryEntries.map((e) => e.text).toList();
+      _persistMemoriesOnly();
+      notifyListeners();
     }
-    final savedPeek = await _store.read('xj_peek_enabled');
-    if (savedPeek != null) {
-      peekEnabled = savedPeek == '1';
+  }
+
+  Future<void> syncScopeNow() => _loadScope(AgentHubController.instance.manifest);
+
+  List<String> _defaultMemoriesFor(PermissionManifest m) {
+    if (m.tier == 'L0_GLOBAL') return List<String>.from(_defaultGlobalMemories);
+    if (m.isChannelTier) {
+      final ch = m.agentName.replaceAll(RegExp(r'\s*Agent$'), '');
+      return [
+        '【$ch频道 SOP】每日 09:00 巡检本频道访问与头部实战帖，优先联动相邻领域互推',
+        '【$ch 1+1 规范】跨领域研讨优先邀请本领域认证专家入席并准备简报',
+      ];
     }
-    final savedPetMode = await _store.read('xj_pet_mode');
+    return [
+      '个人阅读偏好：偏好结构化对比表格与一线架构实测数据，结论先行',
+      '个人创作习惯：零散技术笔记优先整理为「背景问题 → 落地架构 → 实测收益」三段式草稿',
+    ];
+  }
+
+  List<ScopedMemoryItem> _makeLocalEntries(List<String> list, String ns, String accId) {
+    return [
+      for (var i = 0; i < list.length; i++)
+        ScopedMemoryItem(
+          id: 'local_${ns}_$i',
+          namespace: ns,
+          text: list[i],
+          source: 'seed',
+          createdBy: accId,
+          createdByName: '本地记忆',
+          createdAt: '',
+        ),
+    ];
+  }
+
+  Future<void> _migrateLegacyV1IfNeeded() async {
+    final migrated = await _store.read('xj_v2_migrated');
+    if (migrated == '1') return;
+
+    final legacyAvatar = await _store.read('xj_avatar');
+    final legacyNick = await _store.read('xj_nickname');
+    final legacyPeek = await _store.read('xj_peek_enabled');
+    final legacyPetMode = await _store.read('xj_pet_mode');
+    final legacyImg = await _store.read('xj_custom_image');
+    final legacyVid = await _store.read('xj_custom_video');
+    final legacySoul = await _store.read('xj_soul');
+    final legacyMems = await _store.read('xj_memories_json');
+    final legacyAutos = await _store.read('xj_autos_json');
+    final legacyArts = await _store.read('xj_artifacts_json');
+    final legacyProv = await _store.read('xj_llm_provider');
+    final legacyModel = await _store.read('xj_llm_model');
+
+    final hasLegacy = legacyAvatar != null ||
+        legacyMems != null ||
+        legacySoul != null ||
+        legacyProv != null;
+    if (hasLegacy) {
+      if (legacyAvatar != null) await _store.write(_ctxKey('avatar'), legacyAvatar);
+      if (legacyNick != null) await _store.write(_ctxKey('nickname'), legacyNick);
+      if (legacyPeek != null) await _store.write(_ctxKey('peek_enabled'), legacyPeek);
+      if (legacyPetMode != null) await _store.write(_ctxKey('pet_mode'), legacyPetMode);
+      if (legacyImg != null) await _store.write(_ctxKey('custom_image'), legacyImg);
+      if (legacyVid != null) await _store.write(_ctxKey('custom_video'), legacyVid);
+      if (legacySoul != null) await _store.write(_ctxKey('soul'), legacySoul);
+      if (legacyMems != null) await _store.write(_ctxKey('memories_json'), legacyMems);
+      if (legacyAutos != null) await _store.write(_ctxKey('autos_json'), legacyAutos);
+      if (legacyArts != null) await _store.write(_ctxKey('artifacts_json'), legacyArts);
+      if (legacyProv != null) await _store.write(_secKey('llm_provider'), legacyProv);
+      if (legacyModel != null) await _store.write(_secKey('llm_model'), legacyModel);
+      for (final p in LlmProviderSpec.all) {
+        if (p.id == LlmProviderId.offline) continue;
+        final k = await _store.read('xj_key_${p.id.name}');
+        if (k != null && k.isNotEmpty) {
+          await _store.write(_secKey('key_${p.id.name}'), k);
+        }
+      }
+    }
+    await _store.write('xj_v2_migrated', '1');
+  }
+
+  Future<void> _loadScope(PermissionManifest manifest) async {
+    final seq = ++_scopeLoadSeq;
+    final nextAcc = manifest.accountId;
+    final nextCtx = manifest.contextId;
+    final nextNs = manifest.memoryNamespace;
+    final ctxPrefix = 'xj_ctx_${nextAcc}__${_sanitizedCtx(nextCtx)}_';
+    final secPrefix = 'xj_sec_${nextAcc}_';
+
+    final savedAvatar = await _store.read('${ctxPrefix}avatar');
+    final savedNick = await _store.read('${ctxPrefix}nickname');
+    final savedPeek = await _store.read('${ctxPrefix}peek_enabled');
+    final savedPetMode = await _store.read('${ctxPrefix}pet_mode');
+    final savedGuidePos = await _store.read('${ctxPrefix}guide_pos');
+    final savedImg = await _store.read('${ctxPrefix}custom_image');
+    final savedVid = await _store.read('${ctxPrefix}custom_video');
+    final savedSoul = await _store.read('${ctxPrefix}soul');
+    final rawEntries = await _store.read('${ctxPrefix}memory_entries_json');
+    final rawMemories = await _store.read('${ctxPrefix}memories_json');
+    final savedProvider = await _store.read('${secPrefix}llm_provider');
+    final savedModel = await _store.read('${secPrefix}llm_model');
+    final loadedKeys = <LlmProviderId, String>{};
+    for (final p in LlmProviderSpec.all) {
+      if (p.id == LlmProviderId.offline) continue;
+      final k = await _store.read('${secPrefix}key_${p.id.name}');
+      if (k != null && k.isNotEmpty) {
+        loadedKeys[p.id] = k;
+      }
+    }
+    final rawAutos = await _store.read('${ctxPrefix}autos_json');
+    final rawArtifacts = await _store.read('${ctxPrefix}artifacts_json');
+
+    // 单调序列号 + dispose 守卫：丢弃乱序旧作用域的异步回写
+    if (_disposed || seq != _scopeLoadSeq) return;
+
+    _activeAccountId = nextAcc;
+    _activeContextId = nextCtx;
+    _activeNamespace = nextNs;
+
+    avatarPresetId = (savedAvatar != null && savedAvatar.isNotEmpty) ? savedAvatar : 'corgi';
+    nickname = (savedNick != null && savedNick.trim().isNotEmpty)
+        ? savedNick.trim()
+        : manifest.agentName;
+    peekEnabled = savedPeek != null ? savedPeek == '1' : true;
     if (savedPetMode != null) {
       petMode = XiaoJiaPetMode.values.firstWhere(
         (m) => m.name == savedPetMode,
@@ -245,46 +390,74 @@ class XiaoJiaStore extends ChangeNotifier {
     } else {
       petMode = peekEnabled ? XiaoJiaPetMode.roam : XiaoJiaPetMode.hidden;
     }
-    customImagePath = await _store.read('xj_custom_image');
-    customVideoPath = await _store.read('xj_custom_video');
-
-    final savedSoul = await _store.read('xj_soul');
-    if (savedSoul != null && savedSoul.trim().isNotEmpty) {
-      soulPrompt = savedSoul.trim();
+    if (savedGuidePos != null) {
+      guidePosition = XiaoJiaGuidePosition.values.firstWhere(
+        (g) => g.name == savedGuidePos,
+        orElse: () => XiaoJiaGuidePosition.follow,
+      );
+    } else {
+      guidePosition = XiaoJiaGuidePosition.follow;
     }
-    final rawMemories = await _store.read('xj_memories_json');
-    if (rawMemories != null && rawMemories.isNotEmpty) {
+    customImagePath = (savedImg != null && savedImg.isNotEmpty) ? savedImg : null;
+    customVideoPath = (savedVid != null && savedVid.isNotEmpty) ? savedVid : null;
+
+    soulPrompt = (savedSoul != null && savedSoul.trim().isNotEmpty)
+        ? savedSoul.trim()
+        : (manifest.tier == 'L0_GLOBAL'
+            ? _defaultGlobalSoul
+            : '我是「${manifest.agentName}」（${manifest.roleTitle}），严守数据域边界与人机审批护栏，结论先行。');
+
+    List<ScopedMemoryItem>? parsedEntries;
+    if (rawEntries != null && rawEntries.isNotEmpty) {
+      try {
+        final list = (jsonDecode(rawEntries) as List<dynamic>)
+            .whereType<Map<String, dynamic>>()
+            .map(ScopedMemoryItem.fromJson)
+            .toList();
+        if (list.isNotEmpty) parsedEntries = list;
+      } catch (_) {}
+    }
+    if (parsedEntries != null) {
+      memoryEntries = parsedEntries;
+      memories = parsedEntries.map((e) => e.text).toList();
+    } else if (rawMemories != null && rawMemories.isNotEmpty) {
       try {
         final decoded = (jsonDecode(rawMemories) as List<dynamic>)
             .whereType<String>()
             .toList();
-        if (decoded.isNotEmpty) memories = decoded;
-      } catch (_) {}
+        memories = decoded;
+        memoryEntries = _makeLocalEntries(decoded, nextNs, nextAcc);
+      } catch (_) {
+        memories = _defaultMemoriesFor(manifest);
+        memoryEntries = _makeLocalEntries(memories, nextNs, nextAcc);
+      }
+    } else {
+      final hubItems = AgentHubController.instance.scopedMemories;
+      if (hubItems.isNotEmpty && hubItems.first.namespace == nextNs) {
+        memoryEntries = List<ScopedMemoryItem>.from(hubItems);
+        memories = memoryEntries.map((e) => e.text).toList();
+      } else {
+        memories = _defaultMemoriesFor(manifest);
+        memoryEntries = _makeLocalEntries(memories, nextNs, nextAcc);
+      }
     }
 
-    final savedProvider = await _store.read('xj_llm_provider');
     if (savedProvider != null) {
       providerId = LlmProviderId.values.firstWhere(
         (e) => e.name == savedProvider,
         orElse: () => LlmProviderId.offline,
       );
-    }
-    final savedModel = await _store.read('xj_llm_model');
-    if (savedModel != null && savedModel.isNotEmpty) {
-      selectedModel = savedModel;
     } else {
-      selectedModel = LlmProviderSpec.byId(providerId).models.first;
+      providerId = LlmProviderId.offline;
     }
-    for (final p in LlmProviderSpec.all) {
-      if (p.id == LlmProviderId.offline) continue;
-      final k = await _store.read('xj_key_${p.id.name}');
-      if (k != null && k.isNotEmpty) {
-        _apiKeys[p.id] = k;
-      }
-    }
+    selectedModel = (savedModel != null && savedModel.isNotEmpty)
+        ? savedModel
+        : LlmProviderSpec.byId(providerId).models.first;
+    _apiKeys
+      ..clear()
+      ..addAll(loadedKeys);
     _refreshEngineStatus();
 
-    final rawAutos = await _store.read('xj_autos_json');
     if (rawAutos != null && rawAutos.isNotEmpty) {
       try {
         final map = jsonDecode(rawAutos) as Map<String, dynamic>;
@@ -298,16 +471,29 @@ class XiaoJiaStore extends ChangeNotifier {
       } catch (_) {}
     }
 
-    final rawArtifacts = await _store.read('xj_artifacts_json');
     if (rawArtifacts != null && rawArtifacts.isNotEmpty) {
       try {
         final list = (jsonDecode(rawArtifacts) as List<dynamic>)
             .whereType<Map<String, dynamic>>()
             .map(XiaoJiaArtifact.fromJson)
             .toList();
-        if (list.isNotEmpty) _artifacts = list;
-      } catch (_) {}
+        _artifacts = list.isNotEmpty ? list : _buildInitialArtifacts();
+      } catch (_) {
+        _artifacts = _buildInitialArtifacts();
+      }
+    } else {
+      _artifacts = _buildInitialArtifacts();
     }
+
+    notifyListeners();
+  }
+
+  Future<void> _persistMemoriesOnly() async {
+    await _store.write(_ctxKey('memories_json'), jsonEncode(memories));
+    await _store.write(
+      _ctxKey('memory_entries_json'),
+      jsonEncode(memoryEntries.map((e) => e.toJson()).toList()),
+    );
   }
 
   // Getters
@@ -457,10 +643,11 @@ class XiaoJiaStore extends ChangeNotifier {
     customVideoPath = null;
     mood = XiaoJiaMood.celebrate;
     notifyListeners();
-    await _store.write('xj_avatar', id);
-    await _store.write('xj_custom_image', '');
-    await _store.write('xj_custom_video', '');
+    await _store.write(_ctxKey('avatar'), id);
+    await _store.write(_ctxKey('custom_image'), '');
+    await _store.write(_ctxKey('custom_video'), '');
     Future.delayed(const Duration(milliseconds: 900), () {
+      if (_disposed) return;
       mood = XiaoJiaMood.idle;
       notifyListeners();
     });
@@ -474,15 +661,15 @@ class XiaoJiaStore extends ChangeNotifier {
     customVideoPath = videoPath;
     mood = XiaoJiaMood.celebrate;
     notifyListeners();
-    await _store.write('xj_custom_image', imagePath ?? '');
-    await _store.write('xj_custom_video', videoPath ?? '');
+    await _store.write(_ctxKey('custom_image'), imagePath ?? '');
+    await _store.write(_ctxKey('custom_video'), videoPath ?? '');
   }
 
   Future<void> setNickname(String next) async {
     if (next.trim().isEmpty) return;
     nickname = next.trim();
     notifyListeners();
-    await _store.write('xj_nickname', nickname);
+    await _store.write(_ctxKey('nickname'), nickname);
   }
 
   Future<void> setPeekEnabled(bool enabled) async {
@@ -491,22 +678,22 @@ class XiaoJiaStore extends ChangeNotifier {
         ? (petMode == XiaoJiaPetMode.hidden ? XiaoJiaPetMode.roam : petMode)
         : XiaoJiaPetMode.hidden;
     notifyListeners();
-    await _store.write('xj_peek_enabled', enabled ? '1' : '0');
-    await _store.write('xj_pet_mode', petMode.name);
+    await _store.write(_ctxKey('peek_enabled'), enabled ? '1' : '0');
+    await _store.write(_ctxKey('pet_mode'), petMode.name);
   }
 
   Future<void> setPetMode(XiaoJiaPetMode mode) async {
     petMode = mode;
     peekEnabled = mode != XiaoJiaPetMode.hidden;
     notifyListeners();
-    await _store.write('xj_pet_mode', mode.name);
-    await _store.write('xj_peek_enabled', peekEnabled ? '1' : '0');
+    await _store.write(_ctxKey('pet_mode'), mode.name);
+    await _store.write(_ctxKey('peek_enabled'), peekEnabled ? '1' : '0');
   }
 
   Future<void> setGuidePosition(XiaoJiaGuidePosition position) async {
     guidePosition = position;
     notifyListeners();
-    await _store.write('xj_guide_pos', position.name);
+    await _store.write(_ctxKey('guide_pos'), position.name);
   }
 
   void setWorkbenchOpen(bool open) {
@@ -560,6 +747,7 @@ class XiaoJiaStore extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    AgentHubController.instance.removeListener(_onHubChanged);
     super.dispose();
   }
 
@@ -567,22 +755,58 @@ class XiaoJiaStore extends ChangeNotifier {
     if (next.trim().isEmpty) return;
     soulPrompt = next.trim();
     notifyListeners();
-    await _store.write('xj_soul', soulPrompt);
+    await _store.write(_ctxKey('soul'), soulPrompt);
   }
 
   Future<void> addMemory(String bullet) async {
     final clean = bullet.trim();
     if (clean.isEmpty) return;
+    final entry = ScopedMemoryItem(
+      id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+      namespace: _activeNamespace,
+      text: clean,
+      source: 'manual',
+      createdBy: _activeAccountId,
+      createdByName: AgentHubController.instance.accountDisplayName,
+      createdAt: '',
+    );
     memories = [clean, ...memories];
+    memoryEntries = [entry, ...memoryEntries];
     notifyListeners();
-    await _store.write('xj_memories_json', jsonEncode(memories));
+    await _persistMemoriesOnly();
+
+    final seq = _scopeLoadSeq;
+    final expectedNs = _activeNamespace;
+    final synced = await AgentHubController.instance.addScopedMemory(clean);
+    if (!_disposed && seq == _scopeLoadSeq && expectedNs == _activeNamespace && synced != null) {
+      memoryEntries = List<ScopedMemoryItem>.from(synced);
+      memories = memoryEntries.map((e) => e.text).toList();
+      await _persistMemoriesOnly();
+      notifyListeners();
+    }
   }
 
   Future<void> removeMemoryAt(int index) async {
     if (index < 0 || index >= memories.length) return;
+    final removedEntry = index < memoryEntries.length ? memoryEntries[index] : null;
     memories = [...memories]..removeAt(index);
+    if (index < memoryEntries.length) {
+      memoryEntries = [...memoryEntries]..removeAt(index);
+    }
     notifyListeners();
-    await _store.write('xj_memories_json', jsonEncode(memories));
+    await _persistMemoriesOnly();
+
+    if (removedEntry != null && !removedEntry.id.startsWith('local_')) {
+      final seq = _scopeLoadSeq;
+      final expectedNs = _activeNamespace;
+      final synced = await AgentHubController.instance.deleteScopedMemory(removedEntry.id);
+      if (!_disposed && seq == _scopeLoadSeq && expectedNs == _activeNamespace && synced != null) {
+        memoryEntries = List<ScopedMemoryItem>.from(synced);
+        memories = memoryEntries.map((e) => e.text).toList();
+        await _persistMemoriesOnly();
+        notifyListeners();
+      }
+    }
   }
 
   void toggleFeedLike(String id) {
@@ -598,7 +822,7 @@ class XiaoJiaStore extends ChangeNotifier {
         .toList();
     notifyListeners();
     final map = {for (final a in _automations) a.id: a.enabled};
-    await _store.write('xj_autos_json', jsonEncode(map));
+    await _store.write(_ctxKey('autos_json'), jsonEncode(map));
   }
 
   Future<void> configureLlm({
@@ -610,10 +834,10 @@ class XiaoJiaStore extends ChangeNotifier {
     selectedModel = model;
     if (apiKey != null && provider != LlmProviderId.offline) {
       _apiKeys[provider] = apiKey.trim();
-      await _store.write('xj_key_${provider.name}', apiKey.trim());
+      await _store.write(_secKey('key_${provider.name}'), apiKey.trim());
     }
-    await _store.write('xj_llm_provider', provider.name);
-    await _store.write('xj_llm_model', model);
+    await _store.write(_secKey('llm_provider'), provider.name);
+    await _store.write(_secKey('llm_model'), model);
     _refreshEngineStatus();
     notifyListeners();
   }
@@ -1233,7 +1457,7 @@ class XiaoJiaStore extends ChangeNotifier {
     );
     _artifacts = [item, ..._artifacts];
     await _store.write(
-      'xj_artifacts_json',
+      _ctxKey('artifacts_json'),
       jsonEncode(_artifacts.map((a) => a.toJson()).toList()),
     );
     return item;

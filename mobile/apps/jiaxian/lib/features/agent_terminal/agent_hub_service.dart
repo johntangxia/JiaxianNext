@@ -234,6 +234,52 @@ class AgentHubController extends ChangeNotifier {
   int permissionsVersion = 1;
   bool demoSeatFollow = true;
   PermissionManifest _manifest = _initialDefaultManifest();
+  String activeContextId = '';
+  List<AgentContextSummary> availableContexts = const [];
+  List<ScopedMemoryItem> scopedMemories = const [];
+
+  static List<AgentContextSummary> _defaultContextsForManifest(
+    PermissionManifest m,
+  ) {
+    final primary = AgentContextSummary(
+      contextId: m.contextId,
+      tier: m.tier,
+      label: m.agentName,
+      channelId: m.isChannelTier && m.channelIds.isNotEmpty
+          ? m.channelIds.first
+          : null,
+      memoryNamespace: m.memoryNamespace,
+    );
+    if (m.isPersonalTier) return [primary];
+    return [
+      primary,
+      AgentContextSummary(
+        contextId: 'personal:${m.accountId}',
+        tier: 'L2_PERSONAL',
+        label: '${m.displayName}的个人分身',
+        channelId: null,
+        memoryNamespace: 'personal:${m.accountId}',
+      ),
+    ];
+  }
+
+  bool get hasMultipleContexts => availableContexts.length > 1;
+
+  AgentContextSummary? get nextSwitchableContext {
+    if (availableContexts.length <= 1) return null;
+    final idx = availableContexts.indexWhere(
+      (c) => c.contextId == (activeContextId.isNotEmpty ? activeContextId : _manifest.contextId),
+    );
+    return availableContexts[(idx + 1) % availableContexts.length];
+  }
+
+  String get contextSwitchShortLabel {
+    final next = nextSwitchableContext;
+    if (next == null) return '';
+    if (next.isPersonal) return '切至个人分身';
+    if (next.tier == 'L0_GLOBAL') return '切回全站总控';
+    return '切回${next.label}';
+  }
 
   static PermissionManifest _initialDefaultManifest() {
     if (_isHubWidgetTest) return PermissionManifest.adminDefault();
@@ -267,9 +313,14 @@ class AgentHubController extends ChangeNotifier {
     PermissionManifest next, {
     bool isConnected = true,
     bool? seatFollow,
+    List<AgentContextSummary>? contexts,
+    List<ScopedMemoryItem>? memories,
   }) {
     _manifest = next;
     accountId = next.accountId;
+    activeContextId = next.contextId;
+    availableContexts = contexts ?? _defaultContextsForManifest(next);
+    if (memories != null) scopedMemories = List.unmodifiable(memories);
     permissionsVersion = next.manifestVersion;
     connected = isConnected;
     if (seatFollow != null) demoSeatFollow = seatFollow;
@@ -280,7 +331,20 @@ class AgentHubController extends ChangeNotifier {
   }
 
   void debugResetForTest() {
-    debugSetManifestForTest(PermissionManifest.adminDefault(), isConnected: true, seatFollow: true);
+    scopedMemories = const [];
+    debugSetManifestForTest(
+      PermissionManifest.adminDefault(),
+      isConnected: true,
+      seatFollow: true,
+    );
+  }
+
+  /// 仅供单测验证换岗吊销（contextRevoked == true）优雅回落逻辑。
+  Future<bool> debugApplyPermissionsPayloadForTest(
+    Map<String, dynamic> decoded, {
+    Future<bool> Function(String targetContextId)? onSwitchContext,
+  }) {
+    return _applyPermissionsMePayload(decoded, onSwitchContext: onSwitchContext);
   }
 
   void debugHandleRoomUpdateForTest(DeviceHubState next) => _handleRoomUpdate(next);
@@ -367,6 +431,8 @@ class AgentHubController extends ChangeNotifier {
     _loaded = true;
     if (_isHubWidgetTest) {
       _manifest = PermissionManifest.adminDefault();
+      activeContextId = _manifest.contextId;
+      availableContexts = _defaultContextsForManifest(_manifest);
       notifyListeners();
       return;
     }
@@ -386,6 +452,20 @@ class AgentHubController extends ChangeNotifier {
       _manifest = cachedManifest;
       permissionsVersion = cachedManifest.manifestVersion;
     }
+    activeContextId =
+        prefs.getString(kPrefActiveContextId) ?? _manifest.contextId;
+    final rawCtxs = prefs.getString(kPrefAvailableContextsJson);
+    if (rawCtxs != null && rawCtxs.isNotEmpty) {
+      try {
+        availableContexts = (jsonDecode(rawCtxs) as List<dynamic>)
+            .whereType<Map<String, dynamic>>()
+            .map(AgentContextSummary.fromJson)
+            .toList();
+      } catch (_) {}
+    }
+    if (availableContexts.isEmpty) {
+      availableContexts = _defaultContextsForManifest(_manifest);
+    }
     await _persistPrefs();
 
     _voice.onPlayerComplete.listen((_) {
@@ -404,6 +484,14 @@ class AgentHubController extends ChangeNotifier {
     await prefs.setString(kPrefAuthToken, authToken);
     await prefs.setString(kPrefManifestJson, _manifest.toJsonString());
     await prefs.setBool(kPrefDemoSeatFollow, demoSeatFollow);
+    await prefs.setString(
+      kPrefActiveContextId,
+      activeContextId.isNotEmpty ? activeContextId : _manifest.contextId,
+    );
+    await prefs.setString(
+      kPrefAvailableContextsJson,
+      jsonEncode(availableContexts.map((c) => c.toJson()).toList()),
+    );
   }
 
   Future<void> setDemoSeatFollow(bool enabled) async {
@@ -419,6 +507,25 @@ class AgentHubController extends ChangeNotifier {
       if (ok) return true;
     }
     return switchDemoAccount(accountId);
+  }
+
+  void _parseContextsFromBundle(Map<String, dynamic> decoded) {
+    final raw = decoded['availableContexts'];
+    if (raw is List) {
+      final parsed = raw
+          .whereType<Map<String, dynamic>>()
+          .map(AgentContextSummary.fromJson)
+          .toList();
+      if (parsed.isNotEmpty) {
+        availableContexts = parsed;
+      }
+    }
+    if (availableContexts.isEmpty) {
+      availableContexts = _defaultContextsForManifest(_manifest);
+    }
+    final ctx = decoded['activeContextId'] as String?;
+    activeContextId =
+        (ctx != null && ctx.isNotEmpty) ? ctx : _manifest.contextId;
   }
 
   Future<bool> switchDemoAccount(String targetAccountId) async {
@@ -439,6 +546,7 @@ class AgentHubController extends ChangeNotifier {
           authToken = tok;
           _manifest = PermissionManifest.fromJson(mJson);
           accountId = _manifest.accountId;
+          _parseContextsFromBundle(decoded);
           permissionsVersion =
               (decoded['permissionsVersion'] as num?)?.toInt() ??
                   _manifest.manifestVersion;
@@ -447,11 +555,91 @@ class AgentHubController extends ChangeNotifier {
           }
           await _persistPrefs();
           notifyListeners();
+          unawaited(fetchScopedMemories());
           return true;
         }
       }
     } catch (_) {}
     return false;
+  }
+
+  Future<bool> switchContext(String targetContextId) async {
+    if (targetContextId.isEmpty) return false;
+    if (_isHubWidgetTest) {
+      activeContextId = targetContextId;
+      notifyListeners();
+      return true;
+    }
+    if (authToken.isEmpty) return false;
+    try {
+      final res = await http
+          .post(
+            Uri.parse('http://$macHost:5192/auth/session'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $authToken',
+            },
+            body: jsonEncode({'contextId': targetContextId}),
+          )
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+        final tok = decoded['token'] as String? ?? '';
+        final mJson = decoded['manifest'] as Map<String, dynamic>?;
+        if (tok.isNotEmpty && mJson != null) {
+          authToken = tok;
+          _manifest = PermissionManifest.fromJson(mJson);
+          accountId = _manifest.accountId;
+          _parseContextsFromBundle(decoded);
+          permissionsVersion =
+              (decoded['permissionsVersion'] as num?)?.toInt() ??
+                  _manifest.manifestVersion;
+          if (_manifest.isChannelTier && _manifest.channelIds.isNotEmpty) {
+            agentId = _manifest.channelIds.first;
+          }
+          await _persistPrefs();
+          notifyListeners();
+          unawaited(fetchScopedMemories());
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<bool> _applyPermissionsMePayload(
+    Map<String, dynamic> decoded, {
+    Future<bool> Function(String targetContextId)? onSwitchContext,
+  }) async {
+    final mJson = decoded['manifest'] as Map<String, dynamic>?;
+    if (mJson == null) return false;
+    final nextManifest = PermissionManifest.fromJson(mJson);
+    final revoked = decoded['contextRevoked'] == true;
+    final fallbackCtx =
+        (decoded['activeContextId'] as String?) ?? nextManifest.contextId;
+
+    if (revoked && fallbackCtx.isNotEmpty) {
+      final switcher = onSwitchContext ?? switchContext;
+      final exchanged = await switcher(fallbackCtx);
+      if (exchanged) return true;
+    }
+
+    _manifest = nextManifest;
+    accountId = _manifest.accountId;
+    _parseContextsFromBundle(decoded);
+    permissionsVersion = (decoded['permissionsVersion'] as num?)?.toInt() ??
+        _manifest.manifestVersion;
+    if (_manifest.isChannelTier &&
+        _manifest.channelIds.isNotEmpty &&
+        !effectiveDemoSeatFollow) {
+      agentId = _manifest.channelIds.first;
+    }
+    await _persistPrefs();
+    notifyListeners();
+    if (!_isHubWidgetTest) {
+      unawaited(fetchScopedMemories());
+    }
+    return true;
   }
 
   Future<bool> refreshPermissions() async {
@@ -466,28 +654,102 @@ class AgentHubController extends ChangeNotifier {
           .timeout(const Duration(seconds: 4));
       if (res.statusCode == 200) {
         final decoded = jsonDecode(res.body) as Map<String, dynamic>;
-        final mJson = decoded['manifest'] as Map<String, dynamic>?;
-        if (mJson != null) {
-          _manifest = PermissionManifest.fromJson(mJson);
-          accountId = _manifest.accountId;
-          permissionsVersion =
-              (decoded['permissionsVersion'] as num?)?.toInt() ??
-                  _manifest.manifestVersion;
-          if (_manifest.isChannelTier &&
-              _manifest.channelIds.isNotEmpty &&
-              !effectiveDemoSeatFollow) {
-            agentId = _manifest.channelIds.first;
-          }
-          await _persistPrefs();
-          notifyListeners();
-          return true;
-        }
+        return await _applyPermissionsMePayload(decoded);
       } else if (res.statusCode == 401) {
         authToken = '';
         await _persistPrefs();
       }
     } catch (_) {}
     return false;
+  }
+
+  Future<List<ScopedMemoryItem>?> fetchScopedMemories() async {
+    if (_isHubWidgetTest || authToken.isEmpty) return null;
+    try {
+      final ns = _manifest.memoryNamespace;
+      final uri = Uri.http(
+        '$macHost:5192',
+        '/api/memories',
+        ns.isNotEmpty ? {'namespace': ns} : null,
+      );
+      final res = await http
+          .get(uri, headers: {'Authorization': 'Bearer $authToken'})
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+        if (decoded['namespace'] == _manifest.memoryNamespace) {
+          final items = (decoded['items'] as List<dynamic>? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(ScopedMemoryItem.fromJson)
+              .toList();
+          scopedMemories = List.unmodifiable(items);
+          notifyListeners();
+          return items;
+        }
+      } else if (res.statusCode == 403) {
+        unawaited(refreshPermissions());
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<List<ScopedMemoryItem>?> addScopedMemory(String text) async {
+    final clean = text.trim();
+    if (clean.isEmpty || _isHubWidgetTest || authToken.isEmpty) return null;
+    try {
+      final ns = _manifest.memoryNamespace;
+      final res = await http
+          .post(
+            Uri.parse('http://$macHost:5192/api/memories'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $authToken',
+            },
+            body: jsonEncode({'text': clean, 'namespace': ns}),
+          )
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 201 || res.statusCode == 200) {
+        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+        final items = (decoded['items'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(ScopedMemoryItem.fromJson)
+            .toList();
+        scopedMemories = List.unmodifiable(items);
+        notifyListeners();
+        return items;
+      } else if (res.statusCode == 403) {
+        unawaited(refreshPermissions());
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<List<ScopedMemoryItem>?> deleteScopedMemory(String memoryId) async {
+    if (memoryId.isEmpty || _isHubWidgetTest || authToken.isEmpty) return null;
+    try {
+      final ns = _manifest.memoryNamespace;
+      final uri = Uri.http(
+        '$macHost:5192',
+        '/api/memories/${Uri.encodeComponent(memoryId)}',
+        ns.isNotEmpty ? {'namespace': ns} : null,
+      );
+      final res = await http
+          .delete(uri, headers: {'Authorization': 'Bearer $authToken'})
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+        final items = (decoded['items'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(ScopedMemoryItem.fromJson)
+            .toList();
+        scopedMemories = List.unmodifiable(items);
+        notifyListeners();
+        return items;
+      } else if (res.statusCode == 403) {
+        unawaited(refreshPermissions());
+      }
+    } catch (_) {}
+    return null;
   }
 
   Future<DemoDirectoryPage?> fetchDemoDirectory({

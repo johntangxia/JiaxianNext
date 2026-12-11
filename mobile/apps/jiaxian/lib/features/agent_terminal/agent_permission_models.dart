@@ -82,6 +82,90 @@ class DemoDirectoryPage {
 }
 
 @immutable
+class AgentContextSummary {
+  const AgentContextSummary({
+    required this.contextId,
+    required this.tier,
+    required this.label,
+    required this.channelId,
+    required this.memoryNamespace,
+  });
+
+  final String contextId;
+  final String tier;
+  final String label;
+  final String? channelId;
+  final String memoryNamespace;
+
+  bool get isPersonal => tier == 'L2_PERSONAL';
+
+  factory AgentContextSummary.fromJson(Map<String, dynamic> j) =>
+      AgentContextSummary(
+        contextId: j['contextId'] as String? ?? '',
+        tier: j['tier'] as String? ?? 'L2_PERSONAL',
+        label: j['label'] as String? ?? '',
+        channelId: j['channelId'] as String?,
+        memoryNamespace: j['memoryNamespace'] as String? ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'contextId': contextId,
+        'tier': tier,
+        'label': label,
+        'channelId': channelId,
+        'memoryNamespace': memoryNamespace,
+      };
+}
+
+@immutable
+class ScopedMemoryItem {
+  const ScopedMemoryItem({
+    required this.id,
+    required this.namespace,
+    required this.text,
+    required this.source,
+    required this.createdBy,
+    required this.createdByName,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String namespace;
+  final String text;
+  final String source;
+  final String createdBy;
+  final String createdByName;
+  final String createdAt;
+
+  String get sourceTagLabel => switch (source) {
+        'pdca_playbook' => 'PDCA 战果',
+        'handover' => '换岗交接',
+        'manual' => '手动',
+        _ => '默认',
+      };
+
+  factory ScopedMemoryItem.fromJson(Map<String, dynamic> j) => ScopedMemoryItem(
+        id: j['id'] as String? ?? '',
+        namespace: j['namespace'] as String? ?? '',
+        text: j['text'] as String? ?? '',
+        source: j['source'] as String? ?? 'manual',
+        createdBy: j['createdBy'] as String? ?? '',
+        createdByName: j['createdByName'] as String? ?? '',
+        createdAt: j['createdAt'] as String? ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'namespace': namespace,
+        'text': text,
+        'source': source,
+        'createdBy': createdBy,
+        'createdByName': createdByName,
+        'createdAt': createdAt,
+      };
+}
+
+@immutable
 class PermissionManifest {
   const PermissionManifest({
     required this.accountId,
@@ -144,12 +228,22 @@ class PermissionManifest {
   }
 
   bool get isChannelTier => tier == 'L1_CHANNEL';
+  bool get isPersonalTier => tier == 'L2_PERSONAL';
   bool get canViewAnyOps =>
       hasCapability('analytics.global.read') ||
       hasCapability('analytics.channel.read');
   bool get canViewSandbox => hasCapability('sandbox.view');
   bool get canCollabInbox =>
       hasCapability('sandbox.view') || hasCapability('pdca.channel.execute');
+
+  String get memoryScopeLabel {
+    if (memoryNamespace == 'global') return '🌐 全站组织记忆';
+    if (memoryNamespace.startsWith('channel:')) {
+      final ch = agentName.replaceAll(RegExp(r'\s*Agent$'), '');
+      return '🏢 ${ch.isNotEmpty ? ch : memoryNamespace.substring(8)}频道组织资产';
+    }
+    return '🔒 个人私有记忆';
+  }
 
   factory PermissionManifest.fromJson(Map<String, dynamic> j) {
     final ds = j['dataScope'] as Map<String, dynamic>? ?? const {};

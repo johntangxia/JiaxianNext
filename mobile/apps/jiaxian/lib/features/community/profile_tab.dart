@@ -668,6 +668,68 @@ class _ProfileTabState extends State<ProfileTab> {
                                       ),
                                   ],
                                 ),
+                                // Phase 2: 公私视角一键切换芯片置于 canViewSandbox 之外，确保切到个人分身后仍可一键切回岗位 Agent
+                                if (hub.hasMultipleContexts &&
+                                    hub.nextSwitchableContext != null) ...[
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '当前视角：${hub.manifest.agentName}（${hub.manifest.memoryScopeLabel}）',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: accentClr,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      GestureDetector(
+                                        key: const Key('profile.context_switcher'),
+                                        onTap: () async {
+                                          final target = hub.nextSwitchableContext;
+                                          if (target == null) return;
+                                          final ok = await hub.switchContext(target.contextId);
+                                          if (!context.mounted) return;
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                ok
+                                                    ? '已切换至 ${hub.manifest.agentName}（${hub.manifest.memoryScopeLabel}）'
+                                                    : '策略中枢离线，请确认局域网连接',
+                                              ),
+                                              behavior: SnackBarBehavior.floating,
+                                            ),
+                                          );
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white.withValues(alpha: 0.94),
+                                            borderRadius: BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: accentClr.withValues(alpha: 0.35),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '⇄ ${hub.contextSwitchShortLabel}',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              color: accentClr,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                                 if (hub.manifest.canViewSandbox) ...[
                                   const SizedBox(height: 12),
                                   // 触点 1：账号原生绑定的「我的 1+1 频道搭档」联席栏（受 PermissionManifest 门控）

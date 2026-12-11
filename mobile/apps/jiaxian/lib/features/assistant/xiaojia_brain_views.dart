@@ -348,9 +348,42 @@ class _XiaoJiaBrainViewState extends State<XiaoJiaBrainView> {
   );
   bool _obscureKey = true;
   XiaoJiaAction _previewAction = XiaoJiaAction.idle;
+  late String _syncedAccountId = widget.store.activeAccountId;
+  late LlmProviderId _syncedProvider = widget.store.providerId;
+  late String _syncedKey = widget.store.apiKeyFor(widget.store.providerId);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_syncLlmFormFromStore);
+    AgentHubController.instance.addListener(_syncLlmFormFromStore);
+  }
+
+  void _syncLlmFormFromStore() {
+    if (!mounted) return;
+    final acc = widget.store.activeAccountId;
+    final prov = widget.store.providerId;
+    final key = widget.store.apiKeyFor(prov);
+    final accountChanged = acc != _syncedAccountId;
+    if (accountChanged || prov != _syncedProvider || key != _syncedKey) {
+      _syncedAccountId = acc;
+      _syncedProvider = prov;
+      _syncedKey = key;
+      setState(() {
+        _editingProvider = prov;
+        _editingModel = widget.store.selectedModel;
+        _apiKeyCtrl.text = key;
+        if (accountChanged) {
+          _obscureKey = true;
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
+    widget.store.removeListener(_syncLlmFormFromStore);
+    AgentHubController.instance.removeListener(_syncLlmFormFromStore);
     _apiKeyCtrl.dispose();
     super.dispose();
   }
@@ -442,87 +475,142 @@ class _XiaoJiaBrainViewState extends State<XiaoJiaBrainView> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => ListenableBuilder(
-        listenable: widget.store,
-        builder: (ctx, _) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            12,
-            0,
-            12,
-            MediaQuery.viewInsetsOf(ctx).bottom + 14,
-          ),
-          child: LiquidGlassSurface(
-            radius: 26,
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '小稼的长期记忆 (${widget.store.memories.length})',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                for (var i = 0; i < widget.store.memories.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '• ${widget.store.memories[i]}',
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(
-                            CupertinoIcons.trash,
-                            size: 15,
-                            color: JiaxianColors.inkMuted,
-                          ),
-                          onPressed: () => widget.store.removeMemoryAt(i),
-                        ),
-                      ],
-                    ),
-                  ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: ctrl,
-                        decoration: InputDecoration(
-                          hintText: '补充一条偏好，或粘贴其他 AI 的记忆…',
-                          isDense: true,
-                          filled: true,
-                          fillColor: JiaxianColors.surface,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: JiaxianColors.primary,
-                        shape: const StadiumBorder(),
-                      ),
-                      onPressed: () async {
-                        if (ctrl.text.trim().isEmpty) return;
-                        await widget.store.addMemory(ctrl.text);
-                        ctrl.clear();
-                      },
-                      child: const Text('记住'),
-                    ),
-                  ],
-                ),
-              ],
+        listenable: Listenable.merge([
+          widget.store,
+          AgentHubController.instance,
+        ]),
+        builder: (ctx, _) {
+          final hub = AgentHubController.instance;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              12,
+              0,
+              12,
+              MediaQuery.viewInsetsOf(ctx).bottom + 14,
             ),
-          ),
-        ),
+            child: LiquidGlassSurface(
+              radius: 26,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${hub.manifest.agentName}的长期记忆 (${widget.store.memories.length})',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        key: const Key('xiaojia.memory_scope_badge'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: hub.manifest.isPersonalTier
+                              ? const Color(0xFFDCFCE7)
+                              : JiaxianColors.primarySoft,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          hub.manifest.memoryScopeLabel,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: hub.manifest.isPersonalTier
+                                ? const Color(0xFF15803D)
+                                : JiaxianColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  for (var i = 0; i < widget.store.memories.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        children: [
+                          if (i < widget.store.memoryEntries.length)
+                            Container(
+                              margin: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: JiaxianColors.primarySoft,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                widget.store.memoryEntries[i].sourceTagLabel,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: JiaxianColors.primary,
+                                ),
+                              ),
+                            ),
+                          Expanded(
+                            child: Text(
+                              widget.store.memories[i],
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(
+                              CupertinoIcons.trash,
+                              size: 15,
+                              color: JiaxianColors.inkMuted,
+                            ),
+                            onPressed: () => widget.store.removeMemoryAt(i),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: ctrl,
+                          decoration: InputDecoration(
+                            hintText: '补充一条当前空间隔离记忆…',
+                            isDense: true,
+                            filled: true,
+                            fillColor: JiaxianColors.surface,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: JiaxianColors.primary,
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: () async {
+                          if (ctrl.text.trim().isEmpty) return;
+                          await widget.store.addMemory(ctrl.text);
+                          ctrl.clear();
+                        },
+                        child: const Text('记住'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -976,10 +1064,10 @@ class _XiaoJiaBrainViewState extends State<XiaoJiaBrainView> {
                       colors: [Color(0xFFC02A3E), Color(0xFF8C1C2B)],
                     ),
                   ),
-                  child: const Column(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      const Text(
                         'SOUL',
                         style: TextStyle(
                           color: Colors.white,
@@ -987,10 +1075,12 @@ class _XiaoJiaBrainViewState extends State<XiaoJiaBrainView> {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      SizedBox(height: 4),
+                      const SizedBox(height: 4),
                       Text(
-                        '小稼人格与协作原则\n点按自定义编辑',
-                        style: TextStyle(
+                        '${hub.manifest.agentName}人格与协作原则\n点按自定义编辑',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 11.5,
                           height: 1.4,
@@ -1030,11 +1120,13 @@ class _XiaoJiaBrainViewState extends State<XiaoJiaBrainView> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '已记住 ${widget.store.memories.length} 条偏好\n透明可增删',
+                        '${hub.manifest.memoryScopeLabel}\n已记住 ${widget.store.memories.length} 条 · 点按增删',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white70,
-                          fontSize: 11.5,
-                          height: 1.4,
+                          fontSize: 11,
+                          height: 1.35,
                         ),
                       ),
                     ],

@@ -13,6 +13,8 @@ const String kPrefAuthToken = 'agent_terminal_auth_token';
 const String kPrefAccountId = 'agent_terminal_account_id';
 const String kPrefManifestJson = 'agent_terminal_manifest_json';
 const String kPrefDemoSeatFollow = 'agent_terminal_demo_seat_follow';
+const String kPrefActiveContextId = 'agent_terminal_active_context_id';
+const String kPrefAvailableContextsJson = 'agent_terminal_available_contexts_json';
 
 /// 后台静默处理系统通知栏按钮点击（不强制拉起 App，直接回传 Mac 协同中枢）。
 @pragma('vm:entry-point')
