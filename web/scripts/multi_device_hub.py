@@ -28,12 +28,19 @@ if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
 
 from hub_policy import (  # noqa: E402
+    CHANNEL_BY_ID,
     PolicyStore,
     atomic_write_json,
     authorize_action,
     authorize_admin_human,
     compute_contexts,
     compute_manifest,
+    is_context_valid_for_account,
+)
+from hub_memory import (  # noqa: E402
+    MemoryStore,
+    authorize_memory_namespace,
+    scope_label_for_namespace,
 )
 
 HOST = os.environ.get("HUB_HOST", "0.0.0.0")
@@ -319,6 +326,7 @@ class MultiDeviceHub:
     def __init__(self, data_dir: str | None = None, start_patrol: bool = True) -> None:
         self.lock = threading.Lock()
         self.policy = PolicyStore(data_dir=data_dir)
+        self.memory = MemoryStore(data_dir=self.policy.data_dir)
         self.pdca_path = os.path.join(self.policy.data_dir, "pdca_state.json")
         self.lan_ip = detect_lan_ip() if start_patrol else "127.0.0.1"
         self.clients: list[tuple[str, queue.Queue]] = []
@@ -1453,6 +1461,13 @@ class MultiDeviceHub:
                             "summary": loop["planSummary"],
                             "createdAt": now_ms,
                         })
+                        # Phase 2: 沉淀战果至组织隔离记忆（严守 hub.lock -> memory._lock 锁顺序）
+                        self.memory.record_pdca_playbook(
+                            primary_agent=str(loop["primaryAgent"]),
+                            title=str(loop["title"]),
+                            gain=f"{loop['baselineValue']:g} → {loop['currentValue']:g}",
+                            plan_summary=str(loop["planSummary"]),
+                        )
                     else:
                         loop["cycle"] += 1
                         loop["stage"] = "plan"
@@ -2027,7 +2042,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
 
     def _cors_headers(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Context-Id, X-Actor-Type")
 
     def _send_json(self, status: int, data: dict) -> None:
@@ -2059,16 +2074,31 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 return tok.strip()
         return None
 
-    def _authenticate(self, parsed: urllib.parse.ParseResult | None = None) -> tuple[dict | None, dict | None]:
+    def _authenticate(self, parsed: urllib.parse.ParseResult | None = None) -> tuple[dict | None, dict | None, bool]:
         hub = self._hub()
         token = self._extract_token(parsed)
         claims = hub.policy.verify_token(token)
         if not claims:
-            return None, None
+            return None, None, False
         bundle = hub.policy.get_session_bundle(claims["accountId"], claims.get("activeContextId"))
         if not bundle:
-            return None, None
-        return claims, bundle["manifest"]
+            return None, None, False
+        context_revoked = not is_context_valid_for_account(bundle["account"], claims.get("activeContextId"))
+        return claims, bundle["manifest"], context_revoked
+
+    def _reject_if_revoked(self, manifest: dict | None, context_revoked: bool) -> bool:
+        if not context_revoked:
+            return False
+        fallback_ctx = manifest.get("contextId") if isinstance(manifest, dict) else ""
+        self._send_json(
+            403,
+            {
+                "error": "context_revoked",
+                "reason": "active_context_revoked",
+                "fallbackContextId": fallback_ctx,
+            },
+        )
+        return True
 
     def do_OPTIONS(self) -> None:
         self.send_response(204)
@@ -2119,7 +2149,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/permissions/me":
-            claims, _ = self._authenticate(parsed)
+            claims, _, context_revoked = self._authenticate(parsed)
             if not claims:
                 self._send_json(401, {"error": "unauthorized"})
                 return
@@ -2128,11 +2158,12 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(401, {"error": "account_not_found"})
                 return
             bundle["actorType"] = claims.get("actorType", "human")
+            bundle["contextRevoked"] = context_revoked
             self._send_json(200, bundle)
             return
 
         if parsed.path == "/api/permissions/catalog":
-            claims, _ = self._authenticate(parsed)
+            claims, _, _ = self._authenticate(parsed)
             if not claims:
                 self._send_json(401, {"error": "unauthorized"})
                 return
@@ -2140,7 +2171,12 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/permissions/accounts":
-            claims, manifest = self._authenticate(parsed)
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
             ok, status, reason = authorize_admin_human(claims, manifest)
             if not ok:
                 self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
@@ -2156,6 +2192,28 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(
                 200,
                 hub.policy.list_accounts(role=role, channel=channel, q=q_str, page=page, page_size=page_size),
+            )
+            return
+
+        if parsed.path == "/api/memories":
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
+            req_ns = (qs.get("namespace") or [""])[0]
+            ok, status, reason, resolved_ns = authorize_memory_namespace(claims, manifest, req_ns)
+            if not ok:
+                self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
+                return
+            self._send_json(
+                200,
+                {
+                    "namespace": resolved_ns,
+                    "scopeLabel": scope_label_for_namespace(resolved_ns),
+                    "items": hub.memory.list_memories(resolved_ns),
+                },
             )
             return
 
@@ -2214,9 +2272,11 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
 
         if parsed.path == "/auth/agent-token":
             # 只降不升（Downgrade-Only）：仅接受有效 human 令牌，仅签发 agent 令牌
-            claims, _ = self._authenticate(parsed)
+            claims, manifest, context_revoked = self._authenticate(parsed)
             if not claims:
                 self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
                 return
             if claims.get("actorType") != "human":
                 self._send_json(403, {"error": "already_agent_cannot_reissue"})
@@ -2243,7 +2303,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/auth/session":
-            claims, _ = self._authenticate(parsed)
+            claims, _, _ = self._authenticate(parsed)
             if not claims:
                 self._send_json(401, {"error": "unauthorized"})
                 return
@@ -2265,11 +2325,91 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             )
             bundle["token"] = token
             bundle["actorType"] = claims.get("actorType", "human")
+            bundle["contextRevoked"] = False
             self._send_json(200, bundle)
             return
 
+        if parsed.path == "/api/memories":
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
+            req_ns = payload.get("namespace")
+            ok, status, reason, resolved_ns = authorize_memory_namespace(
+                claims,
+                manifest,
+                req_ns if isinstance(req_ns, str) else None,
+            )
+            if not ok:
+                self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
+                return
+            text = str(payload.get("text") or "").strip()
+            if not text:
+                self._send_json(400, {"error": "empty_memory_text"})
+                return
+            entry, items = hub.memory.add_memory(
+                resolved_ns,
+                text,
+                created_by=claims["accountId"],
+                created_by_name=str(manifest.get("displayName") or claims["accountId"]),
+                source="manual",
+            )
+            self._send_json(
+                201,
+                {
+                    "namespace": resolved_ns,
+                    "scopeLabel": scope_label_for_namespace(resolved_ns),
+                    "entry": entry,
+                    "items": items,
+                },
+            )
+            return
+
+        if parsed.path == "/api/permissions/handover":
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
+            ok, status, reason = authorize_admin_human(claims, manifest)
+            if not ok:
+                self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
+                return
+            channel_id = str(payload.get("channelId") or "").strip()
+            from_id = str(payload.get("fromAccountId") or "").strip()
+            to_id = str(payload.get("toAccountId") or "").strip()
+            note = str(payload.get("note") or "").strip()
+            code, res = hub.policy.handover_channel_lead(
+                channel_id=channel_id,
+                from_account_id=from_id,
+                to_account_id=to_id,
+                updated_by=claims["accountId"],
+            )
+            if code != 200:
+                self._send_json(code, res)
+                return
+            mem_count = hub.memory.record_handover(
+                channel_id=channel_id,
+                from_name=str(res["fromAccount"].get("displayName") or from_id),
+                to_name=str(res["toAccount"].get("displayName") or to_id),
+                operator_name=str(manifest.get("displayName") or claims["accountId"]),
+                note=note,
+            )
+            res["channelMemoryCount"] = mem_count
+            hub.broadcast_permissions_update()
+            self._send_json(200, res)
+            return
+
         if parsed.path == "/action":
-            claims, manifest = self._authenticate(parsed)
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
             with hub.lock:
                 room_snap = hub.snapshot()
             ok, status, reason = authorize_action(claims, manifest, payload, room_snap)
@@ -2290,7 +2430,12 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         prefix = "/api/permissions/accounts/"
         if parsed.path.startswith(prefix):
-            claims, manifest = self._authenticate(parsed)
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
             ok, status, reason = authorize_admin_human(claims, manifest)
             if not ok:
                 self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
@@ -2312,6 +2457,47 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 return
             hub.broadcast_permissions_update()
             self._send_json(200, updated)
+            return
+
+        self._send_json(404, {"error": "not_found"})
+
+    def do_DELETE(self) -> None:
+        hub = self._hub()
+        parsed = urllib.parse.urlparse(self.path)
+        qs = urllib.parse.parse_qs(parsed.query)
+        prefix = "/api/memories/"
+        if parsed.path.startswith(prefix):
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
+            req_ns = (qs.get("namespace") or [""])[0]
+            ok, status, reason, resolved_ns = authorize_memory_namespace(claims, manifest, req_ns)
+            if not ok:
+                self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
+                return
+            mem_id = urllib.parse.unquote(parsed.path[len(prefix):]).strip("/")
+            if not mem_id:
+                self._send_json(400, {"error": "missing_memory_id"})
+                return
+            del_status, items = hub.memory.delete_memory(resolved_ns, mem_id)
+            if del_status == "cross_namespace":
+                self._send_json(403, {"error": "forbidden", "reason": "memory_belongs_to_other_namespace"})
+                return
+            if del_status == "not_found":
+                self._send_json(404, {"error": "memory_not_found"})
+                return
+            self._send_json(
+                200,
+                {
+                    "namespace": resolved_ns,
+                    "scopeLabel": scope_label_for_namespace(resolved_ns),
+                    "deletedId": mem_id,
+                    "items": items,
+                },
+            )
             return
 
         self._send_json(404, {"error": "not_found"})

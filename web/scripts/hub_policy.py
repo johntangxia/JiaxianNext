@@ -23,7 +23,7 @@ import secrets
 import tempfile
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 # ---------------------------------------------------------------------------
@@ -458,6 +458,13 @@ def compute_contexts(account: dict[str, Any]) -> list[dict[str, Any]]:
 def default_context_id(account: dict[str, Any]) -> str:
     ctxs = compute_contexts(account)
     return ctxs[0]["contextId"]
+
+
+def is_context_valid_for_account(account: dict[str, Any], context_id: str | None) -> bool:
+    if not context_id:
+        return False
+    valid_ids = {c["contextId"] for c in compute_contexts(account)}
+    return context_id in valid_ids
 
 
 def compute_manifest(
@@ -1028,7 +1035,7 @@ class PolicyStore:
                         cleaned_auto[k] = "L4_FORBIDDEN" if k == "admin.permissions.manage" else v
                 acc["autonomyOverrides"] = cleaned_auto
 
-            acc["updatedAt"] = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+            acc["updatedAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             acc["updatedBy"] = updated_by
             self.permissions_version += 1
             self._save_locked()
@@ -1038,6 +1045,87 @@ class PolicyStore:
             return {
                 "account": acc_copy,
                 "manifest": manifest,
+                "permissionsVersion": self.permissions_version,
+            }
+
+    def handover_channel_lead(
+        self,
+        *,
+        channel_id: str,
+        from_account_id: str,
+        to_account_id: str,
+        updated_by: str = "acc_admin_01",
+    ) -> tuple[int, dict[str, Any]]:
+        """
+        原子执行频道负责人换岗交接（A → B）：
+        - 校验 channel_id 合法 (400)、from != to (400)、双账号存在 (404)、from 当前确为该频道负责人 (409)。
+        - 原子摘除 from 的 channel_lead:<id>、授予 to 的 channel_lead:<id>、刷新 primaryChannel 与 title。
+        - 递增 permissionsVersion 并原子落盘。
+        """
+        cid = (channel_id or "").strip()
+        if cid not in CHANNEL_BY_ID:
+            return 400, {"error": "invalid_channel"}
+        if not from_account_id or not to_account_id or from_account_id == to_account_id:
+            return 400, {"error": "same_or_missing_account"}
+
+        role_key = f"channel_lead:{cid}"
+        cname = CHANNEL_BY_ID[cid]["name"]
+
+        with self._lock:
+            from_acc = self.accounts.get(from_account_id)
+            to_acc = self.accounts.get(to_account_id)
+            if not from_acc or not to_acc:
+                return 404, {"error": "account_not_found"}
+
+            from_roles = list(from_acc.get("roles") or ["member"])
+            if role_key not in from_roles:
+                return 409, {"error": "from_account_not_channel_lead"}
+
+            now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+            # 1. 从原负责人摘除 channel_lead:<cid>
+            new_from_roles = [r for r in from_roles if r != role_key]
+            if "member" not in new_from_roles:
+                new_from_roles.append("member")
+            from_acc["roles"] = new_from_roles
+            _, rem_leads, rem_experts = _parse_roles(new_from_roles)
+            if "community_admin" not in new_from_roles:
+                if rem_leads:
+                    first_lead = rem_leads[0]
+                    from_acc["primaryChannel"] = first_lead
+                    from_acc["title"] = f"{CHANNEL_BY_ID[first_lead]['name']}频道负责人"
+                elif rem_experts:
+                    first_exp = rem_experts[0]
+                    from_acc["primaryChannel"] = first_exp
+                    from_acc["title"] = f"{CHANNEL_BY_ID[first_exp]['name']}认证专家"
+                else:
+                    from_acc["title"] = f"{cname}原频道负责人（社区成员）"
+            from_acc["updatedAt"] = now_iso
+            from_acc["updatedBy"] = updated_by
+
+            # 2. 为接任人授予 channel_lead:<cid> 并同步 primaryChannel / title
+            to_roles = list(to_acc.get("roles") or ["member"])
+            if role_key not in to_roles:
+                to_roles.insert(0, role_key)
+            if "member" not in to_roles:
+                to_roles.append("member")
+            to_acc["roles"] = to_roles
+            if "community_admin" not in to_roles:
+                to_acc["primaryChannel"] = cid
+                to_acc["title"] = f"{cname}频道负责人"
+            to_acc["updatedAt"] = now_iso
+            to_acc["updatedBy"] = updated_by
+
+            self.permissions_version += 1
+            self._save_locked()
+
+            return 200, {
+                "channelId": cid,
+                "channelName": cname,
+                "fromAccount": copy.deepcopy(from_acc),
+                "toAccount": copy.deepcopy(to_acc),
+                "fromManifest": compute_manifest(from_acc, default_context_id(from_acc), self.permissions_version),
+                "toManifest": compute_manifest(to_acc, f"channel:{cid}", self.permissions_version),
                 "permissionsVersion": self.permissions_version,
             }
 
