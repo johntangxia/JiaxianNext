@@ -42,6 +42,7 @@ from hub_memory import (  # noqa: E402
     authorize_memory_namespace,
     scope_label_for_namespace,
 )
+from hub_a2a import A2ARouterStore  # noqa: E402
 
 HOST = os.environ.get("HUB_HOST", "0.0.0.0")
 PORT = int(os.environ.get("HUB_PORT", "5192"))
@@ -323,10 +324,23 @@ def default_partner(aid: str, role_type: str) -> str:
 
 
 class MultiDeviceHub:
-    def __init__(self, data_dir: str | None = None, start_patrol: bool = True) -> None:
+    def __init__(
+        self,
+        data_dir: str | None = None,
+        start_patrol: bool = True,
+        a2a_rate_limits: dict[str, int] | None = None,
+        a2a_window_seconds: float = 60.0,
+    ) -> None:
         self.lock = threading.Lock()
         self.policy = PolicyStore(data_dir=data_dir)
         self.memory = MemoryStore(data_dir=self.policy.data_dir)
+        self.a2a = A2ARouterStore(
+            data_dir=self.policy.data_dir,
+            policy=self.policy,
+            memory=self.memory,
+            rate_limits=a2a_rate_limits,
+            window_seconds=a2a_window_seconds,
+        )
         self.pdca_path = os.path.join(self.policy.data_dir, "pdca_state.json")
         self.lan_ip = detect_lan_ip() if start_patrol else "127.0.0.1"
         self.clients: list[tuple[str, queue.Queue]] = []
@@ -392,6 +406,32 @@ class MultiDeviceHub:
 
     def broadcast_permissions_update(self) -> None:
         with self.lock:
+            self._broadcast_locked()
+
+    def broadcast_a2a_update(self) -> None:
+        with self.lock:
+            self._broadcast_locked()
+
+    def append_seminar_message(
+        self,
+        *,
+        channel_id: str,
+        expert_name: str,
+        topic: str,
+        text: str,
+    ) -> None:
+        """将受邀专家本人确认后的 L2→L1 研讨发言写入研讨室消息流（不触发无关演练真机语音打断）。"""
+        with self.lock:
+            self._append_msg(
+                "mac",
+                ["mac"],
+                "seminar-expert",
+                f"1+1 特邀专家回传 · {aname(channel_id)}",
+                f"【{aname(channel_id)} 1+1 特邀专家 · {expert_name}】《{topic}》：{text}",
+                override_agent=channel_id,
+                sender_mode="human",
+                human_name=expert_name,
+            )
             self._broadcast_locked()
 
     def _meta(self) -> dict:
@@ -974,6 +1014,7 @@ class MultiDeviceHub:
         return {
             "seq": self.seq,
             "permissionsVersion": self.policy.permissions_version,
+            "a2aVersion": self.a2a.version,
             "lanIp": self.lan_ip,
             "scenarioId": self.scenario_id,
             "scenarioGroup": meta["group"],
@@ -2217,6 +2258,39 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             )
             return
 
+        if parsed.path == "/api/a2a/experts":
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims or not manifest:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
+            ch = (qs.get("channel") or [""])[0]
+            q_str = (qs.get("q") or [""])[0]
+            code, res = hub.a2a.list_channel_experts(claims, manifest, ch, q_str)
+            self._send_json(code, res)
+            return
+
+        if parsed.path == "/api/a2a/invitations":
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims or not manifest:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
+            self._send_json(200, hub.a2a.list_invitations_for(claims, manifest))
+            return
+
+        if parsed.path == "/api/a2a/stats":
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims or not manifest:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
+            self._send_json(200, hub.a2a.get_stats_for(claims, manifest))
+            return
+
         if parsed.path == "/events":
             device = (qs.get("device") or ["mac"])[0]
             agent_id = (qs.get("agent") or [None])[0]
@@ -2402,6 +2476,92 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             hub.broadcast_permissions_update()
             self._send_json(200, res)
             return
+
+        if parsed.path == "/api/a2a/route":
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims or not manifest:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
+            code, res = hub.a2a.evaluate_route(
+                claims,
+                manifest,
+                target_tier=str(payload.get("targetTier") or ""),
+                target_id=str(payload.get("targetId") or ""),
+                channel_id=str(payload.get("channelId") or "") or None,
+                invitation_id=str(payload.get("invitationId") or "") or None,
+                check_limit=True,
+            )
+            self._send_json(code, res)
+            return
+
+        if parsed.path == "/api/a2a/invitations":
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims or not manifest:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
+            code, res = hub.a2a.create_invitation(
+                claims,
+                manifest,
+                channel_id=str(payload.get("channelId") or ""),
+                expert_account_id=str(payload.get("expertAccountId") or ""),
+                topic=str(payload.get("topic") or ""),
+                question=str(payload.get("question") or ""),
+            )
+            if code == 201:
+                hub.broadcast_a2a_update()
+            self._send_json(code, res)
+            return
+
+        # 精确分段匹配 /api/a2a/invitations/<id>/(pre-research|submit|adopt)，先分段再 unquote 杜绝 %2F 误路由
+        raw_segs = parsed.path.strip("/").split("/")
+        if len(raw_segs) == 5 and raw_segs[:3] == ["api", "a2a", "invitations"]:
+            inv_id = urllib.parse.unquote(raw_segs[3]).strip()
+            sub_action = urllib.parse.unquote(raw_segs[4]).strip()
+            if sub_action in ("pre-research", "submit", "adopt"):
+                claims, manifest, context_revoked = self._authenticate(parsed)
+                if not claims or not manifest:
+                    self._send_json(401, {"error": "unauthorized"})
+                    return
+                if self._reject_if_revoked(manifest, context_revoked):
+                    return
+                if not inv_id:
+                    self._send_json(400, {"error": "missing_invitation_id"})
+                    return
+                if sub_action == "pre-research":
+                    code, res = hub.a2a.generate_pre_research(claims, manifest, inv_id)
+                    if code == 200:
+                        hub.broadcast_a2a_update()
+                    self._send_json(code, res)
+                    return
+                if sub_action == "submit":
+                    raw_final = payload.get("finalText")
+                    code, res = hub.a2a.submit_expert_response(
+                        claims,
+                        manifest,
+                        inv_id,
+                        final_text=str(raw_final) if raw_final is not None else None,
+                        save_to_personal_memory=bool(payload.get("saveToPersonalMemory")),
+                    )
+                    if code == 200 and isinstance(res.get("invitation"), dict):
+                        inv = res["invitation"]
+                        hub.append_seminar_message(
+                            channel_id=str(inv.get("channelId") or ""),
+                            expert_name=str(inv.get("expertName") or ""),
+                            topic=str(inv.get("topic") or ""),
+                            text=str(inv.get("finalText") or ""),
+                        )
+                    self._send_json(code, res)
+                    return
+                if sub_action == "adopt":
+                    code, res = hub.a2a.adopt_response(claims, manifest, inv_id)
+                    if code == 200:
+                        hub.broadcast_a2a_update()
+                    self._send_json(code, res)
+                    return
 
         if parsed.path == "/action":
             claims, manifest, context_revoked = self._authenticate(parsed)
