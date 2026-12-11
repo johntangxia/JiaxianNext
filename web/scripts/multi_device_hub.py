@@ -157,6 +157,7 @@ SCENARIO_META = [
         "desc": "领域 Agent 巡检递锦囊 → 双频道运营人员 1+1 协商互推/搬运 → 小稼仲裁 → VIP 岛审批",
         "iphoneAgent": "semiconductor",
         "androidAgent": "compute",
+        "harmonyAgent": "terminal",
         "participants": ["semiconductor", "compute"],
     },
     {
@@ -168,6 +169,7 @@ SCENARIO_META = [
         "desc": "热点运营+Agent 先手报苗头 → 计算运营+Agent 二选一供稿 → 接力回热点打包上线",
         "iphoneAgent": "compute",
         "androidAgent": "trending",
+        "harmonyAgent": "terminal",
         "participants": ["compute", "trending"],
     },
     {
@@ -179,6 +181,7 @@ SCENARIO_META = [
         "desc": "Mac 拉响安全熔断 → 知识产权运营+Agent 二选一脱敏/拦截 → 半导体运营修订放行",
         "iphoneAgent": "semiconductor",
         "androidAgent": "ip",
+        "harmonyAgent": "terminal",
         "participants": ["semiconductor", "ip"],
     },
     {
@@ -190,6 +193,7 @@ SCENARIO_META = [
         "desc": "Mac 抛车端大模型专题 → 智驾与能源运营+Agent 隔空辩论 → 小稼收敛联合专题",
         "iphoneAgent": "automotive",
         "androidAgent": "energy",
+        "harmonyAgent": "terminal",
         "participants": ["automotive", "energy"],
     },
     {
@@ -201,6 +205,7 @@ SCENARIO_META = [
         "desc": "交付运营+Agent 先手举荐一线好文 → 质量运营+Agent 核验 → VIP 岛授勋加权",
         "iphoneAgent": "delivery",
         "androidAgent": "quality",
+        "harmonyAgent": "terminal",
         "participants": ["delivery", "quality"],
     },
     # ── 🚀 AI 战略方案（A1–A4：领域 Agent + 邀约技术专家 1+1，4–7 域大兵团会师）──
@@ -213,6 +218,7 @@ SCENARIO_META = [
         "desc": "计算/存储/数通/光/半导体/能源/2012 七域会师：光×能源专家 1+1 真机主辩，其余五域智囊补位",
         "iphoneAgent": "optical",
         "androidAgent": "energy",
+        "harmonyAgent": "compute",
         "participants": ["compute", "storage", "datacom", "optical", "semiconductor", "energy", "lab-2012"],
     },
     {
@@ -224,6 +230,7 @@ SCENARIO_META = [
         "desc": "终端/半导体/2012/计算四域协同：终端×半导体专家 1+1 攻克 5W 功耗与端侧多模态瓶颈",
         "iphoneAgent": "terminal",
         "androidAgent": "semiconductor",
+        "harmonyAgent": "lab-2012",
         "participants": ["terminal", "semiconductor", "lab-2012", "compute"],
     },
     {
@@ -235,6 +242,7 @@ SCENARIO_META = [
         "desc": "无线/云核/半导体/终端/智能汽车/计算/2012 七域协同：终端×无线专家 1+1 定义 Agent-to-Agent 网络",
         "iphoneAgent": "terminal",
         "androidAgent": "wireless",
+        "harmonyAgent": "semiconductor",
         "participants": ["wireless", "core-net", "semiconductor", "terminal", "automotive", "compute", "lab-2012"],
     },
     {
@@ -246,6 +254,7 @@ SCENARIO_META = [
         "desc": "智能汽车/无线/云核/计算/半导体/2012 六域协同：智驾×云核专家 1+1 攻克 L3/L4 极端长尾接管",
         "iphoneAgent": "automotive",
         "androidAgent": "core-net",
+        "harmonyAgent": "compute",
         "participants": ["automotive", "wireless", "core-net", "compute", "semiconductor", "lab-2012"],
     },
     # ── 🔬 专项课题研讨（R1/R3/R4/R5：领域 Agent + 邀约技术专家 1+1）──
@@ -258,6 +267,7 @@ SCENARIO_META = [
         "desc": "光×计算专家 1+1 针对十万卡铜缆功耗墙展开 CPO vs OCS 路线深辩",
         "iphoneAgent": "optical",
         "androidAgent": "compute",
+        "harmonyAgent": "terminal",
         "participants": ["optical", "compute"],
     },
     {
@@ -269,6 +279,7 @@ SCENARIO_META = [
         "desc": "海外研究所科学家先手发布顶会推理压缩架构 → AI研发专家 1+1 拍板 48h 工程落地形态",
         "iphoneAgent": "overseas",
         "androidAgent": "ai-rd",
+        "harmonyAgent": "terminal",
         "participants": ["overseas", "ai-rd"],
     },
     {
@@ -280,6 +291,7 @@ SCENARIO_META = [
         "desc": "存储×华为云专家 1+1 就「全闪极速底座 vs 云原生近存协同」展开质询听证",
         "iphoneAgent": "storage",
         "androidAgent": "cloud",
+        "harmonyAgent": "terminal",
         "participants": ["storage", "cloud"],
     },
     {
@@ -291,6 +303,7 @@ SCENARIO_META = [
         "desc": "终端×无线专家 1+1 面向未来 3 年共创低空网联与无感漫游首期 Demo",
         "iphoneAgent": "terminal",
         "androidAgent": "wireless",
+        "harmonyAgent": "semiconductor",
         "participants": ["terminal", "wireless"],
     },
 ]
@@ -359,6 +372,7 @@ class MultiDeviceHub:
             "mac": {"online": False, "agentId": "xiaojia", "autoPilot": False, "partnerName": "总控运营负责人", "partnerMode": "human"},
             "iphone": {"online": False, "agentId": "semiconductor", "autoPilot": False, "partnerName": self._resolve_partner_name("semiconductor", "ops"), "partnerMode": "human"},
             "android": {"online": False, "agentId": "compute", "autoPilot": False, "partnerName": self._resolve_partner_name("compute", "ops"), "partnerMode": "human"},
+            "harmony": {"online": False, "agentId": "terminal", "autoPilot": False, "partnerName": self._resolve_partner_name("terminal", "ops"), "partnerMode": "human"},
         }
         self.messages: list[dict] = []
         self.pdca_loops: list[dict] = []
@@ -472,11 +486,18 @@ class MultiDeviceHub:
         mode = d.get("partnerMode", "human")
         return pname, mode
 
+    def _phone_targets(self) -> list[str]:
+        return ["iphone", "android", "harmony"] if self.devices["harmony"]["online"] else ["iphone", "android"]
+
+    def _all_targets(self) -> list[str]:
+        return ["mac"] + self._phone_targets()
+
     def _sync_default_partners(self) -> None:
         role_type = self._meta()["partnerRole"]
         self.devices["mac"]["partnerName"] = self._resolve_partner_name("xiaojia", role_type)
         self.devices["iphone"]["partnerName"] = self._resolve_partner_name(self.devices["iphone"]["agentId"], role_type)
         self.devices["android"]["partnerName"] = self._resolve_partner_name(self.devices["android"]["agentId"], role_type)
+        self.devices["harmony"]["partnerName"] = self._resolve_partner_name(self.devices["harmony"]["agentId"], role_type)
 
     def _build_summary_card(self) -> dict | None:
         if self.phase != "done":
@@ -484,18 +505,28 @@ class MultiDeviceHub:
         meta = self._meta()
         is_expert = meta["partnerRole"] == "expert"
         ip_ag, an_ag = self.devices["iphone"]["agentId"], self.devices["android"]["agentId"]
+        hm_ag = self.devices["harmony"]["agentId"]
+        hm_online = bool(self.devices["harmony"]["online"])
         ip_p, ip_m = self._partner_prefix("iphone")
         an_p, an_m = self._partner_prefix("android")
+        hm_p, hm_m = self._partner_prefix("harmony")
         partners = [
             {"agentId": ip_ag, "agentName": aname(ip_ag), "humanName": ip_p, "mode": ip_m, "seat": "iPhone 主席"},
             {"agentId": an_ag, "agentName": aname(an_ag), "humanName": an_p, "mode": an_m, "seat": "Android 主席"},
         ]
+        seated_ids = {ip_ag, an_ag}
+        if hm_online and hm_ag not in seated_ids:
+            partners.append(
+                {"agentId": hm_ag, "agentName": aname(hm_ag), "humanName": hm_p, "mode": hm_m, "seat": "HarmonyOS 主席"}
+            )
+            seated_ids.add(hm_ag)
+        seat_count = len(partners)
         for aid in meta["participants"]:
-            if aid not in (ip_ag, an_ag):
+            if aid not in seated_ids:
                 partners.append({
                     "agentId": aid,
                     "agentName": aname(aid),
-                    "humanName": default_partner(aid, meta["partnerRole"]),
+                    "humanName": self._resolve_partner_name(aid, meta["partnerRole"]),
                     "mode": "agent",
                     "seat": "智囊团协研",
                 })
@@ -511,8 +542,10 @@ class MultiDeviceHub:
             f"{aname(ip_ag)}（{ip_p} + {aname(ip_ag)} Agent）：落实主责方案输出与社区专题回流",
             f"{aname(an_ag)}（{an_p} + {aname(an_ag)} Agent）：完成跨领域协同接口与联动上线",
         ]
-        if len(partners) > 2:
-            advisors = "、".join(p["agentName"] for p in partners[2:])
+        if hm_online and seat_count > 2:
+            actions.append(f"{aname(hm_ag)}（{hm_p} + {aname(hm_ag)} Agent）：同步鸿蒙全场景端侧联动与社区专题承接")
+        if len(partners) > seat_count:
+            advisors = "、".join(p["agentName"] for p in partners[seat_count:])
             actions.append(f"协研智囊团（{advisors}）：同步评审边界条件并归档跨领域参考架构")
         for note in human_notes[-2:]:
             actions.append(f"真人现场批注采纳：{note}")
@@ -533,9 +566,12 @@ class MultiDeviceHub:
         meta = self._meta()
         ip_ag = self.devices["iphone"]["agentId"]
         an_ag = self.devices["android"]["agentId"]
-        ip_n, an_n = aname(ip_ag), aname(an_ag)
+        hm_ag = self.devices["harmony"]["agentId"]
+        hm_online = bool(self.devices["harmony"]["online"])
+        ip_n, an_n, hm_n = aname(ip_ag), aname(an_ag), aname(hm_ag)
         ip_p, _ = self._partner_prefix("iphone")
         an_p, _ = self._partner_prefix("android")
+        hm_p, _ = self._partner_prefix("harmony")
         rlabel = self._role_label()
 
         mac = {"title": "💻 Mac 总控待命", "body": "等待手机端 1+1 搭档操作…", "buttons": []}
@@ -555,13 +591,26 @@ class MultiDeviceHub:
             "categoryId": "",
             "buttons": [],
         }
+        hm = {
+            "title": "在岗值守中",
+            "body": f"{hm_n} Agent 正陪伴 {rlabel}「{hm_p}」在鸿蒙端值守，等待协同信号。",
+            "copilotTip": f"🤖 {hm_n} Agent（HarmonyOS 席）已就绪：随时可为您提供本频道实时数据简报与跨端协同支持。",
+            "notify": False,
+            "categoryId": "",
+            "buttons": [],
+        }
 
-        # ── 若当前存在活跃 PDCA 真机派单，优先向双端手机推送 PDCA 签收通知（无需重装 App）──
+        # ── 若当前存在活跃 PDCA 真机派单，优先向手机端推送 PDCA 签收通知（无需重装 App）──
         active_loop = self._find_pdca(self.active_pdca_id) if self.active_pdca_id else None
         if active_loop and active_loop["stage"] == "do":
+            wait_str = (
+                f"iPhone（{ip_n}）、Android（{an_n}）与 HarmonyOS（{hm_n}）"
+                if hm_online
+                else f"iPhone（{ip_n}）与 Android（{an_n}）"
+            )
             mac = {
                 "title": f"🔄 PDCA 第 {active_loop['cycle']} 轮执行中 · {active_loop['title']}",
-                "body": f"来源：{active_loop['sourceLabel']} ｜ 等待 iPhone（{ip_n}）与 Android（{an_n}）1+1 签收执行。",
+                "body": f"来源：{active_loop['sourceLabel']} ｜ 等待 {wait_str} 1+1 签收执行。",
                 "buttons": [],
             }
             if not active_loop["iphoneAcked"]:
@@ -574,7 +623,7 @@ class MultiDeviceHub:
                     "buttons": [{"id": "ack", "label": "🫡 确认签收执行", "tone": "primary"}],
                 }
             else:
-                ip["title"], ip["body"] = "✅ 本端已签收 PDCA 执行", f"等待 Android（{an_n}·{an_p}）签收后自动进入 Check 复盘…"
+                ip["title"], ip["body"] = "✅ 本端已签收 PDCA 执行", "等待其余真机席位签收后自动进入 Check 复盘…"
             if not active_loop["androidAcked"]:
                 an = {
                     "title": f"🔄 PDCA 协同派单 · {active_loop['title']}",
@@ -585,14 +634,31 @@ class MultiDeviceHub:
                     "buttons": [{"id": "ack", "label": "🫡 确认签收执行", "tone": "primary"}],
                 }
             else:
-                an["title"], an["body"] = "✅ 本端已签收 PDCA 执行", f"等待 iPhone（{ip_n}·{ip_p}）签收后自动进入 Check 复盘…"
-            return {"mac": mac, "iphone": ip, "android": an}
+                an["title"], an["body"] = "✅ 本端已签收 PDCA 执行", "等待其余真机席位签收后自动进入 Check 复盘…"
+            if hm_online:
+                if not active_loop.get("harmonyAcked", False):
+                    hm = {
+                        "title": f"🔄 PDCA 鸿蒙协同派单 · {active_loop['title']}",
+                        "body": f"{active_loop['planSummary']}（目标：{active_loop['targetHint']}）",
+                        "copilotTip": f"🤖 {hm_n} Agent 锦囊：已同步鸿蒙端侧联动与社区专题模板，确认签收后即刻生效。",
+                        "notify": True,
+                        "categoryId": "jiaxian_ack",
+                        "buttons": [{"id": "ack", "label": "🫡 确认签收执行", "tone": "primary"}],
+                    }
+                else:
+                    hm["title"], hm["body"] = "✅ 本端已签收 PDCA 执行", "等待其余真机席位签收后自动进入 Check 复盘…"
+            return {"mac": mac, "iphone": ip, "android": an, "harmony": hm}
 
         # ── 通用收尾态：approved / done ──
         if p == "approved":
+            wait_str = (
+                f"iPhone（{ip_n}·{ip_p}）、Android（{an_n}·{an_p}）与 HarmonyOS（{hm_n}·{hm_p}）"
+                if hm_online
+                else f"iPhone（{ip_n}·{ip_p}）与 Android（{an_n}·{an_p}）"
+            )
             mac = {
-                "title": "🚀 VIP 岛已拍板，等待双端 1+1 签收",
-                "body": f"指令已推送至 iPhone（{ip_n}·{ip_p}）与 Android（{an_n}·{an_p}），等待双方签收执行。",
+                "title": "🚀 VIP 岛已拍板，等待真机 1+1 签收",
+                "body": f"指令已推送至 {wait_str}，等待各方签收执行。",
                 "buttons": [],
             }
             if not f.get("ip_acked"):
@@ -606,7 +672,7 @@ class MultiDeviceHub:
                 }
             else:
                 ip["title"] = "✅ 本端已签收执行"
-                ip["body"] = f"等待 Android（{an_n}·{an_p}）完成签收…"
+                ip["body"] = "等待其余真机席位完成签收…"
             if not f.get("an_acked"):
                 an = {
                     "title": f"🚀 VIP 岛已批准 · 请 {rlabel} 签收（{an_n}）",
@@ -618,8 +684,21 @@ class MultiDeviceHub:
                 }
             else:
                 an["title"] = "✅ 本端已签收执行"
-                an["body"] = f"等待 iPhone（{ip_n}·{ip_p}）完成签收…"
-            return {"mac": mac, "iphone": ip, "android": an}
+                an["body"] = "等待其余真机席位完成签收…"
+            if hm_online:
+                if not f.get("hm_acked"):
+                    hm = {
+                        "title": f"🚀 VIP 岛已批准 · 请 {rlabel} 签收（{hm_n}）",
+                        "body": "联合方案已拍板生效，请确认接收并发送鸿蒙端 1+1 执行回执。",
+                        "copilotTip": f"🤖 {hm_n} Agent：鸿蒙端侧联动任务已就绪，点击签收后同步回传总控。",
+                        "notify": True,
+                        "categoryId": "jiaxian_ack",
+                        "buttons": [{"id": "ack", "label": "🫡 确认签收执行", "tone": "primary"}],
+                    }
+                else:
+                    hm["title"] = "✅ 本端已签收执行"
+                    hm["body"] = "等待其余真机席位完成签收…"
+            return {"mac": mac, "iphone": ip, "android": an, "harmony": hm}
 
         if p == "done":
             rejected = f.get("decision") == "rejected"
@@ -632,7 +711,8 @@ class MultiDeviceHub:
             }
             ip["title"], ip["body"] = end_title, end_body
             an["title"], an["body"] = end_title, end_body
-            return {"mac": mac, "iphone": ip, "android": an}
+            hm["title"], hm["body"] = end_title, end_body
+            return {"mac": mac, "iphone": ip, "android": an, "harmony": hm}
 
         # ══════════════════════════════════════════════════
         # 📡 运营协同（L1–L5：领域 Agent + 运营人员 1+1）
@@ -668,6 +748,18 @@ class MultiDeviceHub:
                     }
                 else:
                     an["title"], an["body"] = "✅ 已上报自查", f"等待 iPhone（{ip_n}运营·{ip_p}）完成自查…"
+                if hm_online:
+                    if not f.get("hm_checked"):
+                        hm = {
+                            "title": f"📡 收到小稼派单 · {hm_n}自查（HarmonyOS）",
+                            "body": f"请运营「{hm_p}」审核 {hm_n} Agent 抓取的近 4 天真实快照并一键上报。",
+                            "copilotTip": f"🤖 {hm_n} Agent 锦囊：鸿蒙全场景流量数据已对齐，确认无误可直接向小稼上报自查。",
+                            "notify": True,
+                            "categoryId": "jiaxian_l1_check",
+                            "buttons": [{"id": "l1_check", "label": f"📊 上报「{hm_n}」真实自查", "tone": "primary"}],
+                        }
+                    else:
+                        hm["title"], hm["body"] = "✅ 已上报自查", "鸿蒙席自查回执已同步至 Mac 小稼…"
             elif p == "self-checked":
                 mac = {"title": "💬 等待 iPhone 运营发起跨频道咨询", "body": f"双机自查完成，等待 iPhone（{ip_n}·{ip_p}）向 Android 发起互推咨询。", "buttons": []}
                 ip = {
@@ -983,6 +1075,21 @@ class MultiDeviceHub:
                     }
                 else:
                     an["title"], an["body"] = "✅ 本席已入场", f"等待 iPhone（{ip_n}专家·{ip_p}）应邀入场…"
+                if hm_online:
+                    if not f.get("hm_joined"):
+                        hm = {
+                            "title": f"📨 {hm_n} Agent 邀请您参加【{meta['label']}】",
+                            "body": f"已为专家「{hm_p}」备好鸿蒙席位预研简报，请选择入场方式：",
+                            "copilotTip": f"🤖 {hm_n} Agent 锦囊：已汇总本领域核心约束指标，支持 1+1 亲临或 Agent 代参。",
+                            "notify": True,
+                            "categoryId": "jiaxian_invite",
+                            "buttons": [
+                                {"id": "rs_join_human", "label": "🙋 专家亲临 · 1+1 入场", "tone": "primary"},
+                                {"id": "rs_join_agent", "label": "🤖 忙碌 · Agent 先代参", "tone": "ghost"},
+                            ],
+                        }
+                    else:
+                        hm["title"], hm["body"] = "✅ 鸿蒙席已入场", "已接入研讨室同步协研…"
             elif p == "round1":
                 mac = {"title": f"🎯 第一轮：等待 iPhone（{ip_n}·{ip_p}）亮明路线", "body": "双方 1+1 专家已就座，等待 iPhone 主辩率先选定技术路线（也可下方自由发言）。", "buttons": []}
                 ip = {
@@ -1033,7 +1140,7 @@ class MultiDeviceHub:
                 ip["title"], ip["body"] = "🏛️ 等待 VIP 岛立项审批", "研讨纪要已提交，等待 Mac 总控拍板…"
                 an["title"], an["body"] = "🏛️ 等待 VIP 岛立项审批", "研讨纪要已提交，等待 Mac 总控拍板…"
 
-        return {"mac": mac, "iphone": ip, "android": an}
+        return {"mac": mac, "iphone": ip, "android": an, "harmony": hm}
 
     def snapshot(self) -> dict:
         meta = self._meta()
@@ -1051,10 +1158,13 @@ class MultiDeviceHub:
             "phase": self.phase,
             "iphoneChecked": bool(self.flags.get("ip_checked")),
             "androidChecked": bool(self.flags.get("an_checked")),
+            "harmonyChecked": bool(self.flags.get("hm_checked")),
             "androidChoice": self.flags.get("choice"),
             "decision": self.flags.get("decision"),
             "iphoneAcked": bool(self.flags.get("ip_acked")),
             "androidAcked": bool(self.flags.get("an_acked")),
+            "harmonyAcked": bool(self.flags.get("hm_acked")),
+            "harmonyJoined": bool(self.flags.get("hm_joined")),
             "devices": {k: dict(v) for k, v in self.devices.items()},
             "prompts": self._build_prompts(),
             "summaryCard": self._build_summary_card(),
@@ -1327,7 +1437,7 @@ class MultiDeviceHub:
             exp = default_partner(aid, "expert")
             self._append_msg(
                 "mac",
-                ["iphone", "android"],
+                self._phone_targets(),
                 "council",
                 f"智囊补位 · {aname(aid)}",
                 f"【{aname(aid)} 1+1 · {exp}】{text}",
@@ -1352,8 +1462,34 @@ class MultiDeviceHub:
         with self.lock:
             self.clients = [(d, item) for (d, item) in self.clients if item is not q]
             still_online = any(d == device for (d, _) in self.clients)
+            was_online = bool(self.devices.get(device, {}).get("online")) if device in self.devices else False
             if device in self.devices:
                 self.devices[device]["online"] = still_online
+            # 鸿蒙席位离线时自动重评等待签收状态，防止四端联合签收死锁，且仅广播一次
+            if device == "harmony" and was_online and not still_online:
+                meta = self._meta()
+                if self.phase == "approved" and self.flags.get("ip_acked") and self.flags.get("an_acked"):
+                    self.phase = "done"
+                    self._append_msg(
+                        "mac",
+                        self._phone_targets(),
+                        "done",
+                        "1+1 闭环达成",
+                        f"《{meta['title']}》HarmonyOS 席位离线，已按双端签收自动闭环并生成纪要/执行单！",
+                    )
+                active_loop = self._find_pdca(self.active_pdca_id) if self.active_pdca_id else None
+                if active_loop and active_loop["stage"] == "do" and active_loop.get("iphoneAcked") and active_loop.get("androidAcked"):
+                    active_loop["stage"] = "check"
+                    active_loop["updatedAt"] = int(time.time() * 1000)
+                    self.active_pdca_id = None
+                    self._append_msg(
+                        "mac",
+                        self._phone_targets(),
+                        "pdca-check-ready",
+                        "PDCA 进入 Check",
+                        f"《{active_loop['title']}》HarmonyOS 席位离线，已按双端签收自动流转至「Check 指标复盘」阶段。",
+                    )
+                    self._save_pdca_state_locked()
             self._broadcast_locked()
 
     def handle_action(self, payload: dict) -> dict:
@@ -1371,8 +1507,10 @@ class MultiDeviceHub:
                     self.messages = []
                     self.devices["iphone"]["agentId"] = meta["iphoneAgent"]
                     self.devices["android"]["agentId"] = meta["androidAgent"]
+                    self.devices["harmony"]["agentId"] = meta.get("harmonyAgent", "terminal")
                     self.devices["iphone"]["partnerMode"] = "human"
                     self.devices["android"]["partnerMode"] = "human"
+                    self.devices["harmony"]["partnerMode"] = "human"
                     self._sync_default_partners()
 
             elif action == "reset":
@@ -1383,9 +1521,9 @@ class MultiDeviceHub:
             elif action == "set_agent":
                 dev = payload.get("device")
                 aid = payload.get("agentId")
-                if dev in ("iphone", "android") and aid in AGENT_NAMES:
+                if dev in ("iphone", "android", "harmony") and aid in AGENT_NAMES:
                     self.devices[dev]["agentId"] = aid
-                    self.devices[dev]["partnerName"] = default_partner(aid, self._meta()["partnerRole"])
+                    self.devices[dev]["partnerName"] = self._resolve_partner_name(aid, self._meta()["partnerRole"])
 
             elif action == "set_partner":
                 dev = payload.get("device")
@@ -1396,12 +1534,12 @@ class MultiDeviceHub:
             elif action == "set_mode":
                 dev = payload.get("device")
                 mode = str(payload.get("mode", "human"))
-                if dev in ("iphone", "android") and mode in ("human", "agent"):
+                if dev in ("iphone", "android", "harmony") and mode in ("human", "agent"):
                     self.devices[dev]["partnerMode"] = mode
                     pname = self.devices[dev]["partnerName"]
                     rlabel = self._role_label()
                     mode_txt = f"{rlabel}「{pname}」已切换为亲自在席（1+1 模式）" if mode == "human" else f"{rlabel}「{pname}」已授权 {aname(self.devices[dev]['agentId'])} Agent 先行代理"
-                    self._append_msg(dev, ["mac", "iphone", "android"], "mode", "1+1 状态切换", mode_txt, sender_mode=mode)
+                    self._append_msg(dev, self._all_targets(), "mode", "1+1 状态切换", mode_txt, sender_mode=mode)
 
             elif action == "human_speak":
                 dev = payload.get("device", "iphone")
@@ -1409,7 +1547,7 @@ class MultiDeviceHub:
                 if dev in self.devices and text:
                     pname = self.devices[dev]["partnerName"]
                     rlabel = self._role_label()
-                    targets = [d for d in ("mac", "iphone", "android") if d != dev]
+                    targets = [d for d in self._all_targets() if d != dev]
                     self._append_msg(
                         dev,
                         targets,
@@ -1467,6 +1605,7 @@ class MultiDeviceHub:
                     "playbookSaved": False,
                     "iphoneAcked": False,
                     "androidAcked": False,
+                    "harmonyAcked": False,
                     "createdAt": now_ms,
                     "updatedAt": now_ms,
                 }
@@ -1541,6 +1680,7 @@ class MultiDeviceHub:
                         loop["stage"] = "plan"
                         loop["iphoneAcked"] = False
                         loop["androidAcked"] = False
+                        loop["harmonyAcked"] = False
                         loop["checkMode"] = None
                         loop["checkPassed"] = None
                         loop["checkNote"] = ""
@@ -1591,6 +1731,7 @@ class MultiDeviceHub:
                         "playbookSaved": False,
                         "iphoneAcked": False,
                         "androidAcked": False,
+                        "harmonyAcked": False,
                         "createdAt": now_ms,
                         "updatedAt": now_ms,
                     }
@@ -1622,7 +1763,7 @@ class MultiDeviceHub:
 
     def _apply_assist(self) -> None:
         prompts = self._build_prompts()
-        for dev in ("iphone", "android"):
+        for dev in ("iphone", "android", "harmony"):
             btns = prompts[dev]["buttons"]
             if btns:
                 # 若存在多分支，优先选更有戏剧冲突或主推的选项
@@ -1634,18 +1775,20 @@ class MultiDeviceHub:
         loop["stage"] = "do"
         loop["iphoneAcked"] = False
         loop["androidAcked"] = False
+        loop["harmonyAcked"] = False
         loop["updatedAt"] = int(time.time() * 1000)
         self.active_pdca_id = loop["id"]
         self.devices["iphone"]["agentId"] = loop["primaryAgent"]
         self.devices["android"]["agentId"] = loop["peerAgent"]
-        self.devices["iphone"]["partnerName"] = default_partner(loop["primaryAgent"], "ops")
-        self.devices["android"]["partnerName"] = default_partner(loop["peerAgent"], "ops")
+        self.devices["iphone"]["partnerName"] = self._resolve_partner_name(loop["primaryAgent"], "ops")
+        self.devices["android"]["partnerName"] = self._resolve_partner_name(loop["peerAgent"], "ops")
+        self.devices["harmony"]["partnerName"] = self._resolve_partner_name(self.devices["harmony"]["agentId"], "ops")
         self._append_msg(
             "mac",
-            ["iphone", "android"],
+            self._phone_targets(),
             "pdca-dispatch",
             f"PDCA 第 {loop['cycle']} 轮派单",
-            f"小稼发起【{loop['title']}】（来自{loop['sourceLabel']}）：{loop['planSummary']}，请双端 1+1 签收执行！",
+            f"小稼发起【{loop['title']}】（来自{loop['sourceLabel']}）：{loop['planSummary']}，请各真机席位 1+1 签收执行！",
         )
 
     def _apply_step(self, dev: str, bid: str, custom_text: str | None) -> None:
@@ -1653,8 +1796,11 @@ class MultiDeviceHub:
         meta = self._meta()
         ip_n = aname(self.devices["iphone"]["agentId"])
         an_n = aname(self.devices["android"]["agentId"])
+        hm_n = aname(self.devices["harmony"]["agentId"])
+        hm_online = bool(self.devices["harmony"]["online"])
         ip_p, _ = self._partner_prefix("iphone")
         an_p, _ = self._partner_prefix("android")
+        hm_p, _ = self._partner_prefix("harmony")
         rlabel = self._role_label()
 
         # 优先处理活跃 PDCA 真机签收
@@ -1666,11 +1812,14 @@ class MultiDeviceHub:
             elif dev == "android":
                 active_loop["androidAcked"] = True
                 self._append_msg("android", ["mac"], "ack", "PDCA 1+1 签收", custom_text or f"「{an_n}·{an_p}」已签收 PDCA 协同《{active_loop['title']}》，推荐位即刻生效！")
+            elif dev == "harmony":
+                active_loop["harmonyAcked"] = True
+                self._append_msg("harmony", ["mac"], "ack", "PDCA 1+1 签收", custom_text or f"「{hm_n}·{hm_p}」已在鸿蒙端签收 PDCA 协同《{active_loop['title']}》，全场景联动即刻生效！")
             active_loop["updatedAt"] = int(time.time() * 1000)
-            if active_loop["iphoneAcked"] and active_loop["androidAcked"]:
+            if active_loop["iphoneAcked"] and active_loop["androidAcked"] and (not hm_online or active_loop.get("harmonyAcked", False)):
                 active_loop["stage"] = "check"
                 self.active_pdca_id = None
-                self._append_msg("mac", ["iphone", "android"], "pdca-check-ready", "PDCA 进入 Check", f"《{active_loop['title']}》双端 1+1 均已签收执行！已自动流转至「Check 指标复盘」阶段。")
+                self._append_msg("mac", self._phone_targets(), "pdca-check-ready", "PDCA 进入 Check", f"《{active_loop['title']}》全部在线席位 1+1 均已签收执行！已自动流转至「Check 指标复盘」阶段。")
             return
 
         if bid == "restart":
@@ -1683,11 +1832,11 @@ class MultiDeviceHub:
             if bid == "approve":
                 self.flags["decision"] = "approved"
                 self.phase = "approved"
-                self._append_msg("mac", ["iphone", "android"], "decision", "VIP 岛批准", custom_text or f"VIP 岛已批准《{meta['title']}》方案，立即推送双端 1+1 签收执行！")
+                self._append_msg("mac", self._phone_targets(), "decision", "VIP 岛批准", custom_text or f"VIP 岛已批准《{meta['title']}》方案，立即推送各真机席位 1+1 签收执行！")
             else:
                 self.flags["decision"] = "rejected"
                 self.phase = "done"
-                self._append_msg("mac", ["iphone", "android"], "decision", "VIP 岛暂缓", custom_text or "VIP 岛决定暂缓当前方案，各方保持观察与迭代。")
+                self._append_msg("mac", self._phone_targets(), "decision", "VIP 岛暂缓", custom_text or "VIP 岛决定暂缓当前方案，各方保持观察与迭代。")
             return
 
         if bid == "ack" and self.phase == "approved":
@@ -1697,9 +1846,12 @@ class MultiDeviceHub:
             elif dev == "android":
                 self.flags["an_acked"] = True
                 self._append_msg("android", ["mac"], "ack", "1+1 签收执行", custom_text or f"「{an_n}·{an_p}」已签收指令，与 {an_n} Agent 同步上线落实！")
-            if self.flags.get("ip_acked") and self.flags.get("an_acked"):
+            elif dev == "harmony":
+                self.flags["hm_acked"] = True
+                self._append_msg("harmony", ["mac"], "ack", "1+1 签收执行", custom_text or f"「{hm_n}·{hm_p}」已在鸿蒙端签收指令，与 {hm_n} Agent 同步上线落实！")
+            if self.flags.get("ip_acked") and self.flags.get("an_acked") and (not hm_online or self.flags.get("hm_acked")):
                 self.phase = "done"
-                self._append_msg("mac", ["iphone", "android"], "done", "1+1 闭环达成", f"《{meta['title']}》双端均已签收，结构化纪要/执行单已生成！")
+                self._append_msg("mac", self._phone_targets(), "done", "1+1 闭环达成", f"《{meta['title']}》各在线席位均已签收，结构化纪要/执行单已生成！")
             return
 
         # ── L1 ──
@@ -1708,14 +1860,17 @@ class MultiDeviceHub:
                 self.phase = "dispatched"
                 self.flags = {}
                 self.messages = []
-                self._append_msg("mac", ["iphone", "android"], "dispatch", "小稼派单", custom_text or f"Mac 总控小稼派单：请 {ip_n}（运营·{ip_p}）与 {an_n}（运营·{an_p}）在各自领域 Agent 辅助下完成真实数据自查！")
+                self._append_msg("mac", self._phone_targets(), "dispatch", "小稼派单", custom_text or f"Mac 总控小稼派单：请 {ip_n}（运营·{ip_p}）与 {an_n}（运营·{an_p}）在各自领域 Agent 辅助下完成真实数据自查！")
             elif bid == "l1_check" and self.phase == "dispatched":
                 if dev == "iphone":
                     self.flags["ip_checked"] = True
                     self._append_msg("iphone", ["mac"], "report", "自查上报", custom_text or f"「{ip_n}·{ip_p}」经 {ip_n} Agent 巡检核对，已完成本频道真实数据自查并上报。")
-                else:
+                elif dev == "android":
                     self.flags["an_checked"] = True
                     self._append_msg("android", ["mac"], "report", "自查上报", custom_text or f"「{an_n}·{an_p}」经 {an_n} Agent 巡检核对，已完成本频道真实数据自查并上报。")
+                elif dev == "harmony":
+                    self.flags["hm_checked"] = True
+                    self._append_msg("harmony", ["mac"], "report", "自查上报", custom_text or f"「{hm_n}·{hm_p}」经 {hm_n} Agent 鸿蒙端巡检核对，已完成本频道真实数据自查并上报。")
                 if self.flags.get("ip_checked") and self.flags.get("an_checked"):
                     self.phase = "self-checked"
             elif bid == "l1_consult" and self.phase == "self-checked":
@@ -1738,7 +1893,7 @@ class MultiDeviceHub:
                     if is_move
                     else f"小稼汇总：双端运营已就「详情页互推 + 本周补更」达成一致，联合方案已提交 VIP 岛审批。"
                 )
-                self._append_msg("mac", ["iphone", "android"], "arbitrate", "小稼仲裁", custom_text or txt)
+                self._append_msg("mac", self._phone_targets(), "arbitrate", "小稼仲裁", custom_text or txt)
 
         # ── L2 ──
         elif sc == "l2":
@@ -1809,7 +1964,7 @@ class MultiDeviceHub:
                 self.phase = "invited"
                 self.flags = {}
                 self.messages = []
-                self._append_msg("mac", ["iphone", "android"], "invite", "定向邀约专家", cfg["mac_open"].format(ip_n=ip_n, ip_p=ip_p, an_n=an_n, an_p=an_p, cnt=len(meta["participants"])))
+                self._append_msg("mac", self._phone_targets(), "invite", "定向邀约专家", cfg["mac_open"].format(ip_n=ip_n, ip_p=ip_p, an_n=an_n, an_p=an_p, cnt=len(meta["participants"])))
                 self._emit_council_voices("open")
             elif bid == "rs_pitch" and self.phase == "idle":
                 self.phase = "invited"
@@ -1824,14 +1979,16 @@ class MultiDeviceHub:
                 ag_n = aname(self.devices[dev]["agentId"])
                 if dev == "iphone":
                     self.flags["ip_joined"] = True
-                else:
+                elif dev == "android":
                     self.flags["an_joined"] = True
+                elif dev == "harmony":
+                    self.flags["hm_joined"] = True
                 join_txt = (
                     f"「{ag_n}专家·{pname}」接受 {ag_n} Agent 邀约，已 1+1 亲临研讨室！"
                     if mode == "human"
                     else f"「{ag_n}专家·{pname}」当前在忙，已授权 {ag_n} Agent 携带本领域数据先行代参！"
                 )
-                self._append_msg(dev, ["mac", "iphone", "android"], "join", "专家入场", join_txt, sender_mode=mode)
+                self._append_msg(dev, self._all_targets(), "join", "专家入场", join_txt, sender_mode=mode)
                 if self.flags.get("ip_joined") and self.flags.get("an_joined"):
                     self.phase = "round1"
             elif bid in ("rs_opt_a", "rs_opt_b") and self.phase == "round1":
@@ -1852,7 +2009,7 @@ class MultiDeviceHub:
                 self.phase = "pending-approval"
                 self._append_msg(
                     "mac",
-                    ["iphone", "android"],
+                    self._phone_targets(),
                     "converge",
                     "收敛研讨纪要",
                     f"小稼已收敛 {len(meta['participants'])} 域 1+1 共识——最终推荐路线：「{self.flags.get('choice')}」，已提交 VIP 岛立项审批！",

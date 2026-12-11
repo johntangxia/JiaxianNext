@@ -662,7 +662,7 @@ def resolve_action_capability(payload: dict[str, Any]) -> tuple[str | None, str]
         btn = str(payload.get("buttonId") or "").strip()
         if dev == "mac" or btn in MAC_CONTROL_BUTTONS:
             return "sandbox.dispatch", f"step:mac:{btn}"
-        if dev in ("iphone", "android"):
+        if dev in ("iphone", "android", "harmony"):
             return "pdca.channel.execute", f"step:{dev}:{btn}"
         return None, f"step:{dev}:{btn}"
 
