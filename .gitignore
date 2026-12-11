@@ -54,3 +54,5 @@ tmp/
 web/scripts/.tts-venv/
 web/scripts/.tts-cache/
 web/scripts/data/
+__pycache__/
+*.pyc
