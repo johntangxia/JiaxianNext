@@ -36,6 +36,7 @@ from hub_policy import (  # noqa: E402
     compute_contexts,
     compute_manifest,
     is_context_valid_for_account,
+    resolve_action_capability,
 )
 from hub_memory import (  # noqa: E402
     MemoryStore,
@@ -43,6 +44,7 @@ from hub_memory import (  # noqa: E402
     scope_label_for_namespace,
 )
 from hub_a2a import A2ARouterStore  # noqa: E402
+from hub_security import SecurityAuditStore, compute_payload_hash  # noqa: E402
 
 HOST = os.environ.get("HUB_HOST", "0.0.0.0")
 PORT = int(os.environ.get("HUB_PORT", "5192"))
@@ -330,6 +332,7 @@ class MultiDeviceHub:
         start_patrol: bool = True,
         a2a_rate_limits: dict[str, int] | None = None,
         a2a_window_seconds: float = 60.0,
+        security_approval_ttl: float = 600.0,
     ) -> None:
         self.lock = threading.Lock()
         self.policy = PolicyStore(data_dir=data_dir)
@@ -340,6 +343,10 @@ class MultiDeviceHub:
             memory=self.memory,
             rate_limits=a2a_rate_limits,
             window_seconds=a2a_window_seconds,
+        )
+        self.security = SecurityAuditStore(
+            data_dir=self.policy.data_dir,
+            approval_ttl_seconds=security_approval_ttl,
         )
         self.pdca_path = os.path.join(self.policy.data_dir, "pdca_state.json")
         self.lan_ip = detect_lan_ip() if start_patrol else "127.0.0.1"
@@ -409,6 +416,10 @@ class MultiDeviceHub:
             self._broadcast_locked()
 
     def broadcast_a2a_update(self) -> None:
+        with self.lock:
+            self._broadcast_locked()
+
+    def broadcast_security_update(self) -> None:
         with self.lock:
             self._broadcast_locked()
 
@@ -1015,6 +1026,7 @@ class MultiDeviceHub:
             "seq": self.seq,
             "permissionsVersion": self.policy.permissions_version,
             "a2aVersion": self.a2a.version,
+            "securityVersion": self.security.version,
             "lanIp": self.lan_ip,
             "scenarioId": self.scenario_id,
             "scenarioGroup": meta["group"],
@@ -2127,6 +2139,42 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
         context_revoked = not is_context_valid_for_account(bundle["account"], claims.get("activeContextId"))
         return claims, bundle["manifest"], context_revoked
 
+    def _audit(
+        self,
+        hub: MultiDeviceHub,
+        claims: dict | None,
+        manifest: dict | None,
+        *,
+        category: str,
+        severity: str,
+        action: str,
+        target: str,
+        result: str,
+        reason: str,
+        detail: str,
+        broadcast: bool = False,
+        bump_version: bool = False,
+    ) -> None:
+        """Handler 层统一审计记录（须在释放 hub.lock/a2a._lock/policy._lock 后调用；只读 GET 403 严禁 broadcast）。"""
+        acc_id = str((claims or {}).get("accountId") or "anonymous")
+        acc_name = str((manifest or {}).get("displayName") or acc_id)
+        actor_type = str((claims or {}).get("actorType") or "human")
+        hub.security.record_audit(
+            category=category,
+            severity=severity,
+            actor_account_id=acc_id,
+            actor_name=acc_name,
+            actor_type=actor_type,
+            action=action,
+            target=target,
+            result=result,
+            reason=reason,
+            detail=detail,
+            bump_version=bump_version or broadcast,
+        )
+        if broadcast:
+            hub.broadcast_security_update()
+
     def _reject_if_revoked(self, manifest: dict | None, context_revoked: bool) -> bool:
         if not context_revoked:
             return False
@@ -2160,6 +2208,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                     "lanIp": hub.lan_ip,
                     "scenarios": len(SCENARIO_META),
                     "permissionsVersion": hub.policy.permissions_version,
+                    "securityVersion": hub.security.version,
                     "accountCount": len(hub.policy.accounts),
                 },
             )
@@ -2220,6 +2269,21 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 return
             ok, status, reason = authorize_admin_human(claims, manifest)
             if not ok:
+                # 只读 GET 403 严禁 broadcast，防 SSE 放大死循环
+                self._audit(
+                    hub,
+                    claims,
+                    manifest,
+                    category="l4_blocked",
+                    severity="critical" if claims.get("actorType") == "agent" else "warning",
+                    action="越权访问全站账号权限目录",
+                    target="GET /api/permissions/accounts",
+                    result="blocked",
+                    reason=reason,
+                    detail=f"拒绝访问全站账号目录：{reason}",
+                    broadcast=False,
+                    bump_version=False,
+                )
                 self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
                 return
             role = (qs.get("role") or ["all"])[0]
@@ -2289,6 +2353,45 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             if self._reject_if_revoked(manifest, context_revoked):
                 return
             self._send_json(200, hub.a2a.get_stats_for(claims, manifest))
+            return
+
+        if parsed.path in ("/api/security/overview", "/api/security/audit-logs"):
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims or not manifest:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
+            can_audit = bool((manifest.get("dataScope") or {}).get("canViewAuditLog"))
+            if claims.get("actorType") != "human" or not can_audit:
+                reason = "agent_forbidden_l4" if claims.get("actorType") != "human" else "missing_audit_log_scope"
+                # 只读 GET 403 仅落盘不广播，杜绝 GET 403 -> SSE -> GET 403 死循环
+                self._audit(
+                    hub,
+                    claims,
+                    manifest,
+                    category="l4_blocked",
+                    severity="critical" if claims.get("actorType") != "human" else "warning",
+                    action=f"越权读取安全中心接口 {parsed.path}",
+                    target=parsed.path,
+                    result="blocked",
+                    reason=reason,
+                    detail=f"拒绝非管理员或 Agent 令牌读取安全审计数据：{reason}",
+                    broadcast=False,
+                    bump_version=False,
+                )
+                self._send_json(403, {"error": "forbidden", "reason": reason})
+                return
+            if parsed.path == "/api/security/overview":
+                self._send_json(200, hub.security.get_overview())
+                return
+            cat = (qs.get("category") or [""])[0]
+            sev = (qs.get("severity") or [""])[0]
+            try:
+                lim = int((qs.get("limit") or ["100"])[0])
+            except ValueError:
+                lim = 100
+            self._send_json(200, hub.security.list_audit_logs(category=cat, severity=sev, limit=lim))
             return
 
         if parsed.path == "/events":
@@ -2450,6 +2553,19 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 return
             ok, status, reason = authorize_admin_human(claims, manifest)
             if not ok:
+                self._audit(
+                    hub,
+                    claims,
+                    manifest,
+                    category="l4_blocked",
+                    severity="critical" if claims.get("actorType") == "agent" else "warning",
+                    action="越权发起频道负责人换岗交接",
+                    target=str(payload.get("channelId") or "handover"),
+                    result="blocked",
+                    reason=reason,
+                    detail=f"拒绝非人类管理员发起换岗交接：{reason}",
+                    broadcast=True,
+                )
                 self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
                 return
             channel_id = str(payload.get("channelId") or "").strip()
@@ -2473,6 +2589,20 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 note=note,
             )
             res["channelMemoryCount"] = mem_count
+            self._audit(
+                hub,
+                claims,
+                manifest,
+                category="policy_change",
+                severity="info",
+                action=f"完成频道「{channel_id}」负责人换岗交接",
+                target=f"{from_id}->{to_id}",
+                result="allowed",
+                reason="handover_completed",
+                detail=f"旧负责人 {res['fromAccount'].get('displayName')} 已交接至 {res['toAccount'].get('displayName')}（传承记忆 {mem_count} 条）。",
+                broadcast=False,
+                bump_version=True,
+            )
             hub.broadcast_permissions_update()
             self._send_json(200, res)
             return
@@ -2493,6 +2623,20 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 invitation_id=str(payload.get("invitationId") or "") or None,
                 check_limit=True,
             )
+            if code in (403, 429):
+                self._audit(
+                    hub,
+                    claims,
+                    manifest,
+                    category="a2a_blocked",
+                    severity="warning" if code == 429 else "critical",
+                    action=f"A2A 路由防火墙拦截（目标 {payload.get('targetTier')}）",
+                    target=str(payload.get("targetId") or payload.get("channelId") or "a2a"),
+                    result="blocked",
+                    reason=str(res.get("reason") or res.get("error") or f"http_{code}"),
+                    detail=f"A2A 跨层路由被拒绝（HTTP {code}）：{res.get('reason') or res.get('error')}",
+                    broadcast=True,
+                )
             self._send_json(code, res)
             return
 
@@ -2513,6 +2657,20 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             )
             if code == 201:
                 hub.broadcast_a2a_update()
+            elif code in (403, 429):
+                self._audit(
+                    hub,
+                    claims,
+                    manifest,
+                    category="a2a_blocked",
+                    severity="warning",
+                    action="拦截非法 A2A 研讨邀约创建",
+                    target=str(payload.get("channelId") or "invitation"),
+                    result="blocked",
+                    reason=str(res.get("reason") or res.get("error") or f"http_{code}"),
+                    detail=f"A2A 邀约创建被拦截（HTTP {code}）：{res.get('reason') or res.get('error')}",
+                    broadcast=True,
+                )
             self._send_json(code, res)
             return
 
@@ -2535,6 +2693,20 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                     code, res = hub.a2a.generate_pre_research(claims, manifest, inv_id)
                     if code == 200:
                         hub.broadcast_a2a_update()
+                    elif code in (403, 429):
+                        self._audit(
+                            hub,
+                            claims,
+                            manifest,
+                            category="a2a_blocked",
+                            severity="warning",
+                            action="拦截 A2A 预研草稿生成",
+                            target=inv_id,
+                            result="blocked",
+                            reason=str(res.get("reason") or res.get("error") or f"http_{code}"),
+                            detail=f"拒绝 pre-research（HTTP {code}）：{res.get('reason') or res.get('error')}",
+                            broadcast=True,
+                        )
                     self._send_json(code, res)
                     return
                 if sub_action == "submit":
@@ -2554,18 +2726,160 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                             topic=str(inv.get("topic") or ""),
                             text=str(inv.get("finalText") or ""),
                         )
+                    elif code in (403, 429):
+                        self._audit(
+                            hub,
+                            claims,
+                            manifest,
+                            category="l4_blocked" if claims.get("actorType") == "agent" else "a2a_blocked",
+                            severity="critical" if claims.get("actorType") == "agent" else "warning",
+                            action="拦截 A2A 专家结论提交",
+                            target=inv_id,
+                            result="blocked",
+                            reason=str(res.get("reason") or res.get("error") or f"http_{code}"),
+                            detail=f"拒绝专家提交（HTTP {code}）：{res.get('reason') or res.get('error')}",
+                            broadcast=True,
+                        )
                     self._send_json(code, res)
                     return
                 if sub_action == "adopt":
                     code, res = hub.a2a.adopt_response(claims, manifest, inv_id)
                     if code == 200:
                         hub.broadcast_a2a_update()
+                    elif code in (403, 429):
+                        self._audit(
+                            hub,
+                            claims,
+                            manifest,
+                            category="l4_blocked" if claims.get("actorType") == "agent" else "a2a_blocked",
+                            severity="critical" if claims.get("actorType") == "agent" else "warning",
+                            action="拦截 A2A 专家结论采纳",
+                            target=inv_id,
+                            result="blocked",
+                            reason=str(res.get("reason") or res.get("error") or f"http_{code}"),
+                            detail=f"拒绝采纳（HTTP {code}）：{res.get('reason') or res.get('error')}",
+                            broadcast=True,
+                        )
+                    self._send_json(code, res)
+                    return
+
+        if parsed.path == "/api/security/approvals":
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims or not manifest:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
+            raw_p = payload.get("rawPayload")
+            if not isinstance(raw_p, dict):
+                raw_p = {
+                    "actionType": str(payload.get("actionType") or ""),
+                    "capability": str(payload.get("capability") or ""),
+                    "action": str(payload.get("action") or ""),
+                    "payloadSummary": str(payload.get("payloadSummary") or ""),
+                }
+            code, res = hub.security.create_approval(
+                claims=claims,
+                manifest=manifest,
+                capability=str(payload.get("capability") or ""),
+                action_type=str(payload.get("actionType") or ""),
+                action_label=str(payload.get("action") or ""),
+                payload_summary=str(payload.get("payloadSummary") or ""),
+                raw_payload=raw_p,
+            )
+            if code == 201:
+                hub.broadcast_security_update()
+            self._send_json(code, res)
+            return
+
+        if len(raw_segs) == 5 and raw_segs[:3] == ["api", "security", "approvals"]:
+            approval_id = urllib.parse.unquote(raw_segs[3]).strip()
+            sub_action = urllib.parse.unquote(raw_segs[4]).strip()
+            if sub_action in ("decide", "consume"):
+                claims, manifest, context_revoked = self._authenticate(parsed)
+                if not claims or not manifest:
+                    self._send_json(401, {"error": "unauthorized"})
+                    return
+                if self._reject_if_revoked(manifest, context_revoked):
+                    return
+                if not approval_id:
+                    self._send_json(400, {"error": "missing_approval_id"})
+                    return
+                if sub_action == "decide":
+                    ok, status, reason = authorize_admin_human(claims, manifest)
+                    if not ok:
+                        self._audit(
+                            hub,
+                            claims,
+                            manifest,
+                            category="l4_blocked",
+                            severity="critical",
+                            action=f"拦截越权审批 L3 单据 {approval_id}",
+                            target=approval_id,
+                            result="blocked",
+                            reason=reason,
+                            detail=f"拒绝非人类 L0 管理员审批单据 {approval_id}：{reason}",
+                            broadcast=True,
+                        )
+                        self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
+                        return
+                    code, res = hub.security.decide_approval(
+                        approval_id=approval_id,
+                        decision=str(payload.get("decision") or ""),
+                        decider_account_id=claims["accountId"],
+                        decider_name=str(manifest.get("displayName") or claims["accountId"]),
+                        decider_actor_type="human",
+                    )
+                    if code == 200:
+                        hub.broadcast_security_update()
+                    self._send_json(code, res)
+                    return
+
+                if sub_action == "consume":
+                    cap = str(payload.get("capability") or "").strip()
+                    atype = str(payload.get("actionType") or "").strip()
+                    if not cap or cap not in set(manifest.get("capabilities") or []):
+                        self._audit(
+                            hub,
+                            claims,
+                            manifest,
+                            category="l4_blocked",
+                            severity="warning",
+                            action=f"拦截无权限核销审批单 {approval_id}",
+                            target=f"{approval_id}:{cap}",
+                            result="blocked",
+                            reason=f"missing_capability:{cap}",
+                            detail=f"账号 {claims['accountId']} 缺少能力 {cap}，拒绝核销 {approval_id}",
+                            broadcast=True,
+                        )
+                        self._send_json(403, {"error": "forbidden", "reason": f"missing_capability:{cap}"})
+                        return
+                    raw_p = payload.get("rawPayload")
+                    if not isinstance(raw_p, dict):
+                        raw_p = {
+                            "actionType": atype,
+                            "capability": cap,
+                            "action": str(payload.get("action") or ""),
+                            "payloadSummary": str(payload.get("payloadSummary") or ""),
+                        }
+                    p_hash = compute_payload_hash(atype, raw_p)
+                    code, res = hub.security.consume_approval(
+                        approval_id=approval_id,
+                        requester_account_id=claims["accountId"],
+                        requester_name=str(manifest.get("displayName") or claims["accountId"]),
+                        requester_actor_type=str(claims.get("actorType") or "human"),
+                        expected_capability=cap,
+                        expected_action_type=atype,
+                        expected_payload_hash=p_hash,
+                    )
+                    if code in (200, 403, 409):
+                        hub.broadcast_security_update()
                     self._send_json(code, res)
                     return
 
         if parsed.path == "/action":
             claims, manifest, context_revoked = self._authenticate(parsed)
-            if not claims:
+            if not claims or not manifest:
                 self._send_json(401, {"error": "unauthorized"})
                 return
             if self._reject_if_revoked(manifest, context_revoked):
@@ -2574,12 +2888,118 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 room_snap = hub.snapshot()
             ok, status, reason = authorize_action(claims, manifest, payload, room_snap)
             if not ok:
+                self._audit(
+                    hub,
+                    claims,
+                    manifest,
+                    category="l4_blocked" if claims.get("actorType") == "agent" else "action_blocked",
+                    severity="warning",
+                    action=f"拦截越权动作 {payload.get('action')}",
+                    target=str(payload.get("action") or "action"),
+                    result="blocked",
+                    reason=reason,
+                    detail=f"账号 {claims['accountId']}({claims.get('actorType')}) 发起动作被拒：{reason}",
+                    broadcast=True,
+                )
                 self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
                 return
+
+            resolved_cap, canonical_action_key = resolve_action_capability(payload)
+            action_policy = manifest.get("actionPolicy") or {}
+            risk_tier = str(action_policy.get(resolved_cap) or "L1_AUTO") if resolved_cap else "L1_AUTO"
+
+            # Phase 4 Agent 代理令牌风险分层闸门（L4_FORBIDDEN 硬拒绝 / L3_CONFIRM 强制 HITL 确认与单锁一次性核销）
+            if claims.get("actorType") == "agent" and resolved_cap:
+                if risk_tier == "L4_FORBIDDEN":
+                    self._audit(
+                        hub,
+                        claims,
+                        manifest,
+                        category="l4_blocked",
+                        severity="critical",
+                        action=f"拦截 Agent L4 禁区动作：{canonical_action_key}",
+                        target=f"{resolved_cap}:{canonical_action_key}",
+                        result="blocked",
+                        reason="agent_forbidden_l4",
+                        detail=f"能力 {resolved_cap} 已被策略设为 L4_FORBIDDEN，硬拒绝 Agent 令牌执行 {canonical_action_key}。",
+                        broadcast=True,
+                    )
+                    self._send_json(
+                        403,
+                        {
+                            "error": "forbidden",
+                            "reason": "agent_forbidden_l4",
+                            "capability": resolved_cap,
+                            "actionType": canonical_action_key,
+                        },
+                    )
+                    return
+
+                if risk_tier == "L3_CONFIRM":
+                    approval_id = str(payload.get("approvalId") or "").strip()
+                    p_hash = compute_payload_hash(canonical_action_key, payload)
+                    if not approval_id:
+                        title_hint = str(payload.get("title") or payload.get("buttonId") or payload.get("scenarioId") or canonical_action_key)
+                        code, res = hub.security.create_approval(
+                            claims=claims,
+                            manifest=manifest,
+                            capability=resolved_cap,
+                            action_type=canonical_action_key,
+                            action_label=f"Agent 请求执行高危动作：{title_hint}",
+                            payload_summary=f"动作 {canonical_action_key}（能力 {resolved_cap}）触发 L3_CONFIRM 闸门，等待 L0 人类管理员确认。",
+                            raw_payload=payload,
+                        )
+                        if code == 201:
+                            hub.broadcast_security_update()
+                            self._send_json(
+                                202,
+                                {
+                                    "status": "pending_approval",
+                                    "error": "l3_confirm_required",
+                                    "reason": "l3_confirm_required",
+                                    "approval": res["approval"],
+                                    "securityVersion": res["securityVersion"],
+                                },
+                            )
+                            return
+                        self._send_json(code, res)
+                        return
+
+                    # 携带 approvalId：先单锁原子核销，释放锁后再执行 hub.handle_action
+                    code, res = hub.security.consume_approval(
+                        approval_id=approval_id,
+                        requester_account_id=claims["accountId"],
+                        requester_name=str(manifest.get("displayName") or claims["accountId"]),
+                        requester_actor_type="agent",
+                        expected_capability=resolved_cap,
+                        expected_action_type=canonical_action_key,
+                        expected_payload_hash=p_hash,
+                    )
+                    if code != 200:
+                        if code in (403, 409):
+                            hub.broadcast_security_update()
+                        self._send_json(code, res)
+                        return
+
             state = hub.handle_action(payload)
             if str(payload.get("action") or "").startswith(("pdca_", "patrol_")):
                 with hub.lock:
                     hub._save_pdca_state_locked()
+            if claims.get("actorType") == "human" and resolved_cap in ("sandbox.dispatch", "pdca.global.manage"):
+                self._audit(
+                    hub,
+                    claims,
+                    manifest,
+                    category="gateway_exec",
+                    severity="info",
+                    action=f"人类直接执行高危动作：{canonical_action_key}",
+                    target=f"{resolved_cap}:{canonical_action_key}",
+                    result="allowed",
+                    reason="human_direct_exec",
+                    detail=f"人类账号 {manifest.get('displayName') or claims['accountId']} 直接执行 {canonical_action_key}。",
+                    broadcast=False,
+                    bump_version=True,
+                )
             self._send_json(200, state)
             return
 
@@ -2588,6 +3008,44 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
     def do_PUT(self) -> None:
         hub = self._hub()
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/security/policy":
+            claims, manifest, context_revoked = self._authenticate(parsed)
+            if not claims or not manifest:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if self._reject_if_revoked(manifest, context_revoked):
+                return
+            ok, status, reason = authorize_admin_human(claims, manifest)
+            if not ok:
+                self._audit(
+                    hub,
+                    claims,
+                    manifest,
+                    category="l4_blocked",
+                    severity="critical",
+                    action="拦截越权修改安全边界策略",
+                    target="PUT /api/security/policy",
+                    result="blocked",
+                    reason=reason,
+                    detail=f"拒绝非人类管理员修改安全边界策略：{reason}",
+                    broadcast=True,
+                )
+                self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
+                return
+            payload = self._read_json_body()
+            code, res = hub.security.update_policy(
+                actor_account_id=claims["accountId"],
+                actor_name=str(manifest.get("displayName") or claims["accountId"]),
+                actor_type="human",
+                twin_active=payload.get("twinActive") if "twinActive" in payload else None,
+                boundary_id=payload.get("boundaryId") if "boundaryId" in payload else None,
+                enabled=payload.get("enabled") if "enabled" in payload else None,
+            )
+            if code in (200, 403):
+                hub.broadcast_security_update()
+            self._send_json(code, res)
+            return
+
         prefix = "/api/permissions/accounts/"
         if parsed.path.startswith(prefix):
             claims, manifest, context_revoked = self._authenticate(parsed)
@@ -2598,6 +3056,19 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
                 return
             ok, status, reason = authorize_admin_human(claims, manifest)
             if not ok:
+                self._audit(
+                    hub,
+                    claims,
+                    manifest,
+                    category="l4_blocked",
+                    severity="critical",
+                    action="拦截越权修改账号权限配置",
+                    target=parsed.path,
+                    result="blocked",
+                    reason=reason,
+                    detail=f"拒绝非人类管理员修改账号权限：{reason}",
+                    broadcast=True,
+                )
                 self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
                 return
             target_id = urllib.parse.unquote(parsed.path[len(prefix):]).strip("/")
@@ -2615,6 +3086,20 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             if not updated:
                 self._send_json(404, {"error": "account_not_found"})
                 return
+            self._audit(
+                hub,
+                claims,
+                manifest,
+                category="policy_change",
+                severity="info",
+                action=f"修改账号权限配置：{updated.get('displayName') or target_id}",
+                target=target_id,
+                result="allowed",
+                reason="account_permissions_updated",
+                detail=f"L0 人类管理员 {manifest.get('displayName') or claims['accountId']} 更新了 {target_id} 的角色/能力/自主等级覆盖。",
+                broadcast=False,
+                bump_version=True,
+            )
             hub.broadcast_permissions_update()
             self._send_json(200, updated)
             return

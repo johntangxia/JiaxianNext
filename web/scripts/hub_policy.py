@@ -638,6 +638,47 @@ def authorize_admin_human(
     return True, 200, "ok"
 
 
+def resolve_action_capability(payload: dict[str, Any]) -> tuple[str | None, str]:
+    """单一事实来源：将 /action 请求解析为 (标准 capability_id, canonical_action_key)。
+
+    同时服务于 authorize_action 23-Action 权限矩阵与 Phase 4 的 L3_CONFIRM / L4_FORBIDDEN 风险闸门，
+    确保 step(device=='mac' 或 MAC_CONTROL_BUTTONS) 与 CHANNEL_EXEC_ACTIONS(device=='mac') 无绕过盲区。
+    """
+    action = str(payload.get("action") or "").strip()
+    if not action:
+        return None, ""
+
+    if action in DISPATCH_ACTIONS:
+        return "sandbox.dispatch", action
+
+    if action in PDCA_GLOBAL_ACTIONS:
+        return "pdca.global.manage", action
+
+    if action == "set_agent":
+        return "sandbox.demo_seat", "set_agent"
+
+    if action == "step":
+        dev = str(payload.get("device") or "").strip()
+        btn = str(payload.get("buttonId") or "").strip()
+        if dev == "mac" or btn in MAC_CONTROL_BUTTONS:
+            return "sandbox.dispatch", f"step:mac:{btn}"
+        if dev in ("iphone", "android"):
+            return "pdca.channel.execute", f"step:{dev}:{btn}"
+        return None, f"step:{dev}:{btn}"
+
+    if action in CHANNEL_EXEC_ACTIONS:
+        dev = str(payload.get("device") or "").strip()
+        if action == "iphone_consult":
+            dev = "iphone"
+        elif action == "android_reply":
+            dev = "android"
+        if dev == "mac":
+            return "sandbox.dispatch", f"{action}:mac"
+        return "pdca.channel.execute", f"{action}:{dev or 'iphone'}"
+
+    return None, action
+
+
 def authorize_action(
     claims: dict[str, Any] | None,
     manifest: dict[str, Any] | None,
@@ -655,14 +696,16 @@ def authorize_action(
     participants = set(room_state.get("participants") or [])
     devices = room_state.get("devices") or {}
 
-    # 1. 场景调度与总控（6 项）
-    if action in DISPATCH_ACTIONS:
+    resolved_cap, _ = resolve_action_capability(payload)
+
+    # 1. 场景调度与总控（6 项）及 Mac 控台 step / channel_exec(mac)
+    if resolved_cap == "sandbox.dispatch":
         if "sandbox.dispatch" in caps:
             return True, 200, "ok"
         return False, 403, "missing_capability:sandbox.dispatch"
 
     # 2. PDCA 全站与定时巡检（8 项）
-    if action in PDCA_GLOBAL_ACTIONS:
+    if resolved_cap == "pdca.global.manage":
         if "pdca.global.manage" in caps:
             return True, 200, "ok"
         return False, 403, "missing_capability:pdca.global.manage"
@@ -678,30 +721,17 @@ def authorize_action(
             return True, 200, "ok"
         return False, 403, "missing_capability:sandbox.demo_seat"
 
-    # 4. 交互步骤 step：Mac 总控动作 vs 手机频道响应精细拆分（1 项）
-    if action == "step":
-        dev = str(payload.get("device") or "")
-        btn = str(payload.get("buttonId") or "")
-        if dev == "mac" or btn in MAC_CONTROL_BUTTONS:
-            if "sandbox.dispatch" in caps:
-                return True, 200, "ok"
-            return False, 403, "missing_capability:sandbox.dispatch"
-        if dev in ("iphone", "android"):
-            return _check_channel_exec_scope(caps, tier, scope_channels, participants, devices, dev)
-        return False, 403, "invalid_step_device"
-
-    # 5. 频道协同与 1+1 响应（7 项）
-    if action in CHANNEL_EXEC_ACTIONS:
+    # 4. 手机端 step 与频道协同 1+1 响应（保留 seminar.participate 兼容性校验）
+    if resolved_cap == "pdca.channel.execute":
         dev = str(payload.get("device") or "")
         if action == "iphone_consult":
             dev = "iphone"
         elif action == "android_reply":
             dev = "android"
-        if dev == "mac":
-            if "sandbox.dispatch" in caps:
-                return True, 200, "ok"
-            return False, 403, "missing_capability:sandbox.dispatch"
         return _check_channel_exec_scope(caps, tier, scope_channels, participants, devices, dev or "iphone")
+
+    if action == "step":
+        return False, 403, "invalid_step_device"
 
     return False, 403, f"unknown_or_forbidden_action:{action}"
 
