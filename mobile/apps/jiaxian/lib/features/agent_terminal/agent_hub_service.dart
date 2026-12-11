@@ -130,6 +130,7 @@ class DeviceScenarioMeta {
 class DeviceHubState {
   const DeviceHubState({
     required this.permissionsVersion,
+    this.a2aVersion = 1,
     required this.scenarioId,
     required this.partnerRole,
     required this.scenarios,
@@ -153,6 +154,7 @@ class DeviceHubState {
   });
 
   final int permissionsVersion;
+  final int a2aVersion;
   final String scenarioId;
   final String partnerRole;
   final List<DeviceScenarioMeta> scenarios;
@@ -194,6 +196,7 @@ class DeviceHubState {
     }
     return DeviceHubState(
       permissionsVersion: (j['permissionsVersion'] as num?)?.toInt() ?? 1,
+      a2aVersion: (j['a2aVersion'] as num?)?.toInt() ?? 1,
       scenarioId: j['scenarioId'] as String? ?? 'l1',
       partnerRole: j['partnerRole'] as String? ?? 'ops',
       scenarios: scs,
@@ -232,11 +235,18 @@ class AgentHubController extends ChangeNotifier {
       : 'acc_lead_compute';
   String authToken = '';
   int permissionsVersion = 1;
+  int a2aVersion = 0;
   bool demoSeatFollow = true;
   PermissionManifest _manifest = _initialDefaultManifest();
   String activeContextId = '';
   List<AgentContextSummary> availableContexts = const [];
   List<ScopedMemoryItem> scopedMemories = const [];
+  List<SeminarInvitation> seminarInvitations = const [];
+  List<CertifiedExpertItem> channelExperts = const [];
+
+  int get pendingSeminarInviteCount => seminarInvitations
+      .where((i) => i.expertAccountId == accountId && i.isPendingForExpert)
+      .length;
 
   static List<AgentContextSummary> _defaultContextsForManifest(
     PermissionManifest m,
@@ -332,11 +342,19 @@ class AgentHubController extends ChangeNotifier {
 
   void debugResetForTest() {
     scopedMemories = const [];
+    seminarInvitations = const [];
+    channelExperts = const [];
+    a2aVersion = 0;
     debugSetManifestForTest(
       PermissionManifest.adminDefault(),
       isConnected: true,
       seatFollow: true,
     );
+  }
+
+  void debugSetSeminarInvitationsForTest(List<SeminarInvitation> next) {
+    seminarInvitations = List.unmodifiable(next);
+    notifyListeners();
   }
 
   /// 仅供单测验证换岗吊销（contextRevoked == true）优雅回落逻辑。
@@ -554,8 +572,12 @@ class AgentHubController extends ChangeNotifier {
             agentId = _manifest.channelIds.first;
           }
           await _persistPrefs();
+          seminarInvitations = const [];
+          channelExperts = const [];
+          a2aVersion = 0;
           notifyListeners();
           unawaited(fetchScopedMemories());
+          unawaited(fetchSeminarInvitations());
           return true;
         }
       }
@@ -598,8 +620,12 @@ class AgentHubController extends ChangeNotifier {
             agentId = _manifest.channelIds.first;
           }
           await _persistPrefs();
+          seminarInvitations = const [];
+          channelExperts = const [];
+          a2aVersion = 0;
           notifyListeners();
           unawaited(fetchScopedMemories());
+          unawaited(fetchSeminarInvitations());
           return true;
         }
       }
@@ -635,9 +661,13 @@ class AgentHubController extends ChangeNotifier {
       agentId = _manifest.channelIds.first;
     }
     await _persistPrefs();
+    seminarInvitations = const [];
+    channelExperts = const [];
+    a2aVersion = 0;
     notifyListeners();
     if (!_isHubWidgetTest) {
       unawaited(fetchScopedMemories());
+      unawaited(fetchSeminarInvitations());
     }
     return true;
   }
@@ -750,6 +780,185 @@ class AgentHubController extends ChangeNotifier {
       }
     } catch (_) {}
     return null;
+  }
+
+  Future<List<CertifiedExpertItem>> fetchChannelExperts(String channelId) async {
+    if (_isHubWidgetTest || authToken.isEmpty || !_manifest.canInviteExpert) {
+      return const [];
+    }
+    try {
+      final uri = Uri.http('$macHost:5192', '/api/a2a/experts', {
+        if (channelId.isNotEmpty) 'channel': channelId,
+      });
+      final res = await http
+          .get(uri, headers: {'Authorization': 'Bearer $authToken'})
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+        final list = (decoded['experts'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(CertifiedExpertItem.fromJson)
+            .toList();
+        channelExperts = List.unmodifiable(list);
+        notifyListeners();
+        return list;
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<List<SeminarInvitation>?> fetchSeminarInvitations() async {
+    if (_isHubWidgetTest || authToken.isEmpty) return null;
+    final expectedAccount = accountId;
+    final expectedCtx = _manifest.contextId;
+    try {
+      final res = await http
+          .get(
+            Uri.parse('http://$macHost:5192/api/a2a/invitations'),
+            headers: {'Authorization': 'Bearer $authToken'},
+          )
+          .timeout(const Duration(seconds: 4));
+      if (accountId != expectedAccount || _manifest.contextId != expectedCtx) {
+        return null;
+      }
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+        final list = (decoded['invitations'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(SeminarInvitation.fromJson)
+            .toList();
+        seminarInvitations = List.unmodifiable(list);
+        a2aVersion = (decoded['a2aVersion'] as num?)?.toInt() ?? a2aVersion;
+        notifyListeners();
+        return list;
+      } else if (res.statusCode == 403) {
+        unawaited(refreshPermissions());
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<String?> createSeminarInvitation({
+    required String channelId,
+    required String expertAccountId,
+    required String topic,
+    String question = '',
+  }) async {
+    if (_isHubWidgetTest || authToken.isEmpty) return '当前处于离线模式';
+    try {
+      final res = await http
+          .post(
+            Uri.parse('http://$macHost:5192/api/a2a/invitations'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $authToken',
+            },
+            body: jsonEncode({
+              'channelId': channelId,
+              'expertAccountId': expertAccountId,
+              'topic': topic.trim(),
+              'question': question.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 201) {
+        await fetchSeminarInvitations();
+        return null;
+      }
+      if (res.statusCode == 429) return '请求过于频繁，请稍后再试';
+      if (res.statusCode == 403) return '权限不足或跨频道越权';
+      return '发起邀请失败 (HTTP ${res.statusCode})';
+    } catch (_) {
+      return '网络不可达，请检查局域网连接';
+    }
+  }
+
+  Future<SeminarInvitation?> preResearchInvitation(String invitationId) async {
+    if (_isHubWidgetTest || authToken.isEmpty) return null;
+    try {
+      final res = await http
+          .post(
+            Uri.parse(
+              'http://$macHost:5192/api/a2a/invitations/${Uri.encodeComponent(invitationId)}/pre-research',
+            ),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $authToken',
+            },
+            body: '{}',
+          )
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+        final invJson = decoded['invitation'] as Map<String, dynamic>?;
+        await fetchSeminarInvitations();
+        return invJson != null ? SeminarInvitation.fromJson(invJson) : null;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<String?> submitSeminarResponse(
+    String invitationId,
+    String finalText, {
+    bool saveToPersonalMemory = true,
+  }) async {
+    if (_isHubWidgetTest || authToken.isEmpty) return '当前处于离线模式';
+    try {
+      final res = await http
+          .post(
+            Uri.parse(
+              'http://$macHost:5192/api/a2a/invitations/${Uri.encodeComponent(invitationId)}/submit',
+            ),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $authToken',
+            },
+            body: jsonEncode({
+              'finalText': finalText.trim(),
+              'saveToPersonalMemory': saveToPersonalMemory,
+            }),
+          )
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        await fetchSeminarInvitations();
+        if (saveToPersonalMemory) {
+          unawaited(fetchScopedMemories());
+        }
+        return null;
+      }
+      if (res.statusCode == 429) return '提交频率超限，请稍后再试';
+      return '回传研讨室失败 (HTTP ${res.statusCode})';
+    } catch (_) {
+      return '网络不可达';
+    }
+  }
+
+  Future<String?> adoptSeminarResponse(String invitationId) async {
+    if (_isHubWidgetTest || authToken.isEmpty) return '当前处于离线模式';
+    try {
+      final res = await http
+          .post(
+            Uri.parse(
+              'http://$macHost:5192/api/a2a/invitations/${Uri.encodeComponent(invitationId)}/adopt',
+            ),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $authToken',
+            },
+            body: '{}',
+          )
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        await fetchSeminarInvitations();
+        unawaited(fetchScopedMemories());
+        return null;
+      }
+      if (res.statusCode == 409) return '该观点已采纳或尚未回传';
+      return '采纳失败 (HTTP ${res.statusCode})';
+    } catch (_) {
+      return '网络不可达';
+    }
   }
 
   Future<DemoDirectoryPage?> fetchDemoDirectory({
@@ -1087,9 +1296,12 @@ class AgentHubController extends ChangeNotifier {
 
   void _handleRoomUpdate(DeviceHubState next) {
     room = next;
-    // 权限版本热更新：SSE 仅传递单调版本号，各机凭各自 Bearer Token 拉取私有 Manifest
+    // 权限与 A2A 研讨版本热更新：必须置于下方早退守卫之前，确保 L2+ 受邀专家实时收到研讨邀请
     if (next.permissionsVersion > permissionsVersion) {
       unawaited(refreshPermissions());
+    }
+    if (next.a2aVersion > a2aVersion && authToken.isNotEmpty) {
+      unawaited(fetchSeminarInvitations());
     }
     // 账号会话与演练席位解耦：仅当具备 sandbox.demo_seat 且开启跟随开关时，才同步席位 agentId
     final syncedAgent = role == 'iphone' ? next.iphoneAgentId : next.androidAgentId;

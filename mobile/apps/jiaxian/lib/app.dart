@@ -366,6 +366,7 @@ class _JiaxianMainShellState extends State<_JiaxianMainShell> {
       ),
       VideoTab(
         store: widget.store,
+        xiaoJiaStore: widget.xiaoJiaStore,
         scrollController: _controllers[1],
         onScrollOffset: _handleScroll,
       ),
@@ -377,12 +378,14 @@ class _JiaxianMainShellState extends State<_JiaxianMainShell> {
       ),
       MessagesTab(
         store: widget.store,
+        xiaoJiaStore: widget.xiaoJiaStore,
         scrollController: _controllers[3],
         onScrollOffset: _handleScroll,
         onOpenOperations: _openOperations,
       ),
       ProfileTab(
         store: widget.store,
+        xiaoJiaStore: widget.xiaoJiaStore,
         scrollController: _controllers[4],
         onScrollOffset: _handleScroll,
         onOpenOperations: _openOperations,

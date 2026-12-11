@@ -10,6 +10,8 @@ import '../../design/optical_water_ripple.dart';
 import '../agent_terminal/agent_hub_service.dart';
 import '../agent_terminal/agent_sprite_widget.dart';
 import '../agent_terminal/agent_terminal_screen.dart';
+import '../assistant/seminar_collab_sheet.dart';
+import '../assistant/xiaojia_store.dart';
 import 'post_detail_screen.dart';
 
 /// Tab 4: 消息 — Interactive notifications center (评论回复 / 赞与收藏 / 系统与运营)
@@ -18,12 +20,14 @@ class MessagesTab extends StatefulWidget {
   const MessagesTab({
     super.key,
     required this.store,
+    this.xiaoJiaStore,
     required this.scrollController,
     required this.onScrollOffset,
     required this.onOpenOperations,
   });
 
   final JiaxianStore store;
+  final XiaoJiaStore? xiaoJiaStore;
   final ScrollController scrollController;
   final ValueChanged<double> onScrollOffset;
   final ValueChanged<String?> onOpenOperations;
@@ -67,7 +71,11 @@ class _MessagesTabState extends State<MessagesTab> {
       if (post != null) {
         await Navigator.of(context).push(
           CupertinoPageRoute<void>(
-            builder: (_) => PostDetailScreen(post: post, store: widget.store),
+            builder: (_) => PostDetailScreen(
+              post: post,
+              store: widget.store,
+              xiaoJiaStore: widget.xiaoJiaStore,
+            ),
           ),
         );
       }
@@ -103,6 +111,81 @@ class _MessagesTabState extends State<MessagesTab> {
               ),
               slivers: [
                 SliverToBoxAdapter(child: SizedBox(height: topPadding + 104)),
+                // Phase 3: L1↔L2 课题研讨邀请置顶卡（严格门控：仅认证专家 L2+ 或 L1/L0 且有邀请时显示，普通用户零噪音）
+                if ((hub.manifest.canParticipateSeminar ||
+                        hub.manifest.canInviteExpert) &&
+                    hub.seminarInvitations.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalPadding.left,
+                        0,
+                        horizontalPadding.right,
+                        10,
+                      ),
+                      child: GestureDetector(
+                        key: const Key('messages.seminar_card'),
+                        onTap: () => showSeminarCollabSheet(context),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 13,
+                            vertical: 11,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFEEF2FF), Color(0xFFF5F3FF)],
+                            ),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: JiaxianColors.primary.withValues(alpha: 0.35),
+                              width: 1.2,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                CupertinoIcons.sparkles,
+                                color: JiaxianColors.primary,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '🎓 1+1 课题研讨邀请 (${hub.seminarInvitations.length})',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '《${hub.seminarInvitations.first.topic}》· ${hub.seminarInvitations.first.statusLabel}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: JiaxianColors.inkSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                CupertinoIcons.chevron_right,
+                                size: 15,
+                                color: JiaxianColors.primary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 // 触点 2：底部「消息」Tab 置顶 1+1 频道协同指令卡（受 PermissionManifest 门控）
                 if (hub.manifest.canCollabInbox && (hub.hasPendingCollab || latestHubMsg != null))
                   SliverToBoxAdapter(

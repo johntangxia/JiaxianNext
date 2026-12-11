@@ -9,6 +9,7 @@ import '../../design/optical_water_ripple.dart';
 import '../agent_terminal/agent_hub_service.dart';
 import '../agent_terminal/agent_terminal_screen.dart';
 import '../community/five_year_hub_screens.dart';
+import 'seminar_collab_sheet.dart';
 import 'xiaojia_avatar.dart';
 import 'xiaojia_brain_views.dart';
 import 'xiaojia_models.dart';
@@ -94,8 +95,11 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.store,
+      listenable: Listenable.merge([widget.store, AgentHubController.instance]),
       builder: (context, _) {
+        final hub = AgentHubController.instance;
+        final showBackstageOps =
+            hub.manifest.canViewAnyOps || hub.manifest.canParticipateSeminar;
         final width = MediaQuery.sizeOf(context).width;
         final topPadding = MediaQuery.paddingOf(context).top;
         final bottomPadding = MediaQuery.paddingOf(context).bottom;
@@ -353,8 +357,10 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                                             ),
                                             const SizedBox(height: 12),
                                           ],
-                                          const XiaoJiaTradeoffMobileCard(),
-                                          const SizedBox(height: 12),
+                                          if (showBackstageOps) ...[
+                                            const XiaoJiaTradeoffMobileCard(),
+                                            const SizedBox(height: 12),
+                                          ],
                                           XiaoJiaSkillsView(
                                             store: widget.store,
                                             onRunPrompt: _sendPrompt,
@@ -385,14 +391,19 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
     final hub = AgentHubController.instance;
     final domainSpec = hub.mySpec;
     final stat = hub.myStat;
-    final briefLine = stat != null
-        ? '${hub.accountDisplayName}，我刚巡检完「${domainSpec.name}」本频道：近 4 天发文 ${stat.latePosts} 篇，窗口浏览 ${stat.lateViews}（环比 ${stat.viewChangePct >= 0 ? '+' : ''}${stat.viewChangePct.toStringAsFixed(1)}%）。'
-        : '${hub.accountDisplayName}，我是「${domainSpec.name}」专属子 Agent（${domainSpec.mascotTitle}），已与总控小稼保持 1+1 实时联机。';
+    final isPersonal = hub.manifest.isPersonalTier;
+    final showBackstageOps =
+        hub.manifest.canViewAnyOps || hub.manifest.canParticipateSeminar;
+    final briefLine = isPersonal
+        ? '${hub.accountDisplayName}，我是你的个人分身（${widget.store.currentAvatar.name}），专注帖子导读、个人知识沉淀与专栏润色，零后台运营打扰。'
+        : stat != null
+            ? '${hub.accountDisplayName}，我刚巡检完「${domainSpec.name}」本频道：近 4 天发文 ${stat.latePosts} 篇，窗口浏览 ${stat.lateViews}（环比 ${stat.viewChangePct >= 0 ? '+' : ''}${stat.viewChangePct.toStringAsFixed(1)}%）。'
+            : '${hub.accountDisplayName}，我是「${domainSpec.name}」专属子 Agent（${domainSpec.mascotTitle}），已与总控小稼保持 1+1 实时联机。';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 领域子 Agent 本频道简报头卡
+        // 个人分身 / 领域子 Agent 头卡（严格按 PermissionManifest 门控，普通用户零后台噪音）
         JiaxianCard(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -412,7 +423,9 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${domainSpec.name} Agent · 本频道简报',
+                          isPersonal
+                              ? '${hub.manifest.agentName} · 个人简报'
+                              : '${domainSpec.name} Agent · 本频道简报',
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
@@ -432,40 +445,48 @@ class _XiaoJiaWorkbenchScreenState extends State<XiaoJiaWorkbenchScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: hub.hasPendingCollab
-                        ? const Color(0xFFFFF7ED)
-                        : domainSpec.color.withValues(alpha: 0.12),
-                    foregroundColor: hub.hasPendingCollab
-                        ? const Color(0xFFEA580C)
-                        : domainSpec.color,
-                  ),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      CupertinoPageRoute<void>(builder: (_) => const AgentTerminalScreen()),
-                    );
-                  },
-                  icon: Icon(
-                    hub.hasPendingCollab ? CupertinoIcons.bell_fill : CupertinoIcons.house_fill,
-                    size: 16,
-                  ),
-                  label: Text(
-                    hub.hasPendingCollab
-                        ? '📡 收到总控协同指令 · 立即进入 1+1 室内工位'
-                        : '进入「${domainSpec.name}」2.5D 1+1 室内工位',
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              if (hub.manifest.canViewSandbox && !isPersonal) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: hub.hasPendingCollab
+                          ? const Color(0xFFFFF7ED)
+                          : domainSpec.color.withValues(alpha: 0.12),
+                      foregroundColor: hub.hasPendingCollab
+                          ? const Color(0xFFEA580C)
+                          : domainSpec.color,
+                    ),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        CupertinoPageRoute<void>(builder: (_) => const AgentTerminalScreen()),
+                      );
+                    },
+                    icon: Icon(
+                      hub.hasPendingCollab ? CupertinoIcons.bell_fill : CupertinoIcons.house_fill,
+                      size: 16,
+                    ),
+                    label: Text(
+                      hub.hasPendingCollab
+                          ? '📡 收到总控协同指令 · 立即进入 1+1 室内工位'
+                          : '进入「${domainSpec.name}」2.5D 1+1 室内工位',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        const XiaoJiaBackstageMobileCard(),
+        if (hub.manifest.canInviteExpert || hub.manifest.canParticipateSeminar) ...[
+          const SizedBox(height: 12),
+          const SeminarCollabCard(),
+        ],
+        if (showBackstageOps) ...[
+          const SizedBox(height: 12),
+          const XiaoJiaBackstageMobileCard(),
+        ],
         const SizedBox(height: 12),
 
         for (final item in widget.store.feedItems)

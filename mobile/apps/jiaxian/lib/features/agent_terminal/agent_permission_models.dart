@@ -140,6 +140,8 @@ class ScopedMemoryItem {
   String get sourceTagLabel => switch (source) {
         'pdca_playbook' => 'PDCA 战果',
         'handover' => '换岗交接',
+        'seminar_adopted' => '研讨采纳',
+        'seminar_note' => '研讨笔记',
         'manual' => '手动',
         _ => '默认',
       };
@@ -163,6 +165,96 @@ class ScopedMemoryItem {
         'createdByName': createdByName,
         'createdAt': createdAt,
       };
+}
+
+@immutable
+class CertifiedExpertItem {
+  const CertifiedExpertItem({
+    required this.accountId,
+    required this.displayName,
+    required this.title,
+    required this.channelId,
+    required this.channelName,
+  });
+
+  final String accountId;
+  final String displayName;
+  final String title;
+  final String channelId;
+  final String channelName;
+
+  factory CertifiedExpertItem.fromJson(Map<String, dynamic> j) =>
+      CertifiedExpertItem(
+        accountId: j['accountId'] as String? ?? '',
+        displayName: j['displayName'] as String? ?? '',
+        title: j['title'] as String? ?? '',
+        channelId: j['channelId'] as String? ?? '',
+        channelName: j['channelName'] as String? ?? '',
+      );
+}
+
+@immutable
+class SeminarInvitation {
+  const SeminarInvitation({
+    required this.id,
+    required this.channelId,
+    required this.channelName,
+    required this.topic,
+    required this.question,
+    required this.inviterAccountId,
+    required this.inviterName,
+    required this.expertAccountId,
+    required this.expertName,
+    required this.status,
+    required this.draftText,
+    required this.referencedMemoryCount,
+    required this.finalText,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String channelId;
+  final String channelName;
+  final String topic;
+  final String question;
+  final String inviterAccountId;
+  final String inviterName;
+  final String expertAccountId;
+  final String expertName;
+  final String status; // invited | draft_ready | submitted | adopted
+  final String draftText;
+  final int referencedMemoryCount;
+  final String finalText;
+  final String createdAt;
+
+  bool get isPendingForExpert => status == 'invited' || status == 'draft_ready';
+
+  String get statusLabel => switch (status) {
+        'invited' => '待预研',
+        'draft_ready' => '私密草稿就绪',
+        'submitted' => '专家已确认回传',
+        'adopted' => '已采纳入频道资产',
+        _ => status,
+      };
+
+  factory SeminarInvitation.fromJson(Map<String, dynamic> j) =>
+      SeminarInvitation(
+        id: j['id'] as String? ?? '',
+        channelId: j['channelId'] as String? ?? '',
+        channelName: j['channelName'] as String? ?? '',
+        topic: j['topic'] as String? ?? '',
+        question: j['question'] as String? ?? '',
+        inviterAccountId: j['inviterAccountId'] as String? ?? '',
+        inviterName: j['inviterName'] as String? ?? '',
+        expertAccountId: j['expertAccountId'] as String? ?? '',
+        expertName: j['expertName'] as String? ?? '',
+        status: j['status'] as String? ?? 'invited',
+        draftText: j['draftText'] as String? ?? '',
+        referencedMemoryCount:
+            (j['referencedMemoryCount'] as num?)?.toInt() ?? 0,
+        finalText: j['finalText'] as String? ?? '',
+        createdAt: j['createdAt'] as String? ?? '',
+      );
 }
 
 @immutable
@@ -235,6 +327,8 @@ class PermissionManifest {
   bool get canViewSandbox => hasCapability('sandbox.view');
   bool get canCollabInbox =>
       hasCapability('sandbox.view') || hasCapability('pdca.channel.execute');
+  bool get canInviteExpert => hasCapability('seminar.invite_expert');
+  bool get canParticipateSeminar => hasCapability('seminar.participate');
 
   String get memoryScopeLabel {
     if (memoryNamespace == 'global') return '🌐 全站组织记忆';

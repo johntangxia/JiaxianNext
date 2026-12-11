@@ -11,6 +11,7 @@ import '../agent_terminal/agent_hub_service.dart';
 import '../agent_terminal/agent_permission_models.dart';
 import '../agent_terminal/agent_sprite_widget.dart';
 import '../agent_terminal/agent_terminal_screen.dart';
+import '../assistant/xiaojia_store.dart';
 import 'community_avatar.dart';
 import 'expert_tier.dart';
 import 'five_year_hub_screens.dart';
@@ -23,12 +24,14 @@ class ProfileTab extends StatefulWidget {
   const ProfileTab({
     super.key,
     required this.store,
+    this.xiaoJiaStore,
     required this.scrollController,
     required this.onScrollOffset,
     required this.onOpenOperations,
   });
 
   final JiaxianStore store;
+  final XiaoJiaStore? xiaoJiaStore;
   final ScrollController scrollController;
   final ValueChanged<double> onScrollOffset;
   final ValueChanged<String?> onOpenOperations;
@@ -291,6 +294,7 @@ class _ProfileTabState extends State<ProfileTab> {
                               builder: (_) => PostDetailScreen(
                                 post: p,
                                 store: widget.store,
+                                xiaoJiaStore: widget.xiaoJiaStore,
                               ),
                             ),
                           );
