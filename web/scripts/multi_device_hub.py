@@ -15,6 +15,7 @@ import queue
 import socket
 import socketserver
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -22,10 +23,27 @@ import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
+_THIS_DIR = str(Path(__file__).resolve().parent)
+if _THIS_DIR not in sys.path:
+    sys.path.insert(0, _THIS_DIR)
+
+from hub_policy import (  # noqa: E402
+    PolicyStore,
+    atomic_write_json,
+    authorize_action,
+    authorize_admin_human,
+    compute_contexts,
+    compute_manifest,
+)
+
 HOST = os.environ.get("HUB_HOST", "0.0.0.0")
 PORT = int(os.environ.get("HUB_PORT", "5192"))
 BACKEND_BASE = os.environ.get("JIAXIAN_BACKEND_BASE", "http://127.0.0.1:8081")
 SNAPSHOT_PATH = Path(__file__).resolve().parent.parent / "frontend" / "public" / "agent-sandbox" / "channel-stats.json"
+
+
+def demo_mode_enabled() -> bool:
+    return os.environ.get("HUB_DEMO_MODE", "1").strip() not in ("0", "false", "False", "no")
 
 AGENT_NAMES = {
     "xiaojia": "小稼",
@@ -298,9 +316,11 @@ def default_partner(aid: str, role_type: str) -> str:
 
 
 class MultiDeviceHub:
-    def __init__(self) -> None:
+    def __init__(self, data_dir: str | None = None, start_patrol: bool = True) -> None:
         self.lock = threading.Lock()
-        self.lan_ip = detect_lan_ip()
+        self.policy = PolicyStore(data_dir=data_dir)
+        self.pdca_path = os.path.join(self.policy.data_dir, "pdca_state.json")
+        self.lan_ip = detect_lan_ip() if start_patrol else "127.0.0.1"
         self.clients: list[tuple[str, queue.Queue]] = []
         self.seq = 0
         self.scenario_id = "l1"
@@ -323,8 +343,48 @@ class MultiDeviceHub:
         }
         self.patrol_suggestions: list[dict] = []
         self._dismissed_keys: set[str] = set()
-        self._patrol_thread = threading.Thread(target=self._patrol_worker, daemon=True)
-        self._patrol_thread.start()
+        self._load_pdca_state()
+        self._patrol_thread: threading.Thread | None = None
+        if start_patrol:
+            self._patrol_thread = threading.Thread(target=self._patrol_worker, daemon=True)
+            self._patrol_thread.start()
+
+    def _load_pdca_state(self) -> None:
+        if not os.path.exists(self.pdca_path):
+            return
+        try:
+            with open(self.pdca_path, "r", encoding="utf-8") as f:
+                saved = json.load(f)
+            if isinstance(saved, dict):
+                self.pdca_loops = list(saved.get("pdcaLoops") or [])
+                self.playbooks = list(saved.get("playbooks") or [])
+                self.active_pdca_id = saved.get("activePdcaId")
+                if isinstance(saved.get("patrolConfig"), dict):
+                    self.patrol_config.update(saved["patrolConfig"])
+                self.patrol_suggestions = list(saved.get("patrolSuggestions") or [])
+                self._dismissed_keys = set(saved.get("dismissedKeys") or [])
+        except Exception:
+            pass
+
+    def _save_pdca_state_locked(self) -> None:
+        try:
+            atomic_write_json(
+                self.pdca_path,
+                {
+                    "activePdcaId": self.active_pdca_id,
+                    "pdcaLoops": self.pdca_loops,
+                    "playbooks": self.playbooks,
+                    "patrolConfig": self.patrol_config,
+                    "patrolSuggestions": self.patrol_suggestions,
+                    "dismissedKeys": sorted(self._dismissed_keys),
+                },
+            )
+        except Exception:
+            pass
+
+    def broadcast_permissions_update(self) -> None:
+        with self.lock:
+            self._broadcast_locked()
 
     def _meta(self) -> dict:
         return SCENARIO_BY_ID.get(self.scenario_id, SCENARIO_META[0])
@@ -905,6 +965,7 @@ class MultiDeviceHub:
         meta = self._meta()
         return {
             "seq": self.seq,
+            "permissionsVersion": self.policy.permissions_version,
             "lanIp": self.lan_ip,
             "scenarioId": self.scenario_id,
             "scenarioGroup": meta["group"],
@@ -1117,6 +1178,7 @@ class MultiDeviceHub:
             self.patrol_config["lastRunAt"] = now_ms
             self.patrol_config["runCount"] = int(self.patrol_config.get("runCount", 0)) + 1
             self.patrol_config["nextRunAt"] = self._compute_next_run(self.patrol_config.get("mode", "30m"))
+            self._save_pdca_state_locked()
             self._broadcast_locked()
             return self.snapshot()
 
@@ -1471,6 +1533,7 @@ class MultiDeviceHub:
             elif action == "device_ack":
                 self._apply_step(str(payload.get("device", "iphone")), "ack", payload.get("text"))
 
+            self._save_pdca_state_locked()
             self._broadcast_locked()
             return self.snapshot()
 
@@ -1939,19 +2002,73 @@ RESEARCH_SCRIPTS: dict[str, dict] = {
 }
 
 
-HUB = MultiDeviceHub()
+_HUB: MultiDeviceHub | None = None
+_HUB_LOCK = threading.Lock()
+
+
+def get_hub() -> MultiDeviceHub:
+    global _HUB
+    if _HUB is None:
+        with _HUB_LOCK:
+            if _HUB is None:
+                _HUB = MultiDeviceHub()
+    return _HUB
 
 
 class HubHandler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    hub_instance: MultiDeviceHub | None = None
+
+    def _hub(self) -> MultiDeviceHub:
+        return self.hub_instance if self.hub_instance is not None else get_hub()
 
     def log_message(self, fmt: str, *args) -> None:
         return
 
     def _cors_headers(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Context-Id, X-Actor-Type")
+
+    def _send_json(self, status: int, data: dict) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self._cors_headers()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json_body(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+            return parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            return {}
+
+    def _extract_token(self, parsed: urllib.parse.ParseResult | None = None) -> str | None:
+        auth = self.headers.get("Authorization") or ""
+        if auth.lower().startswith("bearer "):
+            return auth[7:].strip()
+        if parsed is not None:
+            qs = urllib.parse.parse_qs(parsed.query)
+            tok = (qs.get("token") or [None])[0]
+            if tok:
+                return tok.strip()
+        return None
+
+    def _authenticate(self, parsed: urllib.parse.ParseResult | None = None) -> tuple[dict | None, dict | None]:
+        hub = self._hub()
+        token = self._extract_token(parsed)
+        claims = hub.policy.verify_token(token)
+        if not claims:
+            return None, None
+        bundle = hub.policy.get_session_bundle(claims["accountId"], claims.get("activeContextId"))
+        if not bundle:
+            return None, None
+        return claims, bundle["manifest"]
 
     def do_OPTIONS(self) -> None:
         self.send_response(204)
@@ -1960,30 +2077,89 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:
+        hub = self._hub()
         parsed = urllib.parse.urlparse(self.path)
+        qs = urllib.parse.parse_qs(parsed.query)
+
         if parsed.path == "/health":
-            body = json.dumps({"ok": True, "lanIp": HUB.lan_ip, "scenarios": len(SCENARIO_META)}).encode("utf-8")
-            self.send_response(200)
-            self._cors_headers()
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "lanIp": hub.lan_ip,
+                    "scenarios": len(SCENARIO_META),
+                    "permissionsVersion": hub.policy.permissions_version,
+                    "accountCount": len(hub.policy.accounts),
+                },
+            )
             return
 
         if parsed.path == "/state":
-            with HUB.lock:
-                body = json.dumps(HUB.snapshot(), ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self._cors_headers()
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            with hub.lock:
+                snap = hub.snapshot()
+            self._send_json(200, snap)
+            return
+
+        if parsed.path == "/auth/demo-directory":
+            if not demo_mode_enabled():
+                self._send_json(403, {"error": "demo_mode_disabled"})
+                return
+            role = (qs.get("role") or ["all"])[0]
+            channel = (qs.get("channel") or [""])[0]
+            q_str = (qs.get("q") or [""])[0]
+            try:
+                page = int((qs.get("page") or ["1"])[0])
+                page_size = int((qs.get("pageSize") or ["20"])[0])
+            except ValueError:
+                page, page_size = 1, 20
+            self._send_json(
+                200,
+                hub.policy.demo_directory(role=role, channel=channel, q=q_str, page=page, page_size=page_size),
+            )
+            return
+
+        if parsed.path == "/api/permissions/me":
+            claims, _ = self._authenticate(parsed)
+            if not claims:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            bundle = hub.policy.get_session_bundle(claims["accountId"], claims.get("activeContextId"))
+            if not bundle:
+                self._send_json(401, {"error": "account_not_found"})
+                return
+            bundle["actorType"] = claims.get("actorType", "human")
+            self._send_json(200, bundle)
+            return
+
+        if parsed.path == "/api/permissions/catalog":
+            claims, _ = self._authenticate(parsed)
+            if not claims:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            self._send_json(200, hub.policy.get_catalog())
+            return
+
+        if parsed.path == "/api/permissions/accounts":
+            claims, manifest = self._authenticate(parsed)
+            ok, status, reason = authorize_admin_human(claims, manifest)
+            if not ok:
+                self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
+                return
+            role = (qs.get("role") or ["all"])[0]
+            channel = (qs.get("channel") or [""])[0]
+            q_str = (qs.get("q") or [""])[0]
+            try:
+                page = int((qs.get("page") or ["1"])[0])
+                page_size = int((qs.get("pageSize") or ["25"])[0])
+            except ValueError:
+                page, page_size = 1, 25
+            self._send_json(
+                200,
+                hub.policy.list_accounts(role=role, channel=channel, q=q_str, page=page, page_size=page_size),
+            )
             return
 
         if parsed.path == "/events":
-            qs = urllib.parse.parse_qs(parsed.query)
             device = (qs.get("device") or ["mac"])[0]
             agent_id = (qs.get("agent") or [None])[0]
             self.send_response(200)
@@ -1993,7 +2169,7 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
             self.end_headers()
 
-            q = HUB.register(device, agent_id)
+            q = hub.register(device, agent_id)
             try:
                 while True:
                     try:
@@ -2006,34 +2182,139 @@ class HubHandler(http.server.BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError, OSError):
                 pass
             finally:
-                HUB.unregister(device, q)
+                hub.unregister(device, q)
             return
 
-        self.send_response(404)
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        self._send_json(404, {"error": "not_found"})
 
     def do_POST(self) -> None:
+        hub = self._hub()
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path != "/action":
-            self.send_response(404)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
+        payload = self._read_json_body()
+
+        if parsed.path == "/auth/switch-demo":
+            if not demo_mode_enabled():
+                self._send_json(403, {"error": "demo_mode_disabled"})
+                return
+            # 强制拒绝客户端传入的 actorType（防 Agent 自签人类管理员令牌）
+            if "actorType" in payload and payload.get("actorType") not in (None, ""):
+                self._send_json(403, {"error": "actor_type_not_allowed"})
+                return
+            acc_id = str(payload.get("accountId") or "").strip()
+            ctx_id = payload.get("contextId")
+            bundle = hub.policy.get_session_bundle(acc_id, ctx_id)
+            if not bundle:
+                self._send_json(404, {"error": "account_not_found"})
+                return
+            token, _ = hub.policy.issue_token(acc_id, bundle["activeContextId"], actor_type="human")
+            bundle["token"] = token
+            bundle["actorType"] = "human"
+            self._send_json(200, bundle)
             return
-        length = int(self.headers.get("Content-Length", "0"))
-        raw = self.rfile.read(length) if length > 0 else b"{}"
-        try:
-            payload = json.loads(raw.decode("utf-8"))
-        except Exception:
-            payload = {}
-        state = HUB.handle_action(payload)
-        body = json.dumps(state, ensure_ascii=False).encode("utf-8")
-        self.send_response(200)
-        self._cors_headers()
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+
+        if parsed.path == "/auth/agent-token":
+            # 只降不升（Downgrade-Only）：仅接受有效 human 令牌，仅签发 agent 令牌
+            claims, _ = self._authenticate(parsed)
+            if not claims:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            if claims.get("actorType") != "human":
+                self._send_json(403, {"error": "already_agent_cannot_reissue"})
+                return
+            req_ctx = payload.get("contextId") or claims.get("activeContextId")
+            bundle = hub.policy.get_session_bundle(claims["accountId"], req_ctx)
+            if not bundle:
+                self._send_json(404, {"error": "account_not_found"})
+                return
+            valid_ctx_ids = {c["contextId"] for c in bundle["availableContexts"]}
+            if req_ctx and req_ctx not in valid_ctx_ids:
+                self._send_json(403, {"error": "context_not_allowed"})
+                return
+            token, _ = hub.policy.issue_token(claims["accountId"], bundle["activeContextId"], actor_type="agent")
+            self._send_json(
+                200,
+                {
+                    "token": token,
+                    "actorType": "agent",
+                    "accountId": claims["accountId"],
+                    "activeContextId": bundle["activeContextId"],
+                },
+            )
+            return
+
+        if parsed.path == "/auth/session":
+            claims, _ = self._authenticate(parsed)
+            if not claims:
+                self._send_json(401, {"error": "unauthorized"})
+                return
+            req_ctx = payload.get("contextId")
+            bundle = hub.policy.get_session_bundle(claims["accountId"], claims.get("activeContextId"))
+            if not bundle:
+                self._send_json(401, {"error": "account_not_found"})
+                return
+            if req_ctx:
+                valid_ctx_ids = {c["contextId"] for c in bundle["availableContexts"]}
+                if req_ctx not in valid_ctx_ids:
+                    self._send_json(403, {"error": "context_not_allowed"})
+                    return
+                bundle = hub.policy.get_session_bundle(claims["accountId"], req_ctx)
+            token, _ = hub.policy.issue_token(
+                claims["accountId"],
+                bundle["activeContextId"],
+                actor_type=claims.get("actorType", "human"),
+            )
+            bundle["token"] = token
+            bundle["actorType"] = claims.get("actorType", "human")
+            self._send_json(200, bundle)
+            return
+
+        if parsed.path == "/action":
+            claims, manifest = self._authenticate(parsed)
+            with hub.lock:
+                room_snap = hub.snapshot()
+            ok, status, reason = authorize_action(claims, manifest, payload, room_snap)
+            if not ok:
+                self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
+                return
+            state = hub.handle_action(payload)
+            if str(payload.get("action") or "").startswith(("pdca_", "patrol_")):
+                with hub.lock:
+                    hub._save_pdca_state_locked()
+            self._send_json(200, state)
+            return
+
+        self._send_json(404, {"error": "not_found"})
+
+    def do_PUT(self) -> None:
+        hub = self._hub()
+        parsed = urllib.parse.urlparse(self.path)
+        prefix = "/api/permissions/accounts/"
+        if parsed.path.startswith(prefix):
+            claims, manifest = self._authenticate(parsed)
+            ok, status, reason = authorize_admin_human(claims, manifest)
+            if not ok:
+                self._send_json(status, {"error": "forbidden" if status == 403 else "unauthorized", "reason": reason})
+                return
+            target_id = urllib.parse.unquote(parsed.path[len(prefix):]).strip("/")
+            if not target_id:
+                self._send_json(400, {"error": "missing_account_id"})
+                return
+            payload = self._read_json_body()
+            updated = hub.policy.update_account(
+                target_id,
+                roles=payload.get("roles"),
+                capability_overrides=payload.get("capabilityOverrides"),
+                autonomy_overrides=payload.get("autonomyOverrides"),
+                updated_by=claims["accountId"],
+            )
+            if not updated:
+                self._send_json(404, {"error": "account_not_found"})
+                return
+            hub.broadcast_permissions_update()
+            self._send_json(200, updated)
+            return
+
+        self._send_json(404, {"error": "not_found"})
 
 
 class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
@@ -2042,6 +2323,10 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 if __name__ == "__main__":
+    hub = get_hub()
     srv = ThreadingHTTPServer((HOST, PORT), HubHandler)
-    print(f"Jiaxian Multi-Device Hub (13 Scenarios · 1+1) listening on http://{HOST}:{PORT} (LAN IP: {HUB.lan_ip})", flush=True)
+    print(
+        f"Jiaxian Multi-Device Hub (13 Scenarios · 1+1 · {len(hub.policy.accounts)} Accounts) listening on http://{HOST}:{PORT} (LAN IP: {hub.lan_ip})",
+        flush=True,
+    )
     srv.serve_forever()

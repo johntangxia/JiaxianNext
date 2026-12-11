@@ -36,3 +36,4 @@ tmp/
 .env
 web/scripts/.tts-venv/
 web/scripts/.tts-cache/
+web/scripts/data/
