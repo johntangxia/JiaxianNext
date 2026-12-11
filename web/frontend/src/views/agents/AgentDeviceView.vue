@@ -26,13 +26,17 @@ import { ensureSession } from '../../agents/useAgentPermissions';
 import AgentBadge from './AgentBadge.vue';
 
 const route = useRoute();
-const role = computed<'iphone' | 'android'>(() =>
-  String(route.query.role || '').toLowerCase() === 'android' ? 'android' : 'iphone',
-);
+const role = computed<'iphone' | 'android' | 'harmony'>(() => {
+  const q = String(route.query.role || '').toLowerCase();
+  if (q === 'android') return 'android';
+  if (q === 'harmony') return 'harmony';
+  return 'iphone';
+});
 
 const defaultAgent = computed<AgentId>(() => {
   const q = String(route.query.agent || '').trim();
   if (q && CHANNEL_AGENTS.some(a => a.id === q)) return q;
+  if (role.value === 'harmony') return 'terminal';
   return role.value === 'iphone' ? 'semiconductor' : 'compute';
 });
 
@@ -61,7 +65,13 @@ const myTopPost = computed(() => myStat.value?.lateTopPosts[0] ?? myStat.value?.
 const interiorBg = computed(() => `/agent-sandbox/interiors/${district.value?.id ?? 'ict'}.webp`);
 const voiceLabel = computed(() => voiceCastingOf(myAgentId.value).label.split(' · ')[0]);
 
-const deviceTitle = computed(() => (role.value === 'iphone' ? '🍎 iPhone 终端' : '🤖 Android 终端'));
+const deviceTitle = computed(() =>
+  role.value === 'iphone'
+    ? '🍎 iPhone 终端'
+    : role.value === 'harmony'
+      ? '🌸 HarmonyOS 终端'
+      : '🤖 Android 终端',
+);
 const activeScenario = computed(() =>
   room.value?.scenarios?.find(s => s.id === room.value?.scenarioId) ?? room.value?.scenarios?.[0],
 );
@@ -170,7 +180,10 @@ function toggleVoice() {
 const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
 
 function deviceBadge(d: DeviceRole): string {
-  return d === 'mac' ? '💻 Mac' : d === 'iphone' ? '🍎 iPhone' : '🤖 Android';
+  if (d === 'mac') return '💻 Mac';
+  if (d === 'iphone') return '🍎 iPhone';
+  if (d === 'harmony') return '🌸 HarmonyOS';
+  return '🤖 Android';
 }
 
 watch(
@@ -187,7 +200,13 @@ watch(
 );
 
 onMounted(async () => {
-  await ensureSession(role.value === 'android' ? 'acc_lead_compute' : 'acc_lead_semiconductor');
+  const defaultAcc =
+    role.value === 'android'
+      ? 'acc_lead_compute'
+      : role.value === 'harmony'
+        ? 'acc_lead_terminal'
+        : 'acc_lead_semiconductor';
+  await ensureSession(defaultAcc);
   try {
     dataset.value = await loadSandboxDataset();
   } catch {

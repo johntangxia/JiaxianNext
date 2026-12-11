@@ -6,7 +6,7 @@ import type { AgentId } from './roster';
 import { getAuthHeaders, getStoredAuthToken } from './permissionClient';
 import { ensureSession, onHubPermissionsVersion } from './useAgentPermissions';
 
-export type DeviceRole = 'mac' | 'iphone' | 'android';
+export type DeviceRole = 'mac' | 'iphone' | 'android' | 'harmony';
 export type ScenarioGroup = 'ops' | 'strategy' | 'research';
 export type PartnerRoleType = 'ops' | 'expert';
 export type PartnerMode = 'human' | 'agent';
@@ -45,6 +45,7 @@ export interface MultiDeviceScenarioMeta {
   desc: string;
   iphoneAgent: AgentId;
   androidAgent: AgentId;
+  harmonyAgent?: AgentId;
   participants: AgentId[];
 }
 
@@ -96,12 +97,25 @@ export interface MultiDeviceRoomState {
   phase: MultiDevicePhase;
   iphoneChecked: boolean;
   androidChecked: boolean;
+  harmonyChecked?: boolean;
   androidChoice: string | null;
   decision: 'approved' | 'rejected' | null;
   iphoneAcked: boolean;
   androidAcked: boolean;
-  devices: Record<DeviceRole, DevicePresence>;
-  prompts: Record<DeviceRole, MultiDevicePrompt>;
+  harmonyAcked?: boolean;
+  harmonyJoined?: boolean;
+  devices: {
+    mac: DevicePresence;
+    iphone: DevicePresence;
+    android: DevicePresence;
+    harmony?: DevicePresence;
+  };
+  prompts: {
+    mac: MultiDevicePrompt;
+    iphone: MultiDevicePrompt;
+    android: MultiDevicePrompt;
+    harmony?: MultiDevicePrompt;
+  };
   summaryCard?: MultiDeviceSummaryCard | null;
   messages: MultiDeviceMessage[];
 }

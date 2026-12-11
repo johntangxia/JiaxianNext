@@ -33,6 +33,7 @@ export interface PdcaLoop {
   playbookSaved: boolean;
   iphoneAcked: boolean;
   androidAcked: boolean;
+  harmonyAcked?: boolean;
   createdAt: number;
   updatedAt: number;
 }

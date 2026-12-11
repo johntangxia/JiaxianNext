@@ -37,11 +37,13 @@ const copiedSummary = ref(false);
 const activeGroup = ref<'ops' | 'strategy' | 'research'>('ops');
 const iphoneQr = ref('');
 const androidQr = ref('');
+const harmonyQr = ref('');
 let unsub: (() => void) | null = null;
 let lastMsgId = '';
 
 const iphoneAgent = computed(() => room.value?.devices.iphone.agentId ?? 'semiconductor');
 const androidAgent = computed(() => room.value?.devices.android.agentId ?? 'compute');
+const harmonyAgent = computed(() => room.value?.devices.harmony?.agentId ?? 'terminal');
 const phase = computed(() => room.value?.phase ?? 'idle');
 const scenarioId = computed(() => room.value?.scenarioId ?? 'l1');
 const scenarios = computed(() => room.value?.scenarios ?? []);
@@ -53,7 +55,11 @@ const summaryCard = computed(() => room.value?.summaryCard ?? null);
 const hasPendingPhoneAction = computed(() => {
   const p = room.value?.prompts;
   if (!p) return false;
-  return (p.iphone?.buttons?.length ?? 0) > 0 || (p.android?.buttons?.length ?? 0) > 0;
+  return (
+    (p.iphone?.buttons?.length ?? 0) > 0 ||
+    (p.android?.buttons?.length ?? 0) > 0 ||
+    (p.harmony?.buttons?.length ?? 0) > 0
+  );
 });
 
 const baseOrigin = computed(() => {
@@ -64,17 +70,19 @@ const baseOrigin = computed(() => {
 
 const iphoneUrl = computed(() => `${baseOrigin.value}/agent-device?role=iphone&agent=${iphoneAgent.value}`);
 const androidUrl = computed(() => `${baseOrigin.value}/agent-device?role=android&agent=${androidAgent.value}`);
+const harmonyUrl = computed(() => `${baseOrigin.value}/agent-device?role=harmony&agent=${harmonyAgent.value}`);
 
 async function refreshQrs() {
   try {
     iphoneQr.value = await QRCode.toDataURL(iphoneUrl.value, { width: 176, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } });
     androidQr.value = await QRCode.toDataURL(androidUrl.value, { width: 176, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } });
+    harmonyQr.value = await QRCode.toDataURL(harmonyUrl.value, { width: 176, margin: 1, color: { dark: '#0f172a', light: '#ffffff' } });
   } catch {
     // 忽略二维码生成异常
   }
 }
 
-watch([iphoneUrl, androidUrl], () => void refreshQrs(), { immediate: true });
+watch([iphoneUrl, androidUrl, harmonyUrl], () => void refreshQrs(), { immediate: true });
 
 watch(
   () => props.modelValue,
@@ -149,9 +157,10 @@ function assistPhoneStep() {
   void runAction({ action: 'assist' });
 }
 
-function editPartnerName(device: 'iphone' | 'android') {
+function editPartnerName(device: 'iphone' | 'android' | 'harmony') {
   const cur = room.value?.devices[device]?.partnerName ?? '';
-  const next = window.prompt(`修改 ${device === 'iphone' ? 'iPhone' : 'Android'} 的 1+1 真人搭档姓名：`, cur);
+  const devLabel = device === 'iphone' ? 'iPhone' : device === 'harmony' ? 'HarmonyOS' : 'Android';
+  const next = window.prompt(`修改 ${devLabel} 的 1+1 真人搭档姓名：`, cur);
   if (next && next.trim()) {
     void runAction({ action: 'set_partner', device, name: next.trim() });
   }
@@ -186,7 +195,10 @@ function selectGroup(group: 'ops' | 'strategy' | 'research') {
 }
 
 function deviceBadge(d: DeviceRole): string {
-  return d === 'mac' ? '💻 Mac' : d === 'iphone' ? '🍎 iPhone' : '🤖 Android';
+  if (d === 'mac') return '💻 Mac';
+  if (d === 'iphone') return '🍎 iPhone';
+  if (d === 'harmony') return '🌸 HarmonyOS';
+  return '🤖 Android';
 }
 
 const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
@@ -195,15 +207,16 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
 <template>
   <el-dialog
     v-model="open"
-    width="820px"
-    title="📱 三端真机多 Agent 协同联机（Mac 总控 × iPhone × Android）"
+    width="960px"
+    style="max-width: 96vw"
+    title="📱 四端真机多 Agent 协同联机（Mac 总控 × iPhone × Android × HarmonyOS）"
     append-to-body
   >
     <div class="md-wrap" data-testid="multi-device-modal">
       <div class="md-banner">
         <span class="md-dot" :class="{ on: connected }" />
         <b>{{ connected ? '局域网实时协同中枢已就绪' : '正在连接本地协同中枢…' }}</b>
-        <small>同一 Wi-Fi 下，用 iPhone 和华为 Mate XT Android 手机扫码即可 3 秒直连</small>
+        <small>同一 Wi-Fi 下，用 iPhone、华为 Mate XT（Android）与 Mate 90 Pro Max（HarmonyOS）扫码或直连即可四端同屏协同</small>
       </div>
 
       <!-- 三大业务板块 × 13 套 1+1 场景一键切换（需 sandbox.dispatch 权限） -->
@@ -277,6 +290,28 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
             <img v-if="androidQr" :src="androidQr" alt="Android 扫码认领二维码" />
           </div>
           <a :href="androidUrl" target="_blank" rel="noopener" class="md-url">{{ androidUrl }} ↗</a>
+        </article>
+
+        <article class="md-card" data-testid="md-card-harmony">
+          <div class="md-card-head">
+            <strong>🌸 HarmonyOS · 1+1 主席 3</strong>
+            <span class="md-status" :class="{ on: room?.devices.harmony?.online }">
+              {{ room?.devices.harmony?.online ? '● 已联机' : '○ 待联机' }}
+            </span>
+          </div>
+          <p class="md-role">
+            <b>{{ agentName(harmonyAgent) }} Agent</b> ×
+            <button type="button" class="md-partner-edit" @click="editPartnerName('harmony')">
+              {{ partnerRoleLabel }}：{{ room?.devices.harmony?.partnerName || '叶明瑶' }} ✎
+            </button>
+            <span class="md-mode-tag" :class="room?.devices.harmony?.partnerMode ?? 'human'">
+              {{ room?.devices.harmony?.partnerMode === 'agent' ? '🤖 Agent 代理' : '🙋 真人在席' }}
+            </span>
+          </p>
+          <div class="md-qr-box">
+            <img v-if="harmonyQr" :src="harmonyQr" alt="HarmonyOS 扫码认领二维码" />
+          </div>
+          <a :href="harmonyUrl" target="_blank" rel="noopener" class="md-url">{{ harmonyUrl }} ↗</a>
         </article>
       </div>
 
@@ -443,7 +478,7 @@ const feed = computed(() => [...(room.value?.messages ?? [])].reverse());
 .md-prompt-box b { display: block; font-size: 12.5px; color: #0f172a; }
 .md-prompt-box p { margin: 3px 0 0; font-size: 12px; color: #475569; line-height: 1.45; }
 
-.md-qr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.md-qr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
 .md-card {
   padding: 12px 14px; border-radius: 14px; background: #f8fafc;
   border: 1px solid rgba(15, 23, 42, 0.08); display: grid; gap: 6px; justify-items: center;
